@@ -3,6 +3,7 @@
  * `appEn` is the source of truth for the shape; `appUr` (Roman Urdu) must match it.
  * Placeholders like {name} are filled with `fmt()` from `@/i18n/format`.
  */
+import { billingEn, billingUr } from "./billing";
 import { brandEn, brandUr } from "./brand";
 import { creatorEn, creatorUr } from "./creator";
 
@@ -38,6 +39,7 @@ export const appEn = {
     not_found: "We couldn't find that.",
     pass_required: "This needs an active Brand Pass.",
     insufficient_sparks: "You're out of Sparks. Buy a pack to send more offers.",
+    provider_unavailable: "This payment method isn't available yet. Pay with JazzCash for now.",
   } as Record<string, string> & { generic: string },
   field: {
     required: "This field is required.",
@@ -232,6 +234,7 @@ export const appEn = {
   },
   ...creatorEn,
   ...brandEn,
+  ...billingEn,
 };
 
 export type AppCopy = typeof appEn;
@@ -267,6 +270,7 @@ export const appUr: AppCopy = {
     not_found: "Yeh cheez nahi mili.",
     pass_required: "Is ke liye active Brand Pass chahiye.",
     insufficient_sparks: "Sparks khatam ho gaye. Mazeed offers ke liye pack khareedo.",
+    provider_unavailable: "Yeh payment ka tareeqa abhi available nahi. Abhi JazzCash se pay karo.",
   },
   field: {
     required: "Yeh field zaroori hai.",
@@ -462,4 +466,5 @@ export const appUr: AppCopy = {
   },
   ...creatorUr,
   ...brandUr,
+  ...billingUr,
 };

@@ -71,3 +71,16 @@ export function formatKarachiDate(iso: string): string {
   const at = Date.parse(iso);
   return Number.isNaN(at) ? "" : KARACHI_DATE.format(at);
 }
+
+const KARACHI_TIME = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Karachi",
+});
+
+/** A timestamp's Asia/Karachi wall-clock time: "2026-12-02T09:05:00Z" → "14:05". */
+export function formatKarachiTime(iso: string): string {
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? "" : KARACHI_TIME.format(at);
+}

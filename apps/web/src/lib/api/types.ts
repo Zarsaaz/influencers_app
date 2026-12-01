@@ -52,3 +52,22 @@ export type CreatorCardReason = CreatorCard["top_reasons"][number];
 export type RealnessBand = NonNullable<CreatorCard["band"]>;
 /** Query string of `GET /api/v1/creators` (filters, sort and paging). */
 export type DiscoverQuery = NonNullable<paths["/api/v1/creators"]["get"]["parameters"]["query"]>;
+
+/** `GET /api/v1/billing/summary`: Sparks balance, active passes and what this role may buy. */
+export type BillingSummary = JsonBody<paths["/api/v1/billing/summary"]["get"]["responses"][200]>;
+/** `POST /api/v1/billing/checkout` body and its `{order_id, action}` answer. */
+export type CheckoutRequest = JsonBody<paths["/api/v1/billing/checkout"]["post"]["requestBody"]>;
+export type CheckoutResponse = JsonBody<paths["/api/v1/billing/checkout"]["post"]["responses"][201]>;
+/** Where to send the buyer: navigate (`GET`) or auto-submit a hidden form (`POST`). */
+export type CheckoutAction = CheckoutResponse["action"];
+export type PaymentMethod = CheckoutRequest["method"];
+/** One purchase (`GET /api/v1/billing/orders/{id}`), amounts in paisa. */
+export type Order = JsonBody<paths["/api/v1/billing/orders/{id}"]["get"]["responses"][200]>;
+export type OrderStatus = Order["status"];
+/** `GET /api/v1/billing/orders`: one `Page<Order>`, newest first. */
+export type OrderPage = JsonBody<paths["/api/v1/billing/orders"]["get"]["responses"][200]>;
+/** `GET /api/v1/billing/ledger`: one `Page<LedgerItem>` of Spark changes, newest first. */
+export type LedgerPage = JsonBody<paths["/api/v1/billing/ledger"]["get"]["responses"][200]>;
+export type LedgerEntry = LedgerPage["items"][number];
+export type LedgerReason = LedgerEntry["reason"];
+export type PassKind = Pass["kind"];

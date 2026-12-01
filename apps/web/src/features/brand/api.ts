@@ -53,8 +53,8 @@ export function brandPassProduct(options: Options | null | undefined): Product |
   return options?.products.find((p) => p.id === "brand_pass");
 }
 
-/** Billing page that preselects the Brand Pass (C4). */
-export const BRAND_PASS_HREF = "/brand/billing?product=brand_pass";
+/** Billing page that preselects the Brand Pass. */
+export { BRAND_PASS_HREF } from "@/features/billing/links";
 
 /** The offer composer for one creator (C5). */
 export function offerHref(username: string): string {

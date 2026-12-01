@@ -193,6 +193,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start buying a product.
+         * @description Creates a `pending` order (the amount comes from the catalog) and returns where to
+         *     send the buyer. Brands may buy `spark_5`, `spark_15` and `brand_pass` (verified
+         *     email required); creators `creator_pass`. With `PAYMENT_PROVIDER=mock` every method
+         *     opens the mock checkout page; in live mode `jazzcash` goes to JazzCash and
+         *     `easypaisa` / `card` answer 503 `provider_unavailable`. After paying, the buyer is
+         *     sent to `/{role}/billing?order={order_id}`; poll `GET /billing/orders/{id}` there.
+         */
+        post: operations["checkout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's Sparks ledger, newest first. The rows add up to the balance. */
+        get: operations["ledger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's orders, newest first. */
+        get: operations["list_orders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the caller's orders (the billing page polls it after a payment). */
+        get: operations["get_order"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sparks balance, active passes and buyable products. */
+        get: operations["summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/creators": {
         parameters: {
             query?: never;
@@ -269,9 +362,56 @@ export interface paths {
         /**
          * Run a background job now (development and test only).
          * @description Takes the job's advisory lock like the scheduler does (`ran: false` if another run
-         *     holds it). Jobs: `instagram_sync`.
+         *     holds it). Jobs: `instagram_sync`, `pass_reminders`.
          */
         post: operations["run_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dev/payments/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mock checkout page (development only).
+         * @description Shows the order (product, amount, method) with **Pay** and **Fail** buttons. The
+         *     buttons post a signed form to `POST /api/v1/dev/payments/{order_id}/complete`. 404
+         *     unless `PAYMENT_PROVIDER=mock` outside staging/production, and for unknown orders.
+         */
+        get: operations["mock_payment_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dev/payments/{order_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mock checkout result (development only).
+         * @description The mock page's form: `order_id`, `amount_paisa`, `result` (`paid` or `failed`) and
+         *     `signature` (HMAC of the order id). The signature is checked in constant time, the
+         *     payload is stored in `payment_events`, and the result is applied like a real
+         *     provider's (idempotent; the amount must match the order). Then `303` to
+         *     `/{role}/billing?order={id}`. Exempt from the CSRF origin check: the signature is the
+         *     proof that the form came from the mock page.
+         */
+        post: operations["mock_payment_complete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -451,6 +591,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/jazzcash/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * JazzCash return (Page Redirection).
+         * @description JazzCash sends the buyer's browser here with the payment result as a form post. The
+         *     `pp_SecureHash` is verified (constant time), the raw payload is stored, and a verified
+         *     result is applied to the order (paid only for `pp_ResponseCode` `000` and a matching
+         *     amount; idempotent). Then `303` to `/{role}/billing?order={id}`. 404 unless
+         *     `PAYMENT_PROVIDER=live`.
+         */
+        post: operations["jazzcash_return"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -501,6 +665,22 @@ export interface components {
          * @enum {string}
          */
         Band: "high" | "medium" | "low";
+        /** @description Wallet, active passes and what the caller can buy. */
+        BillingSummary: {
+            /** @description Passes active right now, soonest-ending first. */
+            passes: components["schemas"]["Pass"][];
+            /**
+             * @description Products the caller may buy (brands: Spark packs and the Brand Pass; creators:
+             *     the Creator Pass; admins: none). Prices are integer paisa.
+             */
+            products: components["schemas"]["Product"][];
+            /**
+             * Format: int32
+             * @description Current Sparks balance.
+             * @example 5
+             */
+            sparks: number;
+        };
         BrandProfile: {
             about: string | null;
             /** @example Chai Co. */
@@ -602,6 +782,35 @@ export interface components {
         };
         /** @enum {string} */
         CheckStatus: "ok" | "error";
+        /**
+         * @description Where to send the buyer next. `GET`: navigate to `url`. `POST`: render a form with
+         *     `fields` as hidden inputs and submit it to `url` right away.
+         */
+        CheckoutAction: {
+            /** @description Form fields for `POST`; `null` for `GET`. */
+            fields: components["schemas"]["FormField"][] | null;
+            method: components["schemas"]["CheckoutMethod"];
+            /** @example http://localhost:3000/api/v1/dev/payments/019ad3c2-7b1e-7c4d-9f00-5b2f0c1d2e3f */
+            url: string;
+        };
+        /**
+         * @description HTTP method of a checkout action (docs only).
+         * @enum {string}
+         */
+        CheckoutMethod: "GET" | "POST";
+        CheckoutRequest: {
+            method: components["schemas"]["PaymentMethodSchema"];
+            /**
+             * @description Product id from `GET /billing/summary` (or `GET /options`).
+             * @example spark_5
+             */
+            product: string;
+        };
+        CheckoutResponse: {
+            action: components["schemas"]["CheckoutAction"];
+            /** Format: uuid */
+            order_id: string;
+        };
         /** @description A creator in discovery results. */
         CreatorCard: {
             band: components["schemas"]["Band"] | null;
@@ -788,6 +997,13 @@ export interface components {
              */
             email: string;
         };
+        /** @description One hidden form field of a `POST` checkout action. */
+        FormField: {
+            /** @example pp_Amount */
+            name: string;
+            /** @example 49900 */
+            value: string;
+        };
         /**
          * @description Instagram media type (docs only).
          * @enum {string}
@@ -836,6 +1052,34 @@ export interface components {
             /** Format: int32 */
             succeeded: number;
         };
+        /** @description One Sparks ledger row as the API shows it. */
+        LedgerEntry: {
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: int32
+             * @description Sparks added (positive) or spent (negative).
+             * @example 5
+             */
+            delta: number;
+            /** Format: uuid */
+            id: string;
+            note: string | null;
+            reason: components["schemas"]["LedgerReasonSchema"];
+            /** Format: uuid */
+            ref_id: string | null;
+            ref_type: components["schemas"]["LedgerRefTypeSchema"] | null;
+        };
+        /**
+         * @description Ledger reason (docs only).
+         * @enum {string}
+         */
+        LedgerReasonSchema: "purchase" | "pass_grant" | "offer_hold" | "offer_refund" | "admin_adjust";
+        /**
+         * @description Ledger reference type (docs only).
+         * @enum {string}
+         */
+        LedgerRefTypeSchema: "order" | "deal" | "pass";
         LiveResponse: {
             status: components["schemas"]["CheckStatus"];
         };
@@ -930,6 +1174,36 @@ export interface components {
             /** @description Prices still need the owner's confirmation (SPEC §6). */
             products: components["schemas"]["Product"][];
         };
+        /** @description One purchase. Amounts are integer paisa. */
+        Order: {
+            /**
+             * Format: int64
+             * @example 49900
+             */
+            amount_paisa: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Why the payment failed (set for `failed` orders). */
+            failure_reason: string | null;
+            /** Format: uuid */
+            id: string;
+            method: components["schemas"]["PaymentMethodSchema"];
+            /** Format: date-time */
+            paid_at: string | null;
+            /**
+             * @description Product id from `GET /options` (`spark_5`, `spark_15`, `brand_pass`, `creator_pass`).
+             * @example spark_5
+             */
+            product: string;
+            /** @description Who processed it (`mock` in development). */
+            provider: components["schemas"]["PaymentProviderSchema"];
+            status: components["schemas"]["OrderStatusSchema"];
+        };
+        /**
+         * @description Order status (docs only).
+         * @enum {string}
+         */
+        OrderStatusSchema: "pending" | "paid" | "failed" | "cancelled";
         /**
          * @description One page of results. `page` and `per_page` echo the request (after defaults);
          *     `total` counts every match, so `ceil(total / per_page)` is the page count.
@@ -991,6 +1265,91 @@ export interface components {
              */
             total: number;
         };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_LedgerEntry: {
+            items: {
+                /** Format: date-time */
+                created_at: string;
+                /**
+                 * Format: int32
+                 * @description Sparks added (positive) or spent (negative).
+                 * @example 5
+                 */
+                delta: number;
+                /** Format: uuid */
+                id: string;
+                note: string | null;
+                reason: components["schemas"]["LedgerReasonSchema"];
+                /** Format: uuid */
+                ref_id: string | null;
+                ref_type: components["schemas"]["LedgerRefTypeSchema"] | null;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_Order: {
+            items: {
+                /**
+                 * Format: int64
+                 * @example 49900
+                 */
+                amount_paisa: number;
+                /** Format: date-time */
+                created_at: string;
+                /** @description Why the payment failed (set for `failed` orders). */
+                failure_reason: string | null;
+                /** Format: uuid */
+                id: string;
+                method: components["schemas"]["PaymentMethodSchema"];
+                /** Format: date-time */
+                paid_at: string | null;
+                /**
+                 * @description Product id from `GET /options` (`spark_5`, `spark_15`, `brand_pass`, `creator_pass`).
+                 * @example spark_5
+                 */
+                product: string;
+                /** @description Who processed it (`mock` in development). */
+                provider: components["schemas"]["PaymentProviderSchema"];
+                status: components["schemas"]["OrderStatusSchema"];
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
         Pass: {
             /** Format: date-time */
             ends_at: string;
@@ -1005,6 +1364,16 @@ export interface components {
          * @enum {string}
          */
         PassKind: "brand_pass" | "creator_pass";
+        /**
+         * @description Payment method (docs only).
+         * @enum {string}
+         */
+        PaymentMethodSchema: "jazzcash" | "easypaisa" | "card";
+        /**
+         * @description Payment provider (docs only).
+         * @enum {string}
+         */
+        PaymentProviderSchema: "mock" | "jazzcash" | "easypaisa" | "card";
         /**
          * @description RFC 9457 problem details.
          * @example {
@@ -1747,6 +2116,341 @@ export interface operations {
             };
         };
     };
+    checkout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Order created; follow `action` */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutResponse"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (this role can't buy this product; admins can't buy), `email_unverified` (brand), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unknown product or method; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many checkouts (20/hour per user) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `provider_unavailable` (no provider for this method yet) or `service_unavailable` (session store or rate limiter down) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ledger: {
+        parameters: {
+            query?: {
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of ledger entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_LedgerEntry"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid `page` / `per_page` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_orders: {
+        parameters: {
+            query?: {
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of orders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Order"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid `page` / `per_page` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Order id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such order, or another user's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Billing summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingSummary"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_creators: {
         parameters: {
             query?: {
@@ -1978,6 +2682,93 @@ export interface operations {
                 };
             };
             /** @description Unknown job, or not available here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mock_payment_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Order id from `POST /billing/checkout` */
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mock checkout page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unknown order, or not available here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mock_payment_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Order id */
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description `order_id`, `amount_paisa`, `result` (`paid`/`failed`), `signature` */
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": string;
+            };
+        };
+        responses: {
+            /** @description Applied: on to the buyer's billing page */
+            303: {
+                headers: {
+                    /** @description `{APP_BASE_URL}/{role}/billing?order={id}` */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_request`: not a form, or missing/inconsistent fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden`: missing or wrong signature (nothing applied) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unknown order, or not available here */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2524,6 +3315,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Options"];
+                };
+            };
+        };
+    };
+    jazzcash_return: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description JazzCash `pp_*` response fields, including `pp_SecureHash` */
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": string;
+            };
+        };
+        responses: {
+            /** @description Verified and applied: on to the buyer's billing page */
+            303: {
+                headers: {
+                    /** @description `{APP_BASE_URL}/{role}/billing?order={id}` */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_request`: not a form, or the payload could not be verified (nothing applied) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description JazzCash is not configured */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many posts from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

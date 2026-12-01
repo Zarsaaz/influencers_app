@@ -7,6 +7,7 @@ import { EmptyState, PageHeader, Panel } from "@/components/app/page-parts";
 import { usePrefs } from "@/components/providers";
 import { Alert } from "@/components/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
+import { BUY_SPARKS_HREF } from "@/features/billing/links";
 import { useOptions } from "@/features/creator/api";
 import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
@@ -79,7 +80,7 @@ export function BrandDashboard({
             </p>
             <p className="mt-4 text-sm leading-relaxed">{t.sparksBody}</p>
             <Link
-              href="/brand/billing"
+              href={BUY_SPARKS_HREF}
               className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-ink bg-ink px-5 font-display font-bold tracking-tight text-cream transition-transform duration-150 hover:-translate-y-0.5"
             >
               {t.buy} <ArrowRight className="size-4" strokeWidth={2.5} aria-hidden />

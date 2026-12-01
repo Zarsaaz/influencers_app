@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { roleHome, SESSION_COOKIE, signinUrl } from "@/lib/auth/routes";
 import type { paths } from "./schema";
-import type { CreatorPage, DiscoverQuery, Me, Options, PublicCreator, Role } from "./types";
+import type { BillingSummary, CreatorPage, DiscoverQuery, Me, Options, PublicCreator, Role } from "./types";
 
 /** Server-side client: talks to the API directly (never through the public origin). */
 const API_INTERNAL_URL = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
@@ -138,5 +138,21 @@ export async function fetchCreators(query: DiscoverQuery): Promise<CreatorsResul
     return { status: "ok", page: data };
   } catch {
     return { status: "unavailable", httpStatus: 0 };
+  }
+}
+
+/**
+ * `GET /billing/summary` for the signed-in user (cookie forwarded), so the billing page shows prices,
+ * balance and passes without a loading flash. Null on any failure: the client query retries.
+ */
+export async function fetchBillingSummary(): Promise<BillingSummary | null> {
+  try {
+    const { data } = await serverApi.GET("/api/v1/billing/summary", {
+      headers: await sessionHeaders(),
+      cache: "no-store",
+    });
+    return data ?? null;
+  } catch {
+    return null;
   }
 }

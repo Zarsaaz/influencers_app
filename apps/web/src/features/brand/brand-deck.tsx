@@ -12,6 +12,7 @@ import { Alert } from "@/components/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
 import { Sticker } from "@/components/ui/sticker";
 import { SwipeCard, swipeButtonClasses, type SwipeDir } from "@/components/ui/swipe";
+import { BUY_SPARKS_HREF } from "@/features/billing/links";
 import { Avatar } from "@/features/creator/avatar";
 import { keyLabel, reasonText } from "@/features/creator/labels";
 import { ToneIcon } from "@/features/creator/realness-card";
@@ -233,7 +234,7 @@ export function BrandDeck({
           )}
         </p>
         <Link
-          href="/brand/billing"
+          href={BUY_SPARKS_HREF}
           aria-label={fmt(all.shell.sparksLabel, { n: me.wallet.sparks })}
           className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-volt px-3 py-1 font-mono text-xs font-bold text-ink shadow-[2px_2px_0_0_var(--pop-shadow)] transition-transform hover:-translate-y-0.5"
         >

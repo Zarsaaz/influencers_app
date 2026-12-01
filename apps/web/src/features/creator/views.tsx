@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowUpRight, Check, Copy, Inbox, Megaphone, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Copy, Inbox, Megaphone } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useMe } from "@/components/app/me-context";
@@ -89,7 +89,6 @@ function MediaKitLink({ url }: { url: string }) {
 const SOON = {
   offers: { icon: Inbox, title: "offersTitle", sub: "offersSub", body: "offersBody" },
   campaigns: { icon: Megaphone, title: "campaignsTitle", sub: "campaignsSub", body: "campaignsBody" },
-  billing: { icon: Wallet, title: "billingTitle", sub: "billingSub", body: "billingBody" },
 } as const;
 
 /** Creator nav targets that arrive in later phases: a real page with an honest empty state. */
