@@ -1,12 +1,12 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Check, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Marquee } from "@/components/landing/marquee";
-import { SwipeDeck } from "@/components/landing/swipe-deck";
 import { buttonClasses, type ButtonVariant } from "@/components/ui/button";
-import { CountUp, TiltBox } from "@/components/ui/motion-bits";
+import { Wordmark } from "@/components/layout/wordmark";
+import { Box } from "@/components/ui/box";
 import { Sticker, type StickerColor } from "@/components/ui/sticker";
-import { Wordmark } from "@/components/wordmark";
+import { Marquee } from "@/features/landing/marquee";
+import { SwipeDeck } from "@/features/landing/swipe-deck";
 import { contrast, grade } from "@/lib/contrast";
 import { MotionPlayground } from "./playground";
 
@@ -55,13 +55,12 @@ export default function DesignPage() {
       </header>
 
       <section className="mt-16">
-        <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-accent-text">✦ Design system v0.1</p>
-        <h1 className="mt-4 font-display text-[clamp(3rem,8vw,6.5rem)] font-extrabold leading-[0.88] tracking-[-0.05em]">
+        <h1 className="font-display text-[clamp(3rem,8vw,6rem)] font-extrabold leading-[0.9] tracking-[-0.04em]">
           Loud. Real. <span className="font-serif font-normal italic text-accent-text">Desi</span> Gen Z.
         </h1>
         <p className="mt-6 max-w-2xl text-lg text-muted">
-          Dark-first, bold type, everything in boxes, hard offset shadows, tilted stickers and springy motion. Rules
-          below are the source of truth for every page.
+          Solid fills, no gradients. Bold type, everything in boxes, hard offset shadows, tilted stickers and one
+          signature motion moment (the swipe deck). The rules below are the source of truth for every page.
         </p>
       </section>
 
@@ -105,8 +104,8 @@ export default function DesignPage() {
 
       <Block title="Type">
         <div className="box space-y-8 p-8">
-          <Specimen meta="Display · Bricolage Grotesque 800 · −5% tracking">
-            <p className="font-display text-7xl font-extrabold leading-[0.9] tracking-[-0.05em] md:text-8xl">Deal pakki.</p>
+          <Specimen meta="Display · Bricolage Grotesque 800 · −4% tracking · max 6rem">
+            <p className="font-display text-7xl font-extrabold leading-[0.9] tracking-[-0.04em] md:text-8xl">Deal pakki.</p>
           </Specimen>
           <Specimen meta="Accent · Instrument Serif italic — one or two words, never body copy">
             <p className="font-serif text-6xl italic text-accent-text">asli creators</p>
@@ -117,7 +116,7 @@ export default function DesignPage() {
               waqt par payment.
             </p>
           </Specimen>
-          <Specimen meta="Numbers & labels · Geist Mono · tabular">
+          <Specimen meta="Numbers & data only · Geist Mono · tabular">
             <p className="font-mono text-3xl font-semibold tabular-nums">PKR 1,199 · 92/100 · 71:59:59</p>
           </Specimen>
         </div>
@@ -139,30 +138,30 @@ export default function DesignPage() {
         </div>
         <div className="box mt-4 flex flex-wrap items-center gap-4 p-8">
           {STICKERS.map((c, i) => (
-            <Sticker key={c} color={c} rotate={i % 2 ? 4 : -4}>
-              ✓ {c}
+            <Sticker key={c} color={c} icon={<BadgeCheck />} rotate={i % 2 ? 4 : -4}>
+              {c}
             </Sticker>
           ))}
         </div>
       </Block>
 
-      <Block title="Boxes" sub="Bento surfaces: hover for 3D tilt, cursor glow and the accent hard shadow.">
+      <Block title="Boxes" sub="Solid surfaces. Interactive boxes lift on hover and show their accent hard shadow.">
         <div className="grid gap-4 md:grid-cols-3">
           {[
             { accent: "var(--volt)", label: "Volt accent", n: 92 },
             { accent: "var(--pink)", label: "Pink accent", n: 499 },
             { accent: "var(--lilac)", label: "Lilac accent", n: 72 },
           ].map((b) => (
-            <TiltBox key={b.label} accent={b.accent} className="p-8">
-              <CountUp value={b.n} className="font-display text-6xl font-extrabold tracking-[-0.05em]" />
+            <Box key={b.label} interactive accent={b.accent} className="p-8">
+              <p className="font-display text-6xl font-extrabold tracking-[-0.04em] tabular-nums">{b.n}</p>
               <p className="mt-4 font-display text-xl font-bold">{b.label}</p>
-              <p className="mt-1 text-sm text-muted">radius 28px · border 1.5px (2px light) · shadow 8px on hover</p>
-            </TiltBox>
+              <p className="mt-1 text-sm text-muted">radius 28px · border 1.5px (2px light) · 6px shadow on hover</p>
+            </Box>
           ))}
         </div>
       </Block>
 
-      <Block title="Motion" sub="Springs, not easings. Only transform + opacity. Everything respects “reduce motion”.">
+      <Block title="Motion" sub="One signature moment (the swipe deck). Everything else is quiet feedback: exponential ease-out, transform + opacity, and it all respects “reduce motion”.">
         <div className="grid gap-6 lg:grid-cols-2">
           <MotionPlayground />
           <div className="box grid place-items-center p-8">
@@ -180,22 +179,22 @@ export default function DesignPage() {
             title="Do"
             color="volt"
             items={[
-              "Ink text on every bright fill (volt, pink, lilac, chai)",
+              "Solid fills only. Ink text on every bright fill (volt, pink, lilac, chai)",
               "One serif-italic accent word per headline, max",
-              "Wrap content in boxes; give interactive ones a hover shadow",
-              "Use springs for movement; keep durations under ~0.6s",
-              "Write copy in both Roman Urdu and English",
+              "Wrap content in boxes; give interactive ones a hover lift",
+              "Icons from lucide-react, one stroke weight",
+              "Write copy in English and Roman Urdu (switch in the nav)",
             ]}
           />
           <Rules
             title="Don't"
             color="pink"
             items={[
-              "Small text on violet (3.8:1) — use grape for text panels",
-              "Animate width/height/top/left on big elements",
-              "Use flag emojis in UI (Windows shows letters)",
-              "Use more than two accent colours inside one box",
-              "Add third-party font or icon CDNs",
+              "Gradients, glows, blur, grain or glassmorphism",
+              "Eyebrow/kicker labels above headings",
+              "Emoji or unicode glyphs as icons",
+              "Monospace for anything that isn't a number or data",
+              "Hidden-until-scrolled entrance animations",
             ]}
           />
         </div>
@@ -232,7 +231,11 @@ function Rules({ title, color, items }: { title: string; color: StickerColor; it
       <ul className="mt-6 space-y-3">
         {items.map((i) => (
           <li key={i} className="flex gap-3">
-            <span aria-hidden>{color === "volt" ? "✓" : "✕"}</span>
+            {color === "volt" ? (
+              <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
+            ) : (
+              <X className="mt-0.5 size-4 shrink-0" aria-hidden />
+            )}
             {i}
           </li>
         ))}

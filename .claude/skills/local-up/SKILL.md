@@ -68,7 +68,7 @@ curl -fsS http://localhost:8025/api/v1/messages | head -c 300
 | Design system | http://localhost:3000/design |
 | API | http://localhost:8080 (docs: /api/docs/openapi.json) |
 | Mailpit inbox | http://localhost:8025 |
-| Postgres | `postgres://influencers:influencers@localhost:5432/influencers` |
+| Postgres | `postgres://dealpakki:dealpakki@localhost:5432/dealpakki` |
 | Redis | `redis://localhost:6379` |
 
 ## Stopping

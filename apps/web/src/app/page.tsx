@@ -1,12 +1,12 @@
-import { Bento } from "@/components/landing/bento";
-import { Faq } from "@/components/landing/faq";
-import { Footer } from "@/components/landing/footer";
-import { Hero } from "@/components/landing/hero";
-import { HowItWorks } from "@/components/landing/how-it-works";
-import { Marquee } from "@/components/landing/marquee";
-import { Pricing } from "@/components/landing/pricing";
-import { Waitlist } from "@/components/landing/waitlist";
-import { SiteNav } from "@/components/site-nav";
+import { SiteFooter } from "@/components/layout/site-footer";
+import { SiteNav } from "@/components/layout/site-nav";
+import { Faq } from "@/features/landing/faq";
+import { Hero } from "@/features/landing/hero";
+import { HowItWorks } from "@/features/landing/how-it-works";
+import { Marquee } from "@/features/landing/marquee";
+import { Pricing } from "@/features/landing/pricing";
+import { TrustGrid } from "@/features/landing/trust-grid";
+import { WaitlistSection } from "@/features/waitlist/waitlist-section";
 
 export default function Home() {
   return (
@@ -15,13 +15,13 @@ export default function Home() {
       <main id="main">
         <Hero />
         <Marquee />
-        <Bento />
+        <TrustGrid />
         <HowItWorks />
         <Pricing />
-        <Waitlist />
+        <WaitlistSection />
         <Faq />
       </main>
-      <Footer />
+      <SiteFooter />
     </>
   );
 }

@@ -1,8 +1,9 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------
-   DealPakki design tokens
-   Dark-first. Every text/background pair is contrast-checked on /design.
+   DealPakki design tokens: solid, flat, neo-brutal.
+   No gradients, glows or textures. Colour comes from solid fills,
+   depth from hard offset shadows. Every text pair is checked on /design.
    ------------------------------------------------------------------ */
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -80,10 +81,8 @@
 }
 
 @theme {
-  --animate-marquee: marquee var(--marquee-speed, 36s) linear infinite;
-  --animate-marquee-reverse: marquee-reverse var(--marquee-speed, 36s) linear infinite;
-  --animate-float: float 6s ease-in-out infinite;
-  --animate-blob: blob 18s ease-in-out infinite;
+  --animate-marquee: marquee var(--marquee-speed, 48s) linear infinite;
+  --animate-marquee-reverse: marquee-reverse var(--marquee-speed, 48s) linear infinite;
 
   @keyframes marquee {
     from { transform: translate3d(0, 0, 0); }
@@ -92,15 +91,6 @@
   @keyframes marquee-reverse {
     from { transform: translate3d(-50%, 0, 0); }
     to { transform: translate3d(0, 0, 0); }
-  }
-  @keyframes float {
-    0%, 100% { transform: translate3d(0, 0, 0); }
-    50% { transform: translate3d(0, -10px, 0); }
-  }
-  @keyframes blob {
-    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-    33% { transform: translate3d(6%, -8%, 0) scale(1.08); }
-    66% { transform: translate3d(-5%, 6%, 0) scale(0.95); }
   }
 }
 
@@ -112,11 +102,26 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     scroll-behavior: smooth;
+    /* Browser surfaces carry the palette too */
+    accent-color: var(--volt);
+    caret-color: var(--focus);
+    scrollbar-color: var(--line) var(--bg);
+  }
+  [data-theme="light"] {
+    accent-color: var(--grape);
   }
   body {
     font-family: var(--font-sans);
     min-height: 100dvh;
     overflow-x: clip;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
   }
   ::selection {
     background: var(--volt);
@@ -126,9 +131,24 @@
     outline: 3px solid var(--focus);
     outline-offset: 3px;
   }
+  a {
+    text-underline-offset: 0.2em;
+  }
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--bg);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--line);
+    border: 3px solid var(--bg);
+    border-radius: 999px;
+  }
 }
 
-/* Bento box: the core "boxes" surface */
+/* Solid box: the core surface. Interactive boxes lift on hover. */
 @utility box {
   position: relative;
   border-radius: 28px;
@@ -141,30 +161,10 @@
   --box-hover-shadow: var(--ink);
 }
 
-/* Outlined display text */
+/* Outlined display numerals (step numbers) */
 @utility text-outline {
   color: transparent;
   -webkit-text-stroke: 1.5px var(--fg);
-}
-
-/* Subtle film grain over everything */
-.grain {
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  opacity: 0.06;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* Faint grid lines for hero backdrops */
-.grid-lines {
-  background-image:
-    linear-gradient(to right, color-mix(in oklab, var(--fg) 7%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, var(--fg) 7%, transparent) 1px, transparent 1px);
-  background-size: 56px 56px;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black 30%, transparent 75%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -172,9 +172,7 @@
     scroll-behavior: auto;
   }
   .animate-marquee,
-  .animate-marquee-reverse,
-  .animate-float,
-  .animate-blob {
+  .animate-marquee-reverse {
     animation: none !important;
   }
 }

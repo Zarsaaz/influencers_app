@@ -23,9 +23,10 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Theme + language come from cookies so the server renders the right version (no flash, no inline script).
+  // English is the default; Roman Urdu is one tap away in the nav.
   const store = await cookies();
   const theme: Theme = store.get("theme")?.value === "light" ? "light" : "dark";
-  const lang: Lang = store.get("lang")?.value === "en" ? "en" : "ur";
+  const lang: Lang = store.get("lang")?.value === "ur" ? "ur" : "en";
 
   return (
     <html
@@ -43,7 +44,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <Providers initialLang={lang} initialTheme={theme}>
           {children}
         </Providers>
-        <div aria-hidden className="grain" />
       </body>
     </html>
   );

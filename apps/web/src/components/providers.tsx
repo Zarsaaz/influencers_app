@@ -2,7 +2,7 @@
 
 import { MotionConfig } from "motion/react";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { copy, type Copy } from "@/lib/copy";
+import { copy, type Copy } from "@/i18n/copy";
 import type { Lang, Theme } from "@/lib/site";
 
 type Prefs = {

@@ -1,6 +1,6 @@
 # DealPakki: Micro-Influencer Brand Deals Platform (Plan)
 
-> "DealPakki" ek **working name** hai. Isay badalna ho to `apps/web/src/lib/site.ts` mein ek jagah badlein.
+> Naam: **DealPakki**. Badalna ho to `apps/web/src/lib/site.ts` mein ek jagah badlein.
 
 ## Masla
 
@@ -48,7 +48,7 @@
 
 - **Monorepo:**
   - `apps/web`: Next.js 16, TypeScript, Tailwind v4, Motion
-  - `backend/`: Rust, Axum 0.8, sqlx 0.9, Redis
+  - `apps/api`: Rust, Axum 0.8, sqlx 0.9, Redis
   - `infra/`: Docker Compose (Postgres, Redis, Mailpit)
 - **API rabta:** Browser sirf same-origin `/api/*` call karta hai. Next.js usay Rust API par forward karta hai.
 - **Mock providers:** Instagram aur payments ke liye `Mock` providers development aur tests mein chalte hain. Asli keys sirf local `.env` ya production secret manager mein.
@@ -58,7 +58,7 @@
 | # | Phase | Status |
 |---|---|---|
 | 0 | Foundation: monorepo, compose, CI, `/local-up`, cloud script | ✅ |
-| 1 | Design system + landing page (UI approval) | ✅ review ke liye tayyar |
+| 1 | Design system + landing page (solid UI, EN + Roman Urdu) | ✅ review ke liye tayyar |
 | 2 | Auth: brand email signup + Instagram login | ⏳ |
 | 3 | Profiles, IG sync, Real-ness score, discovery/swipe | ⏳ |
 | 4 | Deals + Sparks ledger + chat | ⏳ |

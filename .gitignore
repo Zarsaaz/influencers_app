@@ -28,3 +28,6 @@ next-env.d.ts
 # Playwright / screenshots scratch
 test-results/
 playwright-report/
+
+# Impeccable engine binary (downloaded + checksum-verified on first run)
+.claude/skills/impeccable/scripts/bin/

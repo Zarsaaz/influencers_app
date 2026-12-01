@@ -1,11 +1,11 @@
 "use client";
 
-import { Zap } from "lucide-react";
+import { Check, Zap } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
-import { Confetti } from "@/components/confetti";
+import { Confetti } from "@/components/ui/confetti";
 import { buttonClasses } from "@/components/ui/button";
-import { Magnetic, RollingNumber } from "@/components/ui/motion-bits";
+import { RollingNumber } from "@/components/ui/motion";
 
 /** Small interactive demos of the motion vocabulary. */
 export function MotionPlayground() {
@@ -42,12 +42,10 @@ export function MotionPlayground() {
           <motion.span layout transition={{ type: "spring", stiffness: 500, damping: 30 }} className="block size-6 rounded-full border-2 border-ink bg-cream" />
         </button>
       </Demo>
-      <Demo label="Magnetic CTA + confetti">
-        <Magnetic>
-          <button type="button" className={buttonClasses("volt", "lg")} onClick={() => setBurst((b) => b + 1)}>
-            Deal pakki ✓
-          </button>
-        </Magnetic>
+      <Demo label="Confetti (reserved for a deal being sent)">
+        <button type="button" className={buttonClasses("volt", "lg")} onClick={() => setBurst((b) => b + 1)}>
+          Deal pakki <Check className="size-5" strokeWidth={3} />
+        </button>
       </Demo>
     </div>
   );
@@ -56,7 +54,7 @@ export function MotionPlayground() {
 function Demo({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="mb-3 font-mono text-xs uppercase tracking-widest text-muted">{label}</p>
+      <p className="mb-3 text-sm font-semibold text-muted">{label}</p>
       {children}
     </div>
   );
