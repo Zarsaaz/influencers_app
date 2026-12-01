@@ -1,0 +1,180 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   DealPakki design tokens
+   Dark-first. Every text/background pair is contrast-checked on /design.
+   ------------------------------------------------------------------ */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+:root {
+  /* Brand constants (same in both themes) */
+  --ink: #0b0a10;
+  --cream: #f5f0e6;
+  --volt: #d4ff3a;
+  --pink: #ff5cc8;
+  --violet: #7b5cff;
+  --lilac: #b9a8ff;
+  --chai: #ff9a3c;
+  /* Deep violet: large panels carrying cream text */
+  --grape: #4a2bd6;
+}
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0a10;
+  --surface: #15131c;
+  --surface-2: #1e1b29;
+  --line: #2e2a3b;
+  --fg: #f5f0e6;
+  --muted: #aaa3ba;
+  --accent-text: #d4ff3a;
+  --focus: #d4ff3a;
+  --danger: #ff9a3c;
+  /* "pop" = sticker / chip hard shadow */
+  --pop-shadow: #f5f0e6;
+  --box-border: 1.5px;
+  --box-shadow-rest: 0 0 0 0 transparent;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f0e6;
+  --surface: #fffcf5;
+  --surface-2: #ece4d3;
+  --line: #0b0a10;
+  --fg: #0b0a10;
+  --muted: #57516a;
+  --accent-text: #5a3df0;
+  --focus: #5a3df0;
+  --danger: #a8420a;
+  --pop-shadow: #0b0a10;
+  --box-border: 2px;
+  --box-shadow-rest: 4px 4px 0 0 #0b0a10;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent-text: var(--accent-text);
+  --color-danger: var(--danger);
+  --color-ink: var(--ink);
+  --color-cream: var(--cream);
+  --color-volt: var(--volt);
+  --color-pink: var(--pink);
+  --color-violet: var(--violet);
+  --color-lilac: var(--lilac);
+  --color-chai: var(--chai);
+  --color-grape: var(--grape);
+
+  --font-display: var(--ff-display), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--ff-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+@theme {
+  --animate-marquee: marquee var(--marquee-speed, 36s) linear infinite;
+  --animate-marquee-reverse: marquee-reverse var(--marquee-speed, 36s) linear infinite;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-blob: blob 18s ease-in-out infinite;
+
+  @keyframes marquee {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(-50%, 0, 0); }
+  }
+  @keyframes marquee-reverse {
+    from { transform: translate3d(-50%, 0, 0); }
+    to { transform: translate3d(0, 0, 0); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50% { transform: translate3d(0, -10px, 0); }
+  }
+  @keyframes blob {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    33% { transform: translate3d(6%, -8%, 0) scale(1.08); }
+    66% { transform: translate3d(-5%, 6%, 0) scale(0.95); }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+  body {
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+  ::selection {
+    background: var(--volt);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+  }
+}
+
+/* Bento box: the core "boxes" surface */
+@utility box {
+  position: relative;
+  border-radius: 28px;
+  background: var(--surface);
+  border: var(--box-border) solid var(--line);
+  box-shadow: var(--box-shadow-rest);
+  --box-hover-shadow: var(--accent, var(--volt));
+}
+[data-theme="light"] .box {
+  --box-hover-shadow: var(--ink);
+}
+
+/* Outlined display text */
+@utility text-outline {
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--fg);
+}
+
+/* Subtle film grain over everything */
+.grain {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  opacity: 0.06;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Faint grid lines for hero backdrops */
+.grid-lines {
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--fg) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--fg) 7%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black 30%, transparent 75%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-marquee,
+  .animate-marquee-reverse,
+  .animate-float,
+  .animate-blob {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "influencers-app",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d --wait",
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "infra:reset": "docker compose -f infra/docker-compose.yml down -v",
+    "dev:web": "pnpm --filter web dev",
+    "dev:api": "cargo run --manifest-path backend/Cargo.toml -p api",
+    "dev": "concurrently -k -n api,web -c magenta,green \"pnpm dev:api\" \"pnpm dev:web\"",
+    "dev:all": "pnpm infra:up && pnpm dev",
+    "build:web": "pnpm --filter web build",
+    "lint": "pnpm --filter web lint",
+    "typecheck": "pnpm --filter web typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "10.0.7"
+  }
+}

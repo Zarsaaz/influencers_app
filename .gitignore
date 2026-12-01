@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Builds
+target/
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# Env & secrets (never commit real secrets)
+.env
+.env.*
+!.env.example
+
+# Local dev data
+.dev-data/
+*.log
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Playwright / screenshots scratch
+test-results/
+playwright-report/
