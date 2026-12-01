@@ -5,7 +5,7 @@ mod common;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use common::{APP_ORIGIN, DEAD_REDIS_URL, spawn_app, spawn_app_with};
-use integrations::InMemoryMailer;
+use integrations::{InMemoryMailer, OutgoingEmail};
 use serde_json::json;
 use sqlx::PgPool;
 
@@ -194,7 +194,7 @@ async fn waitlist_validation_errors_are_problem_json(db: PgPool) {
 
     assert_eq!(app.waitlist_count().await, 0);
     app.settle().await;
-    assert!(app.mailer.sent().is_empty());
+    assert_eq!(app.mailer.sent(), Vec::<OutgoingEmail>::new());
 }
 
 #[sqlx::test(migrations = "../../migrations")]

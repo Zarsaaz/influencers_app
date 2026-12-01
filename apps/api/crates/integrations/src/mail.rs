@@ -230,7 +230,7 @@ mod tests {
     async fn failing_mailer_records_nothing() {
         let mailer = InMemoryMailer::failing();
         assert!(mailer.send(email()).await.is_err());
-        assert!(mailer.sent().is_empty());
+        assert_eq!(mailer.sent(), Vec::<OutgoingEmail>::new());
     }
 
     // The pooled transport spawns a cleanup task, so it needs a runtime.
