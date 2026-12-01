@@ -1,0 +1,448 @@
+# DealPakki v1 SPEC
+
+This is the single contract for v1. The backend (`apps/api`) and the web app (`apps/web`) both follow it. When the code and this file disagree, fix one of them in the same commit.
+
+- `docs/PLAN.md` is the Roman Urdu overview for the owner.
+- Conventions: `.claude/skills/axum-conventions`, `.claude/skills/security-checklist`, `.claude/skills/design-system`, `.claude/skills/impeccable`.
+- **Refinement** notes mark decisions made while turning the plan into this spec.
+
+## 0. Global rules
+
+- **Money** is always integer **paisa** (`i64` in Rust, `BIGINT` in Postgres, `number` in JSON). Never floats. The UI shows PKR (`Rs 1,299`).
+- **Time:** timestamps are `timestamptz`, serialized as RFC 3339 UTC. Calendar dates (`deadline`, `payment_due`) are `date` values in **Asia/Karachi**. "Monthly" quotas use the Asia/Karachi calendar month.
+- **Ids** are UUIDv7, generated in Rust with `Uuid::now_v7()`.
+- **Providers** (Instagram, payments) default to **mock**, so every flow works locally without real keys. `live` must fail fast at startup when its config is missing.
+- **Pagination:** `?page=1&per_page=20` (1-based; `per_page` ≤ 50). Responses use `Page<T> = { items: T[], page, per_page, total }`.
+- **Strings:** request text is trimmed, whitespace is collapsed (except multi-line fields such as `brief`, `bio` and `body`, which keep newlines), and control characters are rejected.
+
+## 1. Roles and accounts
+
+- **Brand:** email + password. Must verify email before sending offers, buying, or posting campaigns (error code `email_unverified`).
+- **Creator:** signs in only via Instagram (Professional account: `BUSINESS` or `MEDIA_CREATOR`). Personal accounts are redirected to `/signin?error=ig_personal_account`, which explains how to switch to a free Creator account. Email is optional; it is needed for email notifications and must be verified when added.
+- **Admin:** email + password, created by the `server create-admin --email … --password …` CLI. No public signup.
+- **Statuses:**
+  - `active`
+  - `suspended`: all sessions are revoked, sign-in returns 403 `account_suspended`, and the user is hidden from discovery and public profiles (404).
+- **Onboarding:** a creator is onboarded once `creator_profiles.onboarded_at` is set (niche, city and at least one rate, or `paid_only = false`). `Me.onboarding_complete` is `true` for brands and admins.
+
+## 2. Sessions and security
+
+- **Session token:**
+  - Cookie `dp_session` holds a random 32-byte opaque token (base64url): `HttpOnly; Secure` (not Secure in development); `SameSite=Lax; Path=/`.
+  - Redis stores `sess:{sha256(token)}` → `{user_id, role, created_at}`.
+  - **Refinement:** Redis also keeps a set `user_sess:{user_id}` of that user's session hashes, so a password reset, password change or suspension can revoke all of them.
+  - Idle TTL is 7 days (refreshed on use); absolute expiry is 30 days.
+  - The token is rotated on sign-in and on password change.
+  - Session lookup fails **closed**: if Redis is down, authenticated endpoints return 503 `service_unavailable`.
+- **CSRF:** every non-GET `/api/v1/*` request (except provider callbacks and the dev-only mock pages) must carry an `Origin` (or `Referer`) equal to `APP_BASE_URL`, otherwise 403 `bad_origin`.
+- **Passwords:** argon2id, 10–128 characters, rejected if they appear in a small embedded common-password list.
+- **Email tokens** (verify/reset):
+  - 32 random bytes; only the SHA-256 hash is stored
+  - single use
+  - verify lasts 24h, reset lasts 1h (**Refinement:** the security checklist says ≤ 1h; verification links get 24h on purpose, because they only confirm an address and grant no account access)
+  - a reset revokes all of the user's sessions
+- **Rate limits** (Redis, fixed window). Auth, payments and offers fail **closed**; chat fails open.
+
+  | Action | Limit |
+  |---|---|
+  | Sign-in | 10 / 15 min per IP and 5 / 15 min per email |
+  | Signup | 5 / hour per IP |
+  | Forgot password | 3 / hour per email |
+  | Resend verification | 3 / hour per user |
+  | Chat | 30 / min per user |
+  | Offer creation | 20 / hour per brand |
+  | Instagram refresh | 1 / 10 min per user |
+
+- **Authorization:** every resource is scoped to the session user. Non-participants get 404, not 403. Role checks live in extractors (`AuthUser`, `BrandUser`, `CreatorUser`, `AdminUser`), never ad hoc in handlers.
+- **Error codes** (problem+json `code`). Existing codes stay:
+  - `validation_failed`, `invalid_json`, `invalid_body`, `bad_request`, `unsupported_media_type`, `payload_too_large`
+  - `not_found`, `method_not_allowed`, `not_acceptable`, `request_timeout`, `rate_limited`, `service_unavailable`, `internal_error`
+
+  New in v1:
+  - `unauthenticated` (401). **Refinement:** this replaces the framework-level `unauthorized` code, so there is one 401 code.
+  - `forbidden`, `email_unverified`, `account_suspended`, `bad_origin`, `pass_required` (403)
+  - `insufficient_sparks` (402)
+  - `invalid_state` (409, a deal action not allowed in the current status), `duplicate_open_offer` (409), `active_deals` (409, `DELETE /me` with open deals), `email_taken` (409, a creator adds an email that another account owns)
+  - `creator_paid_only` (422), `quota_exceeded` (429)
+  - `invalid_credentials` (401, wrong email or password; same response for unknown emails)
+  - `invalid_token` (400, an expired, used or unknown email token)
+  - `provider_unavailable` (503)
+
+## 3. Data model
+
+Postgres 17. Ids are UUIDv7 generated in Rust. Every table has `created_at` / `updated_at timestamptz` maintained by a trigger. Enums are `text` with `CHECK` constraints, so adding a value is a cheap migration.
+
+```
+users(id, role creator|brand|admin, email citext unique null, email_verified_at, password_hash null,
+      status active|suspended, suspended_reason, last_login_at, deleted_at)
+email_tokens(id, user_id, purpose verify|reset, token_hash bytea unique, expires_at, used_at)
+instagram_accounts(user_id pk→users, ig_user_id unique, username citext unique, name, account_type,
+      profile_picture_url, biography, followers_count, follows_count, media_count,
+      access_token_enc bytea, token_expires_at, last_synced_at, sync_error)
+ig_media(id text pk, user_id, permalink, media_type, thumbnail_url, caption, posted_at,
+      like_count, comments_count, fetched_at)
+ig_snapshots(user_id, taken_on date, followers_count, follows_count, media_count, avg_likes,
+      avg_comments, engagement_rate numeric(6,3), realness smallint, pk(user_id, taken_on))
+creator_profiles(user_id pk, display_name, niche, city, bio, rate_reel_paisa, rate_story_paisa,
+      rate_post_paisa, paid_only bool, onboarded_at, realness smallint, realness_breakdown jsonb,
+      engagement_rate numeric(6,3))
+brand_profiles(user_id pk, brand_name, website, instagram_handle, city, industry, about, verified_at)
+wallets(user_id pk, sparks int not null default 0 check (sparks >= 0))
+spark_ledger(id, user_id, delta int, reason purchase|pass_grant|offer_hold|offer_refund|admin_adjust,
+      ref_type, ref_id, note)
+passes(id, user_id, kind brand_pass|creator_pass, starts_at, ends_at, order_id)
+orders(id, user_id, product, amount_paisa bigint, method jazzcash|easypaisa|card,
+      provider mock|jazzcash|easypaisa|card, status pending|paid|failed|cancelled,
+      provider_txn_id unique null, paid_at, failure_reason)
+payment_events(id, provider, order_id null, payload jsonb, signature_ok bool, received_at)
+deals(id, brand_id, creator_id, campaign_id null, title, brief, deliverables jsonb,
+      compensation paid|barter|paid_plus_product, amount_paisa null, product_details,
+      deadline date, payment_due date, status, expires_at, post_url, post_verified bool,
+      post_metrics jsonb, revision_note, payment_reference, decline_reason, cancel_reason,
+      dispute_reason, accepted_at, submitted_at, approved_at, paid_marked_at, completed_at, closed_at,
+      last_late_reminder_on date)
+messages(id, deal_id, sender_id, body ≤2000)
+notifications(id, user_id, kind, title, body, link, read_at)
+reviews(id, deal_id, reviewer_id, reviewee_id, rating 1..5, comment ≤500, unique(deal_id, reviewer_id))
+reports(id, reporter_id, target_user_id, deal_id null, reason fake_followers|non_payment|harassment|spam|other,
+      details, status open|resolved|dismissed, resolution_note, resolved_by)
+campaigns(id, brand_id, title, description, niche, city null, compensation, budget_per_creator_paisa,
+      deliverables jsonb, deadline date, status open|closed)
+applications(id, campaign_id, creator_id, pitch ≤500, status pending|shortlisted|rejected|converted,
+      deal_id null, unique(campaign_id, creator_id))
+audit_log(id, actor_id, action, target_type, target_id, meta jsonb)
+```
+
+**Refinements:** `users.deleted_at` (account anonymization), `deals.dispute_reason`, and `deals.last_late_reminder_on` (at most one late-payment email per deal per day).
+
+**Constraints** (mirrored as `CHECK`s):
+- `amount_paisa > 0` when `compensation` is `paid` or `paid_plus_product`, and `NULL` for `barter`.
+- `product_details` is required for `barter` and `paid_plus_product`.
+- `payment_due >= deadline`.
+- `rating BETWEEN 1 AND 5`; text length limits as listed.
+- Brands and admins must have an `email` and `password_hash`; creators must not have a `password_hash`.
+- At most one open (`offered`) deal per `(brand_id, creator_id)`: a partial unique index.
+
+**Indexes:** every foreign key, plus the discovery filters: `creator_profiles(niche)`, `creator_profiles(city)`, `instagram_accounts(followers_count)`, `creator_profiles(realness)`, `creator_profiles(engagement_rate)`. Also `deals(status, expires_at)` for the expiry job and `notifications(user_id, read_at)`.
+
+**Ledger invariant:** `wallets.sparks` is a cached balance that always equals `SUM(spark_ledger.delta)` for the user. Every change writes the ledger row and updates the wallet in the same transaction. A test asserts the invariant after each Spark flow.
+
+**Deliverables** (`jsonb`): `[{ kind: "reel"|"story"|"post"|"carousel", count: 1..10, notes?: string ≤200 }]`, 1–10 items.
+
+## 4. Deal state machine
+
+```
+offered ──accept──▶ accepted ──submit──▶ submitted ──approve──▶ approved ──mark-paid──▶ paid ──confirm──▶ completed
+   │                   │  ▲                  │
+   │                   │  └─request-revision─┘
+   ├─decline▶ declined ├─cancel(brand)▶ cancelled
+   ├─withdraw(brand)▶ withdrawn
+   └─72h job▶ expired
+
+accepted | submitted | approved | paid ──dispute (either side)──▶ disputed ──admin resolve──▶ completed | cancelled
+```
+
+**Who can act**
+
+| Action | Actor | From | To | Body |
+|---|---|---|---|---|
+| accept | creator | offered | accepted | - |
+| decline | creator | offered | declined | `{reason?}` |
+| withdraw | brand | offered | withdrawn | - |
+| cancel | brand | accepted | cancelled | `{reason}` |
+| submit | creator | accepted | submitted | `{post_url}` |
+| request-revision | brand | submitted | accepted | `{note}` |
+| approve | brand | submitted | approved | - |
+| mark-paid | brand | approved | paid | `{reference?}` |
+| confirm-payment | creator | paid | completed | - |
+| dispute | either | accepted, submitted, approved, paid | disputed | `{reason}` |
+| resolve (admin) | admin | disputed | completed or cancelled | `{status, note}` |
+
+- Any action that is not allowed in the current status → 409 `invalid_state`. An action by the wrong role → 404 if the caller is not a participant, otherwise 409 `invalid_state`.
+- **Refinement:** `request-revision` moves the deal back to `accepted` and sets `revision_note`; the deal room shows "Revision requested" while `revision_note` is set. The next `submit` clears it.
+- **Refinement:** for `barter`, `mark-paid` means "product delivered"; `reference` is optional.
+- Offers expire 72h after creation (`expires_at`).
+
+**Sparks**
+- Creating an offer takes 1 Spark from the brand's wallet (`offer_hold`) inside the same transaction. No Spark → 402 `insufficient_sparks`.
+- `declined`, `withdrawn` and `expired` refund it (`offer_refund`).
+- `accepted` keeps it spent. Later cancellations do not refund.
+
+**Offer rules**
+- A barter offer to a `paid_only` creator → 422 `creator_paid_only`.
+- Only one open (`offered`) offer per brand→creator pair → 409 `duplicate_open_offer`.
+- Offers to suspended or non-onboarded creators → 404.
+
+**Chat and reviews**
+- Chat is open from `accepted` onwards and is read-only after `completed`, `cancelled` or `disputed` (posting returns 409 `invalid_state`).
+- Reviews open after `completed`, once per side.
+
+**Pays-on-time score** (per brand, last 12 paid deals) = deals with `paid_marked_at::date ≤ payment_due` ÷ deals paid. Show "New" when the brand has fewer than 2 paid deals.
+
+## 5. Real-ness score
+
+A pure function in `domain` (unit-tested) that returns the score, a factor breakdown and human reasons.
+
+**Inputs**
+- Followers, follows, last ≤ 25 media (likes, comments, posted_at; ignore posts < 24h old), daily snapshots.
+
+**Engagement rate** = mean((likes + comments) / followers) over the used posts, as a percentage.
+
+**Factors** (each has a max; the total is clamped to 0–100):
+
+| Factor | Max | How it scores |
+|---|---|---|
+| Engagement vs tier band | 40 | Tier bands: 2–5k → 4–8%, 5–20k → 3–6%, 20–50k → 2–4%, other → 1.5–3.5%. Below the band scales down linearly to 0 at ER 0; within → full; above the band up to 3× upper → full; above 3× upper → suspicious, 15 |
+| Like consistency | 20 | Coefficient of variation of likes: 0.15–1.5 → full; < 0.15 (too uniform) → 5; > 1.5 (wild) → 10 |
+| Comment quality proxy | 20 | Comments / likes: < 0.3% → 0 (suspicious); 0.3–1% → scales 8–20; 1–5% → 20; > 5% → 15 |
+| Growth sanity | 20 | Largest single-day follower jump from snapshots: ≤ 10% → 20; > 10% loses points (20 → 0 at 50%). Fewer than 2 snapshots → 15 (neutral) |
+| Follow ratio | penalty up to −10 | follows / followers > 1.5 → −5, > 3 → −10 |
+
+- Fewer than 3 usable posts → score 50 with the reason "Not enough recent posts to judge".
+- Always label the result "estimate". Show the reasons in the UI.
+
+## 6. Products
+
+Prices are in paisa. **The owner still has to confirm them.**
+
+| id | What | Price |
+|---|---|---|
+| `spark_5` | 5 Sparks | 49 900 |
+| `spark_15` | 15 Sparks | 119 900 |
+| `brand_pass` | 30 days: advanced filters + campaigns + 10 Sparks granted | 129 900 |
+| `creator_pass` | 30 days: 30 applications/month + search boost + analytics | 29 900 |
+
+- Brands can buy `spark_5`, `spark_15` and `brand_pass`. Creators can buy `creator_pass`. Anything else → 403 `forbidden`.
+- Buying a pass while one is active extends it by 30 days from its current `ends_at`.
+- **Creator Pass search boost (Refinement):** when sorting by `realness` (the default), an active Creator Pass adds +10 to the sort key (not to the displayed score).
+
+## 7. Payments
+
+- **Interface:** `PaymentProvider` exposes:
+  - `checkout(order) -> CheckoutAction { method: GET|POST, url, fields? }`. A POST action is rendered by the web app as an auto-submitting form.
+  - `verify_callback(request) -> Outcome`
+- **mock** (development default):
+  - The checkout URL is `{APP_BASE_URL}/api/v1/dev/payments/{order_id}`: an HTML page showing amount + method with **Pay** / **Fail** buttons.
+  - The page posts to a signed internal endpoint (HMAC of the order id with a key derived from `TOKEN_ENCRYPTION_KEY`) that marks the order and redirects to `/{role}/billing?order={id}`.
+  - Disabled (404) unless `PAYMENT_PROVIDER=mock`.
+- **jazzcash** (live, config-gated):
+  - Hosted checkout (Page Redirection) with `pp_*` fields and `pp_SecureHash` = HMAC-SHA256 over the integrity salt + sorted values. Return URL: `POST /api/v1/payments/jazzcash/return`.
+  - Verify the hash, amount and order id; `pp_ResponseCode == "000"` means paid.
+  - Unit-test the hash. Mark it "needs sandbox verification" until tested with real sandbox credentials.
+  - Config: `JAZZCASH_MERCHANT_ID`, `JAZZCASH_PASSWORD`, `JAZZCASH_INTEGRITY_SALT`, `JAZZCASH_ENDPOINT`.
+- **easypaisa / card:** keep the provider slots but return 503 `provider_unavailable` until the owner provides merchant docs or an aggregator.
+- **Refinement:** `PAYMENT_PROVIDER=mock|live`. In `live` mode, the method picks the provider (`jazzcash` → JazzCash; `easypaisa`/`card` → `provider_unavailable`).
+- **For every provider:**
+  - Store the raw payload in `payment_events`.
+  - Make paid transitions idempotent (unique `provider_txn_id`; an already-paid order is a no-op).
+  - Credit Sparks or the pass in the same DB transaction that marks the order paid.
+  - Never trust the browser redirect without verification.
+
+## 8. Instagram
+
+- **mock** (development default):
+  - The authorize URL is `{APP_BASE_URL}/api/v1/dev/instagram/authorize?state…`: an HTML page to choose one of the demo personas or enter a username + follower count.
+  - The callback receives a code that encodes the choice.
+  - Profile and media are generated deterministically from the username (stable fake stats, about 25 posts). A persona can be a personal account, to test that path.
+  - Mock post verification accepts any `https://www.instagram.com/p/…` or `/reel/…` permalink and records generated metrics.
+- **live:** Instagram API with Instagram Login.
+  - Authorize at `https://www.instagram.com/oauth/authorize` with scope `instagram_business_basic`.
+  - Exchange the code at `https://api.instagram.com/oauth/access_token`.
+  - Get a long-lived token via `graph.instagram.com/access_token?grant_type=ig_exchange_token`; refresh via `refresh_access_token` when < 7 days remain.
+  - Profile: `/{ver}/me?fields=user_id,username,name,account_type,profile_picture_url,followers_count,follows_count,media_count,biography`.
+  - Media: `/{ver}/me/media?fields=id,permalink,media_type,thumbnail_url,media_url,caption,timestamp,like_count,comments_count&limit=25`.
+  - Post verification: the submitted permalink must match one of the creator's recent media.
+  - Config: `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_REDIRECT_URI`, `INSTAGRAM_GRAPH_VERSION`.
+  - Test with `wiremock`.
+- **OAuth `state`:** 32 random bytes in Redis for 10 minutes, single use, and carries `next`.
+- **Token storage:** AES-256-GCM with `TOKEN_ENCRYPTION_KEY`, a random 96-bit nonce per value, stored as `nonce || ciphertext`.
+
+## 9. API
+
+Prefix `/api/v1`. JSON in and out; problem+json errors; every endpoint is documented in OpenAPI (`/api/docs/openapi.json`).
+
+**Auth**
+- `POST /auth/brand/signup {email,password,brand_name}` → 201 `Me` + cookie (sends the verification email). An existing email → 409 `email_taken`.
+- `POST /auth/signin {email,password}` → 200 `Me` + cookie. Wrong credentials → 401 `invalid_credentials`.
+- `POST /auth/signout` → 204
+- `POST /auth/verify-email {token}` → 204
+- `POST /auth/resend-verification` → 202
+- `POST /auth/forgot-password {email}` → 202 always
+- `POST /auth/reset-password {token,password}` → 204
+- `GET /auth/instagram/start?next=` → 302
+- `GET /auth/instagram/callback` → 302 to `/creator/onboarding`, `/creator`, or `/signin?error=…`
+
+**Me**
+- `GET /me` → `Me {user, creator_profile?, brand_profile?, instagram?, wallet {sparks}, passes[], onboarding_complete}`
+- `PATCH /me/creator-profile`
+- `PATCH /me/brand-profile`
+- `POST /me/email {email}` (creator)
+- `POST /me/password {current_password,new_password}`
+- `POST /me/instagram/refresh` → 202
+- `DELETE /me` (anonymize; 409 `active_deals` if there are active deals)
+
+**Options**
+- `GET /options` → `{niches[], cities[], products[], deliverable_kinds[]}` (public)
+
+**Creators**
+- `GET /creators?niche&city&min_followers&max_followers&min_er&min_realness&paid_only&q&sort=realness|followers|er|newest&page&per_page≤50` (brand only; `min_er`/`min_realness` need Brand Pass, else 403 `pass_required`) → `Page<CreatorCard>`
+- `GET /creators/{username}` → `CreatorProfile` (public: rates are shown only to signed-in brands)
+
+**Deals**
+- `POST /deals OfferInput` (brand) → 201 `Deal`
+- `GET /deals?status&page` (scoped to the caller) → `Page<DealSummary>`
+- `GET /deals/{id}` → `Deal`
+- `POST /deals/{id}/{accept|decline|withdraw|cancel|submit|request-revision|approve|mark-paid|confirm-payment|dispute}` with small bodies where needed (`reason`, `post_url`, `note`, `reference`) → 200 `Deal`
+- `GET /deals/{id}/messages?after=` and `POST /deals/{id}/messages {body}`
+- `POST /deals/{id}/review {rating,comment}`
+
+**Campaigns**
+- `GET /campaigns` (creator: open; brand: own)
+- `POST /campaigns` (brand with Brand Pass)
+- `GET /campaigns/{id}`
+- `PATCH /campaigns/{id}`
+- `POST /campaigns/{id}/applications {pitch}` (creator; monthly quota → 429 `quota_exceeded`)
+- `GET /campaigns/{id}/applications`
+- `POST /applications/{id}/{shortlist|reject}`
+- `POST /applications/{id}/offer OfferInput` (takes 1 Spark, like `POST /deals`)
+- `GET /me/applications`
+
+**Billing**
+- `GET /billing/summary` → `{sparks, passes[], products[]}`
+- `POST /billing/checkout {product,method}` → `{order_id, action: CheckoutAction}`
+- `GET /billing/orders`
+- `GET /billing/ledger`
+- `POST /payments/jazzcash/return`
+- Dev only (404 outside development): `GET /dev/payments/{order_id}`, `POST /dev/payments/{order_id}/complete`, `GET /dev/instagram/authorize`, `POST /dev/jobs/{job}/run`, `POST /dev/deals/{id}/force-expire`
+
+**Notifications**
+- `GET /notifications?unread_only&page`
+- `GET /notifications/unread-count`
+- `POST /notifications/read {ids?|all?}`
+
+**Reports**
+- `POST /reports {target_user_id, deal_id?, reason, details}`
+
+**Admin**
+- `GET /admin/stats`
+- `GET /admin/users?q&role&status&page`
+- `POST /admin/users/{id}/{suspend|unsuspend}`
+- `POST /admin/brands/{id}/verify`
+- `POST /admin/users/{id}/sparks {delta,note}`
+- `GET /admin/reports?status`
+- `POST /admin/reports/{id}/resolve {status,note}`
+- `GET /admin/orders`
+- `GET /admin/deals?status`
+- `POST /admin/deals/{id}/resolve {status: completed|cancelled, note}` (**Refinement:** closes a disputed deal)
+
+The web app generates TS types from the OpenAPI spec (`openapi-typescript` → `src/lib/api/schema.d.ts`, script `pnpm gen:api`) and calls the API with `openapi-fetch`. No hand-written duplicate types.
+
+## 10. Background jobs
+
+In-process tokio tasks. Each run is guarded by `pg_try_advisory_lock`, so multiple API instances are safe. Each job is also a plain async function, so tests and the dev `POST /dev/jobs/{job}/run` endpoint can call it directly.
+
+- **Every 1 min (`expire_offers`):** expire `offered` deals past `expires_at`: refund the Spark and notify both sides.
+- **Hourly (`payment_reminders`):** payment-late reminders for `approved` deals past `payment_due`, at most one email per deal per day.
+- **Every 6 h (`instagram_sync`):** Instagram sync for accounts last synced > 24h ago: snapshot, recompute Real-ness, refresh tokens.
+- **Daily (`pass_reminders`):** pass-expiry reminders (3 days before).
+
+## 11. Emails
+
+lettre; Mailpit in development; each email has an English and a Roman Urdu body.
+
+- Verify email; reset password.
+- Offer received (creator, if email is verified); offer accepted, declined or expired (brand).
+- Deliverable submitted (brand); revision requested and approved (creator).
+- Payment marked (creator); payment late (brand).
+- Deal completed (both); review received.
+- Pass expiring.
+
+Every email event also creates an in-app notification.
+
+## 12. Web app routes
+
+- **Public:**
+  - `/` (landing; CTAs → `/signup?role=`; nav shows Dashboard when signed in)
+  - `/signin`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`
+  - `/c/[username]` (public media kit), `/privacy`, `/terms`, `/design`
+- **Creator:**
+  - `/creator` (dashboard: Real-ness card, stats trend chart from snapshots, offers inbox, active deals, earnings summary)
+  - `/creator/onboarding`, `/creator/offers`, `/creator/deals/[id]`
+  - `/creator/campaigns`, `/creator/campaigns/[id]`
+  - `/creator/profile`, `/creator/billing`
+- **Brand:**
+  - `/brand` (dashboard: Sparks balance + buy CTA, offers awaiting reply with countdown, active deals, recommended creators)
+  - `/brand/discover` (grid + swipe), `/brand/creators/[username]`, `/brand/offers/new`
+  - `/brand/deals`, `/brand/deals/[id]`
+  - `/brand/campaigns`, `/brand/campaigns/new`, `/brand/campaigns/[id]`
+  - `/brand/billing`, `/brand/profile`
+- **Shared:** `/notifications`, `/settings` (email, password, theme, language, delete account)
+- **Admin:** `/admin`, `/admin/users`, `/admin/brands`, `/admin/reports`, `/admin/orders`, `/admin/deals`
+- **Guards:**
+  - `proxy.ts` redirects anyone without `dp_session` away from `/creator|/brand|/admin|/notifications|/settings` to `/signin?next=`.
+  - Layouts fetch `/me` server-side (forwarding the cookie to `API_INTERNAL_URL`) and redirect on a role mismatch or incomplete onboarding.
+- **Client data:** TanStack Query with optimistic updates for chat and notifications. Chat polls every 4s while the deal room is open.
+- **UI rules:** app screens are "Operate" mode in impeccable terms: same tokens, solid boxes, calmer motion, dense but readable tables, empty/loading/error states everywhere. All strings live in `src/i18n` (en + ur).
+
+## 13. Dev tooling
+
+- `cargo run -p server -- create-admin --email --password`
+- `cargo run -p server -- seed-demo` (development only). It creates:
+  - 12 demo creators (mock Instagram) across niches and cities
+  - 3 demo brands (`brand1@demo.pk` … password `DealPakki-demo-1`) with Sparks
+  - deals in every status, messages, reviews and one open report
+  - an admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD`
+
+  Print the credentials at the end. Re-running it is a no-op when the demo data exists.
+- The `/local-up` skill runs `seed-demo` once on a fresh database and prints the demo logins.
+
+## 14. Production deploy (C9)
+
+- **Images:**
+  - `apps/api/Dockerfile`: cargo-chef multi-stage, `SQLX_OFFLINE=true`, slim non-root runtime, healthcheck
+  - `apps/web/Dockerfile`: Next standalone build, non-root
+- **Compose:** `infra/docker-compose.prod.yml` with postgres (volume + daily `pg_dump` sidecar), redis, api, web and caddy (automatic HTTPS; `/api/*` → api, everything else → web).
+- **Guide:** `docs/DEPLOY.md` covers:
+  - VPS requirements and the env var list
+  - secrets, the SMTP provider, DNS
+  - backups/restore, upgrades/migrations, logs
+- **Production config:**
+  - `APP_ENV=production` forces Secure cookies, HSTS and real SMTP
+  - the dev placeholder key is rejected
+  - mock providers are refused unless explicitly allowed (`ALLOW_MOCK_PROVIDERS=true`)
+
+## 15. Tests
+
+- **Backend:** integration tests for every endpoint, covering:
+  - the happy path
+  - validation
+  - authorization (another user gets 404)
+  - state-machine guards (409)
+  - rate limits
+  - idempotent payments
+  - the expiry job refunding Sparks
+
+  Unit tests for Real-ness, hashing and token encryption.
+- **E2E (Playwright, `apps/web/e2e`, `pnpm e2e` against the local stack):**
+  1. Brand signup → verify via the Mailpit API → buy `spark_5` via mock checkout → discover → send offer.
+  2. Creator mock Instagram login → onboarding → accept → chat → submit → brand approve → mark paid → creator confirm → both review.
+  3. An offer expires and its Spark is refunded (dev `force-expire` + job trigger).
+  4. Admin suspends a user.
+- **Visual:** screenshots of key screens in both themes, both languages, desktop + phone; `impeccable detect` shows 0 findings.
+
+## 16. Owner-only tasks (Phase D)
+
+Claude reminds, but does not block on these:
+1. **Meta Developer app** (Instagram API with Instagram Login): App ID/secret, redirect URI `https://<domain>/api/v1/auth/instagram/callback`, Business Verification + App Review.
+2. **Payments:** JazzCash sandbox merchant credentials; Easypaisa merchant docs or one aggregator for wallets + cards; a registered business and bank account.
+3. **Domain + hosting** (VPS) and an **SMTP provider**.
+4. **Confirm the Sparks prices** (§6).
+
+## 17. Out of scope for v1 (later)
+
+- Escrow (holding deal money; needs SBP licensing advice)
+- Native mobile apps
+- Urdu-script (Nastaliq) UI
+- TikTok/YouTube stats
+- Real-time websockets (polling is fine for v1)
+- Automated payouts

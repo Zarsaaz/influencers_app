@@ -55,19 +55,31 @@
 
 ## Phases
 
+Pehle ka kaam (cloud session):
+
 | # | Phase | Status |
 |---|---|---|
 | 0 | Foundation: monorepo, compose, CI, `/local-up`, cloud script | ✅ |
-| 1 | Design system + landing page (solid UI, EN + Roman Urdu) | ✅ review ke liye tayyar |
-| 2 | Auth: brand email signup + Instagram login | ⏳ |
-| 3 | Profiles, IG sync, Real-ness score, discovery/swipe | ⏳ |
-| 4 | Deals + Sparks ledger + chat | ⏳ |
-| 5 | Payments: JazzCash, Easypaisa, card (aggregator) | ⏳ |
-| 6 | Trust: ratings, reports, admin | ⏳ |
-| 7 | Hardening: security review, tests, deploy | ⏳ |
+| 1 | Design system + landing page (solid UI, EN + Roman Urdu) | ✅ |
+
+**v1 product** (poora contract `docs/SPEC.md` mein hai). Waitlist hat kar asal product aa raha hai:
+
+| # | Sub-phase | Kya banega | Status |
+|---|---|---|---|
+| C0 | SPEC | `docs/SPEC.md`: API, data model, deal flow, Real-ness, payments | ✅ |
+| C1 | Foundation + brand auth | Saari tables, sessions, brand signup/signin/verify/reset, app shell | ⏳ |
+| C2 | Creators + Instagram | Mock Instagram login, onboarding, Real-ness score, media kit `/c/[username]` | ⏳ |
+| C3 | Brand profile + discovery | Brand profile, creators ki search + swipe, Brand Pass upsell | ⏳ |
+| C4 | Sparks + billing | Wallet + ledger, mock checkout, JazzCash (config ke peeche), passes | ⏳ |
+| C5 | Offers, deals, chat | Offer (1 Spark), accept/decline, 72 ghante expiry + refund, chat, notifications | ⏳ |
+| C6 | Delivery + trust | Post submit/verify, revision, payment, pays-on-time, reviews | ⏳ |
+| C7 | Campaigns | Campaigns, applications (monthly quota), offer mein convert | ⏳ |
+| C8 | Reports + admin | Reports, admin panel, suspend, audit log | ⏳ |
+| C9 | Production hardening | Dockerfiles, CSP, e2e tests, prod compose + Caddy, `docs/DEPLOY.md` | ⏳ |
 
 ## Bahar ke kaam (owner ki taraf se)
 
 - Meta Developer app aur Business Verification. Is ke baghair sirf test users Instagram se login kar sakte hain.
 - Payment aggregator ya JazzCash/Easypaisa merchant accounts. Is ke liye registered business aur bank account chahiye.
-- Platform ka final naam aur domain.
+- Domain, hosting (VPS) aur SMTP provider (asli emails ke liye).
+- Sparks ki qeematein confirm karein (`docs/SPEC.md` §6).
