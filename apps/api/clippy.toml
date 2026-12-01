@@ -1,0 +1,5 @@
+# Tests may unwrap/expect freely; production code must handle errors explicitly.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+# Proper nouns that are not code (".." keeps clippy's defaults).
+doc-valid-idents = ["DealPakki", "OpenAPI", "UUIDv7", "XChaCha20", "PostgreSQL", ".."]

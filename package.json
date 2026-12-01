@@ -1,5 +1,5 @@
 {
-  "name": "influencers-app",
+  "name": "dealpakki",
   "private": true,
   "packageManager": "pnpm@10.28.0",
   "engines": {
@@ -10,7 +10,7 @@
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "infra:reset": "docker compose -f infra/docker-compose.yml down -v",
     "dev:web": "pnpm --filter web dev",
-    "dev:api": "cargo run --manifest-path backend/Cargo.toml -p api",
+    "dev:api": "cargo run --manifest-path apps/api/Cargo.toml -p server",
     "dev": "concurrently -k -n api,web -c magenta,green \"pnpm dev:api\" \"pnpm dev:web\"",
     "dev:all": "pnpm infra:up && pnpm dev",
     "build:web": "pnpm --filter web build",

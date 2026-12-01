@@ -1,0 +1,64 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+domain = { path = "crates/domain" }
+integrations = { path = "crates/integrations" }
+
+anyhow = "1.0.105"
+async-trait = "0.1.92"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "json", "macros", "matched-path", "query", "tokio", "tower-log", "tracing"] }
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+dotenvy = "0.15.7"
+garde = { version = "0.23.0", default-features = false, features = ["derive", "email", "regex", "serde"] }
+http-body-util = "0.1.5"
+lettre = { version = "0.11.24", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
+redis = { version = "1.8.3", default-features = false, features = ["aio", "connection-manager", "script", "tokio-comp"] }
+regex = "1.13.2"
+secrecy = "0.10.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "tls-rustls-ring-webpki", "time", "uuid"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "net", "time"] }
+tokio-util = { version = "0.7.20", features = ["rt"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["catch-panic", "compression-br", "compression-gzip", "cors", "limit", "request-id", "sensitive-headers", "set-header", "timeout", "trace", "util"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
+url = "2.5.9"
+utoipa = { version = "6.0.0", features = ["uuid"] }
+utoipa-axum = "0.3.0"
+uuid = { version = "1.29.3", features = ["serde", "v7", "v4"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "allow"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+unwrap_used = "warn"
+
+[profile.dev.package.sqlx-macros]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

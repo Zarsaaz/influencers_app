@@ -1,0 +1,265 @@
+//! One error type for every handler, rendered as RFC 9457 `application/problem+json`.
+//!
+//! `type` is always `about:blank` (so `title` is the HTTP status phrase, as the RFC
+//! recommends); clients branch on the stable machine-readable `code` extension instead.
+
+use axum::extract::rejection::JsonRejection;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use domain::ValidationErrors;
+use serde::Serialize;
+use utoipa::ToSchema;
+
+pub const PROBLEM_JSON: &str = "application/problem+json";
+
+/// RFC 9457 problem details.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[schema(example = json!({
+    "type": "about:blank",
+    "title": "Unprocessable Entity",
+    "status": 422,
+    "detail": "Some fields are invalid. Fix them and try again.",
+    "code": "validation_failed",
+    "errors": [{"field": "email", "message": "Enter a valid email address."}]
+}))]
+pub struct Problem {
+    /// Problem type URI. Always `about:blank`; use `code` to distinguish problems.
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    /// HTTP status phrase.
+    pub title: String,
+    pub status: u16,
+    /// Human-readable explanation, safe to show to end users.
+    pub detail: String,
+    /// Stable machine-readable error code.
+    pub code: &'static str,
+    /// Per-field validation errors (only for `validation_failed`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub errors: Option<Vec<ProblemFieldError>>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ProblemFieldError {
+    pub field: String,
+    pub message: String,
+}
+
+impl Problem {
+    pub fn new(status: StatusCode, code: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            kind: "about:blank",
+            title: status.canonical_reason().unwrap_or("Error").to_owned(),
+            status: status.as_u16(),
+            detail: detail.into(),
+            code,
+            errors: None,
+        }
+    }
+
+    /// Generic problem for a bare status code (used for framework-generated errors).
+    pub fn for_status(status: StatusCode) -> Self {
+        let (code, detail) = match status {
+            StatusCode::BAD_REQUEST => ("bad_request", "The request could not be understood."),
+            StatusCode::UNAUTHORIZED => ("unauthorized", "You need to sign in to do that."),
+            StatusCode::FORBIDDEN => ("forbidden", "You are not allowed to do that."),
+            StatusCode::NOT_FOUND => ("not_found", "There is nothing here."),
+            StatusCode::METHOD_NOT_ALLOWED => (
+                "method_not_allowed",
+                "This endpoint does not support that HTTP method.",
+            ),
+            StatusCode::NOT_ACCEPTABLE => (
+                "not_acceptable",
+                "None of the requested response encodings are supported.",
+            ),
+            StatusCode::REQUEST_TIMEOUT => (
+                "request_timeout",
+                "The request took too long to arrive. Please try again.",
+            ),
+            StatusCode::PAYLOAD_TOO_LARGE => {
+                ("payload_too_large", "The request body is too large.")
+            }
+            StatusCode::UNSUPPORTED_MEDIA_TYPE => (
+                "unsupported_media_type",
+                "Send the request body as JSON with `Content-Type: application/json`.",
+            ),
+            StatusCode::TOO_MANY_REQUESTS => (
+                "rate_limited",
+                "Too many requests. Please slow down and try again shortly.",
+            ),
+            StatusCode::SERVICE_UNAVAILABLE => (
+                "service_unavailable",
+                "The service is temporarily unavailable. Please try again shortly.",
+            ),
+            s if s.is_server_error() => (
+                "internal_error",
+                "Something went wrong on our side. Please try again.",
+            ),
+            _ => ("error", "The request failed."),
+        };
+        Self::new(status, code, detail)
+    }
+
+    pub fn status_code(&self) -> StatusCode {
+        StatusCode::from_u16(self.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
+    }
+}
+
+impl IntoResponse for Problem {
+    fn into_response(self) -> Response {
+        let status = self.status_code();
+        let mut response = (status, axum::Json(self)).into_response();
+        response
+            .headers_mut()
+            .insert(header::CONTENT_TYPE, HeaderValue::from_static(PROBLEM_JSON));
+        response
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error(transparent)]
+    Validation(#[from] ValidationErrors),
+    /// Body was not syntactically valid JSON.
+    #[error("malformed JSON: {0}")]
+    MalformedJson(String),
+    /// Body was JSON but had the wrong shape (wrong types, not an object…).
+    #[error("invalid request body: {0}")]
+    InvalidBody(String),
+    #[error("missing or unsupported content type")]
+    UnsupportedMediaType,
+    #[error("request body too large")]
+    PayloadTooLarge,
+    #[error("bad request: {0}")]
+    BadRequest(String),
+    #[error("not found")]
+    NotFound,
+    #[error("rate limited, retry after {retry_after_secs}s")]
+    RateLimited { retry_after_secs: u64 },
+    #[error("dependency unavailable: {0}")]
+    Unavailable(&'static str),
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+    #[error("internal error: {0:#}")]
+    Internal(#[from] anyhow::Error),
+}
+
+impl AppError {
+    pub fn status(&self) -> StatusCode {
+        match self {
+            Self::Validation(_) | Self::InvalidBody(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::MalformedJson(_) | Self::BadRequest(_) => StatusCode::BAD_REQUEST,
+            Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
+            Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+
+    fn to_problem(&self) -> Problem {
+        let status = self.status();
+        match self {
+            Self::Validation(errors) => Problem {
+                errors: Some(
+                    errors
+                        .iter()
+                        .map(|e| ProblemFieldError {
+                            field: e.field.clone(),
+                            message: e.message.clone(),
+                        })
+                        .collect(),
+                ),
+                ..Problem::new(
+                    status,
+                    "validation_failed",
+                    "Some fields are invalid. Fix them and try again.",
+                )
+            },
+            Self::MalformedJson(detail) => Problem::new(status, "invalid_json", detail.clone()),
+            Self::InvalidBody(detail) => Problem::new(status, "invalid_body", detail.clone()),
+            Self::BadRequest(detail) => Problem::new(status, "bad_request", detail.clone()),
+            // Server-side failures never leak internals; details go to the logs only.
+            _ => Problem::for_status(status),
+        }
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let status = self.status();
+        if status.is_server_error() {
+            // Logged inside the request span, so the entry carries the request id.
+            tracing::error!(error = %self, error.debug = ?self, "request failed");
+        }
+        let mut response = self.to_problem().into_response();
+        if let Self::RateLimited { retry_after_secs } = self {
+            response.headers_mut().insert(
+                header::RETRY_AFTER,
+                HeaderValue::from(retry_after_secs.max(1)),
+            );
+        }
+        response
+    }
+}
+
+impl From<JsonRejection> for AppError {
+    fn from(rejection: JsonRejection) -> Self {
+        match rejection {
+            JsonRejection::JsonDataError(e) => Self::InvalidBody(e.body_text()),
+            JsonRejection::JsonSyntaxError(e) => Self::MalformedJson(e.body_text()),
+            JsonRejection::MissingJsonContentType(_) => Self::UnsupportedMediaType,
+            other if other.status() == StatusCode::PAYLOAD_TOO_LARGE => Self::PayloadTooLarge,
+            other => Self::BadRequest(other.body_text()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use http_body_util::BodyExt as _;
+
+    use super::*;
+
+    async fn render(error: AppError) -> (StatusCode, axum::http::HeaderMap, serde_json::Value) {
+        let response = error.into_response();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (status, headers, serde_json::from_slice(&body).unwrap())
+    }
+
+    #[tokio::test]
+    async fn validation_errors_render_field_list() {
+        let mut errors = ValidationErrors::new();
+        errors.push("email", "Enter a valid email address.");
+        let (status, headers, body) = render(errors.into()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(headers[header::CONTENT_TYPE], PROBLEM_JSON);
+        assert_eq!(body["code"], "validation_failed");
+        assert_eq!(body["status"], 422);
+        assert_eq!(body["type"], "about:blank");
+        assert_eq!(body["errors"][0]["field"], "email");
+    }
+
+    #[tokio::test]
+    async fn internal_errors_do_not_leak_details() {
+        let (status, _, body) =
+            render(anyhow::anyhow!("connection string postgres://secret").into()).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(body["code"], "internal_error");
+        assert!(!body.to_string().contains("secret"));
+        assert!(body.get("errors").is_none());
+    }
+
+    #[tokio::test]
+    async fn rate_limited_sets_retry_after() {
+        let (status, headers, body) = render(AppError::RateLimited {
+            retry_after_secs: 42,
+        })
+        .await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(headers[header::RETRY_AFTER], "42");
+        assert_eq!(body["code"], "rate_limited");
+    }
+}

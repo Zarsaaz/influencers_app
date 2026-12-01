@@ -4,9 +4,9 @@
 # Local machines with Docker Desktop should use `pnpm infra:up` instead.
 set -euo pipefail
 
-DB_USER=influencers
-DB_PASS=influencers
-DB_NAME=influencers
+DB_USER=dealpakki
+DB_PASS=dealpakki
+DB_NAME=dealpakki
 
 log() { printf '\033[1;35m[services]\033[0m %s\n' "$*"; }
 

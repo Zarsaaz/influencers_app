@@ -1,22 +1,22 @@
 # Local dev stack for Docker Desktop: Postgres + Redis + Mailpit.
 # Start:  pnpm infra:up      (waits until every service is healthy)
 # Stop:   pnpm infra:down    Wipe data: pnpm infra:reset
-name: influencers
+name: dealpakki
 
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: influencers
-      POSTGRES_PASSWORD: influencers
-      POSTGRES_DB: influencers
+      POSTGRES_USER: dealpakki
+      POSTGRES_PASSWORD: dealpakki
+      POSTGRES_DB: dealpakki
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U influencers -d influencers"]
+      test: ["CMD-SHELL", "pg_isready -U dealpakki -d dealpakki"]
       interval: 3s
       timeout: 3s
       retries: 20

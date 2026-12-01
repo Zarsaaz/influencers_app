@@ -1,0 +1,48 @@
+# cargo-deny configuration: `cargo deny check` (run from backend/).
+# Docs: https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+all-features = false
+
+[advisories]
+version = 2
+# Unmaintained/unsound/vulnerable crates fail the check; add justified exceptions here.
+yanked = "deny"
+ignore = []
+
+[licenses]
+version = 2
+confidence-threshold = 0.93
+# Permissive licenses only. Anything else needs a deliberate review before it is added.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "0BSD",       # quoted_printable (lettre)
+    "BSL-1.0",    # xxhash-rust (redis)
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0", # webpki-roots (Mozilla CA bundle)
+]
+
+[licenses.private]
+# Our own workspace crates are `publish = false` and intentionally unlicensed.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    # TLS goes through rustls everywhere; keep OpenSSL out of the build.
+    { crate = "openssl", reason = "use rustls" },
+    { crate = "openssl-sys", reason = "use rustls" },
+    { crate = "native-tls", reason = "use rustls" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

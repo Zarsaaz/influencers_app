@@ -1,0 +1,562 @@
+//! Typed configuration loaded from environment variables.
+//!
+//! Everything is validated up front and *all* problems are reported together so a
+//! misconfigured deployment fails fast with one actionable message.
+
+use std::fmt;
+use std::net::SocketAddr;
+use std::str::FromStr;
+use std::time::Duration;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::{STANDARD_PAD_INDIFFERENT, URL_SAFE_PAD_INDIFFERENT};
+use integrations::SmtpSecurity;
+use integrations::mail::Sender;
+use secrecy::{ExposeSecret, SecretBox, SecretString};
+use sqlx::postgres::PgConnectOptions;
+use url::Url;
+
+/// Length in bytes of `TOKEN_ENCRYPTION_KEY` once base64-decoded (AES-256 / XChaCha20 key).
+pub const TOKEN_KEY_LEN: usize = 32;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppEnv {
+    Development,
+    Test,
+    Staging,
+    Production,
+}
+
+impl AppEnv {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Development => "development",
+            Self::Test => "test",
+            Self::Staging => "staging",
+            Self::Production => "production",
+        }
+    }
+
+    pub const fn is_development(self) -> bool {
+        matches!(self, Self::Development)
+    }
+
+    /// Environments that serve real users and must never run on dev defaults.
+    pub const fn is_deployed(self) -> bool {
+        matches!(self, Self::Staging | Self::Production)
+    }
+}
+
+impl FromStr for AppEnv {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "development" | "dev" => Ok(Self::Development),
+            "test" => Ok(Self::Test),
+            "staging" => Ok(Self::Staging),
+            "production" | "prod" => Ok(Self::Production),
+            other => Err(format!(
+                "unknown environment `{other}`; expected development, test, staging or production"
+            )),
+        }
+    }
+}
+
+impl fmt::Display for AppEnv {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Whether a third-party integration talks to the real service or a local fake.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderMode {
+    Mock,
+    Live,
+}
+
+impl FromStr for ProviderMode {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "mock" => Ok(Self::Mock),
+            "live" => Ok(Self::Live),
+            other => Err(format!(
+                "unknown provider mode `{other}`; expected mock or live"
+            )),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct DatabaseConfig {
+    pub url: SecretString,
+    pub max_connections: u32,
+    pub run_migrations: bool,
+}
+
+impl DatabaseConfig {
+    /// Connection options with server-side safety limits applied.
+    pub fn connect_options(&self) -> Result<PgConnectOptions, sqlx::Error> {
+        Ok(PgConnectOptions::from_str(self.url.expose_secret())?
+            .application_name("dealpakki-api")
+            // A runaway query must never hold a connection longer than a request lives.
+            .options([
+                ("statement_timeout", "10s"),
+                ("idle_in_transaction_session_timeout", "30s"),
+            ]))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SmtpConfig {
+    pub host: String,
+    pub port: u16,
+    pub security: SmtpSecurity,
+    pub username: Option<String>,
+    pub password: Option<SecretString>,
+}
+
+#[derive(Debug, Clone)]
+pub struct InstagramConfig {
+    pub provider: ProviderMode,
+    pub app_id: Option<String>,
+    pub app_secret: Option<SecretString>,
+}
+
+/// Fully validated application configuration.
+#[derive(Debug)]
+pub struct Config {
+    pub app_env: AppEnv,
+    /// Public URL of the website; its origin is the only one allowed by CORS.
+    pub app_base_url: Url,
+    pub bind_addr: SocketAddr,
+    pub database: DatabaseConfig,
+    pub redis_url: SecretString,
+    pub smtp: SmtpConfig,
+    pub email_from: Sender,
+    pub instagram: InstagramConfig,
+    pub payment_provider: ProviderMode,
+    pub token_encryption_key: SecretBox<[u8; TOKEN_KEY_LEN]>,
+    /// Trust the nearest `X-Forwarded-For` hop as the client IP.
+    pub trust_proxy: bool,
+    pub request_timeout: Duration,
+    pub body_limit_bytes: usize,
+}
+
+impl Config {
+    /// `scheme://host[:port]` of [`Self::app_base_url`], as browsers send it in `Origin`.
+    pub fn app_origin(&self) -> String {
+        self.app_base_url.origin().ascii_serialization()
+    }
+
+    /// Loads configuration from the process environment.
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Self::from_lookup(|key| std::env::var(key).ok())
+    }
+
+    /// Loads configuration through an arbitrary lookup function (used by tests).
+    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+        let mut env = Reader {
+            lookup: &lookup,
+            errors: Vec::new(),
+        };
+
+        let app_env = env
+            .parse_or("APP_ENV", AppEnv::Development)
+            .unwrap_or(AppEnv::Development);
+        let app_base_url = env
+            .required("APP_BASE_URL")
+            .and_then(|raw| env.base_url(&raw));
+        let bind_addr = env.parse_or("API_BIND_ADDR", SocketAddr::from(([0, 0, 0, 0], 8080)));
+
+        let database_url = env.required_secret("DATABASE_URL");
+        if let Some(url) = &database_url
+            && let Err(e) = PgConnectOptions::from_str(url.expose_secret())
+        {
+            env.error("DATABASE_URL", format!("is not a valid Postgres URL ({e})"));
+        }
+        let max_connections = env.parse_or("DATABASE_MAX_CONNECTIONS", 10_u32);
+        if let Some(n) = max_connections
+            && !(1..=200).contains(&n)
+        {
+            env.error("DATABASE_MAX_CONNECTIONS", "must be between 1 and 200");
+        }
+        let run_migrations = env.bool_or("RUN_MIGRATIONS", !app_env.is_deployed());
+
+        let redis_url = env.required_secret("REDIS_URL");
+        if let Some(url) = &redis_url
+            && let Err(e) = redis::Client::open(url.expose_secret())
+        {
+            env.error("REDIS_URL", format!("is not a valid Redis URL ({e})"));
+        }
+
+        let smtp = env.smtp(app_env);
+        let email_from = env.required("EMAIL_FROM").and_then(|raw| {
+            raw.parse::<Sender>()
+                .map_err(|e| {
+                    env.error(
+                        "EMAIL_FROM",
+                        format!("must look like `Name <address@example.com>` ({e})"),
+                    );
+                })
+                .ok()
+        });
+
+        let instagram = env.instagram();
+        let payment_provider = env.parse_or("PAYMENT_PROVIDER", ProviderMode::Mock);
+        let token_encryption_key = env.token_key(app_env);
+        let trust_proxy = env.bool_or("TRUST_PROXY", false);
+
+        match (
+            app_base_url,
+            bind_addr,
+            database_url,
+            max_connections,
+            run_migrations,
+            redis_url,
+            smtp,
+            email_from,
+            instagram,
+            payment_provider,
+            token_encryption_key,
+            trust_proxy,
+        ) {
+            (
+                Some(app_base_url),
+                Some(bind_addr),
+                Some(url),
+                Some(max_connections),
+                Some(run_migrations),
+                Some(redis_url),
+                Some(smtp),
+                Some(email_from),
+                Some(instagram),
+                Some(payment_provider),
+                Some(token_encryption_key),
+                Some(trust_proxy),
+            ) if env.errors.is_empty() => Ok(Self {
+                app_env,
+                app_base_url,
+                bind_addr,
+                database: DatabaseConfig {
+                    url,
+                    max_connections,
+                    run_migrations,
+                },
+                redis_url,
+                smtp,
+                email_from,
+                instagram,
+                payment_provider,
+                token_encryption_key,
+                trust_proxy,
+                request_timeout: Duration::from_secs(15),
+                body_limit_bytes: 64 * 1024,
+            }),
+            _ => Err(ConfigError(env.errors)),
+        }
+    }
+}
+
+/// Every configuration problem found, one per variable.
+#[derive(Debug, thiserror::Error)]
+pub struct ConfigError(pub Vec<String>);
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "invalid configuration:")?;
+        for problem in &self.0 {
+            writeln!(f, "  - {problem}")?;
+        }
+        write!(f, "(see .env.example for every supported variable)")
+    }
+}
+
+/// Accumulates parse errors while reading variables.
+struct Reader<'a> {
+    lookup: &'a dyn Fn(&str) -> Option<String>,
+    errors: Vec<String>,
+}
+
+impl Reader<'_> {
+    fn error(&mut self, key: &str, message: impl fmt::Display) {
+        self.errors.push(format!("{key} {message}"));
+    }
+
+    /// The trimmed value, treating empty strings as unset.
+    fn optional(&self, key: &str) -> Option<String> {
+        (self.lookup)(key)
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+    }
+
+    fn required(&mut self, key: &str) -> Option<String> {
+        let value = self.optional(key);
+        if value.is_none() {
+            self.error(key, "is required");
+        }
+        value
+    }
+
+    fn required_secret(&mut self, key: &str) -> Option<SecretString> {
+        self.required(key).map(SecretString::from)
+    }
+
+    /// Parses `key` if set, otherwise returns `default`. `None` means a parse error was recorded.
+    fn parse_or<T>(&mut self, key: &str, default: T) -> Option<T>
+    where
+        T: FromStr,
+        T::Err: fmt::Display,
+    {
+        match self.optional(key) {
+            None => Some(default),
+            Some(raw) => raw
+                .parse()
+                .map_err(|e| self.error(key, format!("is invalid: {e}")))
+                .ok(),
+        }
+    }
+
+    fn bool_or(&mut self, key: &str, default: bool) -> Option<bool> {
+        match self.optional(key).map(|v| v.to_ascii_lowercase()) {
+            None => Some(default),
+            Some(v) if matches!(v.as_str(), "true" | "1" | "yes" | "on") => Some(true),
+            Some(v) if matches!(v.as_str(), "false" | "0" | "no" | "off") => Some(false),
+            Some(v) => {
+                self.error(key, format!("must be true or false (got `{v}`)"));
+                None
+            }
+        }
+    }
+
+    fn base_url(&mut self, raw: &str) -> Option<Url> {
+        match Url::parse(raw) {
+            Ok(url) if matches!(url.scheme(), "http" | "https") && url.host().is_some() => {
+                Some(url)
+            }
+            Ok(_) => {
+                self.error("APP_BASE_URL", "must be an absolute http(s) URL");
+                None
+            }
+            Err(e) => {
+                self.error("APP_BASE_URL", format!("is not a valid URL ({e})"));
+                None
+            }
+        }
+    }
+
+    fn smtp(&mut self, app_env: AppEnv) -> Option<SmtpConfig> {
+        let host = self.required("SMTP_HOST");
+        let port = self.required("SMTP_PORT").and_then(|raw| {
+            raw.parse::<u16>()
+                .map_err(|_| self.error("SMTP_PORT", "must be a port number"))
+                .ok()
+        });
+        let default_security = if app_env.is_deployed() {
+            SmtpSecurity::StartTls
+        } else {
+            SmtpSecurity::None
+        };
+        let security = self.parse_or("SMTP_TLS", default_security);
+        let username = self.optional("SMTP_USERNAME");
+        let password = self.optional("SMTP_PASSWORD").map(SecretString::from);
+        if username.is_some() != password.is_some() {
+            self.error(
+                "SMTP_USERNAME",
+                "and SMTP_PASSWORD must be set together (or both left empty)",
+            );
+        }
+        Some(SmtpConfig {
+            host: host?,
+            port: port?,
+            security: security?,
+            username,
+            password,
+        })
+    }
+
+    fn instagram(&mut self) -> Option<InstagramConfig> {
+        let provider = self.parse_or("INSTAGRAM_PROVIDER", ProviderMode::Mock)?;
+        let app_id = self.optional("INSTAGRAM_APP_ID");
+        let app_secret = self
+            .optional("INSTAGRAM_APP_SECRET")
+            .map(SecretString::from);
+        if provider == ProviderMode::Live {
+            if app_id.is_none() {
+                self.error(
+                    "INSTAGRAM_APP_ID",
+                    "is required when INSTAGRAM_PROVIDER=live",
+                );
+            }
+            if app_secret.is_none() {
+                self.error(
+                    "INSTAGRAM_APP_SECRET",
+                    "is required when INSTAGRAM_PROVIDER=live",
+                );
+            }
+        }
+        Some(InstagramConfig {
+            provider,
+            app_id,
+            app_secret,
+        })
+    }
+
+    fn token_key(&mut self, app_env: AppEnv) -> Option<SecretBox<[u8; TOKEN_KEY_LEN]>> {
+        const KEY: &str = "TOKEN_ENCRYPTION_KEY";
+        let raw = SecretString::from(self.required(KEY)?);
+        let decoded = STANDARD_PAD_INDIFFERENT
+            .decode(raw.expose_secret())
+            .or_else(|_| URL_SAFE_PAD_INDIFFERENT.decode(raw.expose_secret()));
+        let Ok(bytes) = decoded.map(|bytes| SecretBox::new(bytes.into_boxed_slice())) else {
+            self.error(
+                KEY,
+                "must be base64 (generate one with `openssl rand -base64 32`)",
+            );
+            return None;
+        };
+        let Ok(key) = <[u8; TOKEN_KEY_LEN]>::try_from(bytes.expose_secret()) else {
+            self.error(
+                KEY,
+                format!(
+                    "must decode to exactly {TOKEN_KEY_LEN} bytes, got {} (generate one with `openssl rand -base64 32`)",
+                    bytes.expose_secret().len()
+                ),
+            );
+            return None;
+        };
+        if app_env.is_deployed() && key.starts_with(b"dev-only-") {
+            self.error(
+                KEY,
+                "is the development placeholder; generate a real key with `openssl rand -base64 32`",
+            );
+            return None;
+        }
+        Some(SecretBox::new(Box::new(key)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    const DEV_KEY: &str = "ZGV2LW9ubHktZGV2LW9ubHktZGV2LW9ubHktMzJieXQ=";
+
+    fn base() -> HashMap<&'static str, String> {
+        HashMap::from([
+            ("APP_ENV", "development".to_owned()),
+            ("APP_BASE_URL", "http://localhost:3000".to_owned()),
+            ("API_BIND_ADDR", "127.0.0.1:8080".to_owned()),
+            (
+                "DATABASE_URL",
+                "postgres://dealpakki:dealpakki@localhost:5432/dealpakki".to_owned(),
+            ),
+            ("REDIS_URL", "redis://localhost:6379".to_owned()),
+            ("SMTP_HOST", "localhost".to_owned()),
+            ("SMTP_PORT", "1025".to_owned()),
+            (
+                "EMAIL_FROM",
+                "DealPakki <no-reply@dealpakki.local>".to_owned(),
+            ),
+            ("INSTAGRAM_PROVIDER", "mock".to_owned()),
+            ("PAYMENT_PROVIDER", "mock".to_owned()),
+            ("TOKEN_ENCRYPTION_KEY", DEV_KEY.to_owned()),
+            ("INSTAGRAM_APP_ID", String::new()),
+        ])
+    }
+
+    fn load(vars: &HashMap<&'static str, String>) -> Result<Config, ConfigError> {
+        Config::from_lookup(|k| vars.get(k).cloned())
+    }
+
+    #[test]
+    fn loads_development_defaults() {
+        let config = load(&base()).unwrap();
+        assert_eq!(config.app_env, AppEnv::Development);
+        assert_eq!(config.app_origin(), "http://localhost:3000");
+        assert_eq!(config.database.max_connections, 10);
+        assert!(config.database.run_migrations);
+        assert!(!config.trust_proxy);
+        assert_eq!(config.smtp.security, SmtpSecurity::None);
+        assert_eq!(config.instagram.app_id, None);
+        assert_eq!(config.token_encryption_key.expose_secret().len(), 32);
+    }
+
+    #[test]
+    fn reports_all_problems_at_once() {
+        let mut vars = base();
+        vars.remove("DATABASE_URL");
+        vars.insert("SMTP_PORT", "smtp".into());
+        vars.insert("APP_BASE_URL", "localhost:3000".into());
+        vars.insert("TRUST_PROXY", "maybe".into());
+        let err = load(&vars).unwrap_err();
+        let text = err.to_string();
+        assert_eq!(err.0.len(), 4, "{text}");
+        assert!(text.contains("DATABASE_URL is required"));
+        assert!(text.contains("SMTP_PORT"));
+        assert!(text.contains("APP_BASE_URL"));
+        assert!(text.contains("TRUST_PROXY"));
+    }
+
+    #[test]
+    fn token_key_must_be_32_bytes() {
+        let mut vars = base();
+        vars.insert("TOKEN_ENCRYPTION_KEY", "c2hvcnQ=".into());
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(err.contains("exactly 32 bytes, got 5"), "{err}");
+
+        vars.insert("TOKEN_ENCRYPTION_KEY", "***not base64***".into());
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(err.contains("must be base64"), "{err}");
+    }
+
+    #[test]
+    fn deployed_envs_reject_dev_placeholders() {
+        let mut vars = base();
+        vars.insert("APP_ENV", "production".into());
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(err.contains("development placeholder"), "{err}");
+
+        vars.insert(
+            "TOKEN_ENCRYPTION_KEY",
+            "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80=".into(),
+        );
+        let config = load(&vars).unwrap();
+        assert!(!config.database.run_migrations);
+        assert_eq!(config.smtp.security, SmtpSecurity::StartTls);
+    }
+
+    #[test]
+    fn live_instagram_requires_credentials() {
+        let mut vars = base();
+        vars.insert("INSTAGRAM_PROVIDER", "live".into());
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(err.contains("INSTAGRAM_APP_ID is required"), "{err}");
+        assert!(err.contains("INSTAGRAM_APP_SECRET is required"), "{err}");
+    }
+
+    #[test]
+    fn smtp_credentials_come_in_pairs() {
+        let mut vars = base();
+        vars.insert("SMTP_USERNAME", "user".into());
+        assert!(load(&vars).is_err());
+        vars.insert("SMTP_PASSWORD", "pass".into());
+        assert!(load(&vars).is_ok());
+    }
+
+    #[test]
+    fn secrets_are_redacted_in_debug_output() {
+        let mut vars = base();
+        vars.insert("SMTP_USERNAME", "user".into());
+        vars.insert("SMTP_PASSWORD", "hunter2-smtp".into());
+        let debug = format!("{:?}", load(&vars).unwrap());
+        assert!(!debug.contains("hunter2-smtp"));
+        assert!(!debug.contains("dealpakki:dealpakki@"));
+        assert!(!debug.contains(DEV_KEY));
+    }
+}
