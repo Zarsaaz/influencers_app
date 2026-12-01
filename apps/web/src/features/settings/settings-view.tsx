@@ -3,6 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { motion } from "motion/react";
+import Link from "next/link";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMe } from "@/components/app/me-context";
 import { PageHeader, Panel } from "@/components/app/page-parts";
@@ -51,6 +52,15 @@ export function SettingsView() {
               <dd className="font-semibold">{t.shell.roles[me.user.role] ?? me.user.role}</dd>
             </div>
           </dl>
+          {/* Creators add or change their email next to their profile (it drives offer alerts). */}
+          {me.user.role === "creator" && (
+            <p className="mt-4 text-sm text-muted">
+              {s.creatorEmailNote}{" "}
+              <Link href="/creator/profile" className="font-semibold text-fg underline decoration-2 underline-offset-4 hover:text-accent-text">
+                {s.creatorEmailLink}
+              </Link>
+            </p>
+          )}
         </Panel>
 
         {hasPassword && <ChangePassword />}

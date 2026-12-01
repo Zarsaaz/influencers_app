@@ -12,12 +12,15 @@ export const api = createClient<paths>({ baseUrl: "", credentials: "same-origin"
 export class ApiError extends Error {
   readonly status: number;
   readonly problem: Problem;
+  /** Seconds from a `Retry-After` header (429 / 503), or null when the API sent none. */
+  readonly retryAfter: number | null;
 
-  constructor(status: number, problem: Problem) {
+  constructor(status: number, problem: Problem, retryAfter: number | null = null) {
     super(problem.detail || problem.code);
     this.name = "ApiError";
     this.status = status;
     this.problem = problem;
+    this.retryAfter = retryAfter;
   }
 
   get code() {
@@ -27,6 +30,14 @@ export class ApiError extends Error {
 
 function isProblem(value: unknown): value is Problem {
   return typeof value === "object" && value !== null && typeof (value as { code?: unknown }).code === "string";
+}
+
+/** `Retry-After` is either delta-seconds or an HTTP date. */
+function parseRetryAfter(value: string | null): number | null {
+  if (!value) return null;
+  if (/^\d+$/.test(value.trim())) return Number(value.trim());
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - Date.now()) / 1000));
 }
 
 function fallbackProblem(status: number): Problem {
@@ -49,7 +60,11 @@ export async function unwrap<T>(
   }
   const { data, error, response } = result;
   if (!response.ok) {
-    throw new ApiError(response.status, isProblem(error) ? error : fallbackProblem(response.status));
+    throw new ApiError(
+      response.status,
+      isProblem(error) ? error : fallbackProblem(response.status),
+      parseRetryAfter(response.headers.get("retry-after")),
+    );
   }
   return data as T;
 }

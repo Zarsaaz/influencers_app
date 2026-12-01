@@ -8,8 +8,11 @@ import { buttonClasses } from "@/components/ui/button";
 import { Logo } from "./logo";
 import { LangSwitch, ThemeToggle } from "./prefs-controls";
 
-/** `home` is the signed-in user's dashboard, decided on the server; null when signed out. */
-export function SiteNav({ home = null }: { home?: string | null }) {
+/**
+ * `home` is the signed-in user's dashboard, decided on the server; null when signed out.
+ * `anchorBase` prefixes the section links: "" on the landing page, "/" on other public pages.
+ */
+export function SiteNav({ home = null, anchorBase = "" }: { home?: string | null; anchorBase?: string }) {
   const { t } = usePrefs();
   const { scrollY, scrollYProgress } = useScroll();
   const progress = useSpring(scrollYProgress, { stiffness: 160, damping: 30 });
@@ -22,10 +25,10 @@ export function SiteNav({ home = null }: { home?: string | null }) {
   });
 
   const links = [
-    { href: "#how", label: t.nav.creators },
-    { href: "#trust", label: t.nav.brands },
-    { href: "#sparks", label: t.nav.sparks },
-    { href: "#faq", label: t.nav.faq },
+    { href: `${anchorBase}#how`, label: t.nav.creators },
+    { href: `${anchorBase}#trust`, label: t.nav.brands },
+    { href: `${anchorBase}#sparks`, label: t.nav.sparks },
+    { href: `${anchorBase}#faq`, label: t.nav.faq },
   ];
 
   return (

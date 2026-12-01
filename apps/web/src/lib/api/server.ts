@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { roleHome, SESSION_COOKIE, signinUrl } from "@/lib/auth/routes";
 import type { paths } from "./schema";
-import type { Me, Role } from "./types";
+import type { Me, Options, PublicCreator, Role } from "./types";
 
 /** Server-side client: talks to the API directly (never through the public origin). */
 const API_INTERNAL_URL = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
@@ -62,3 +62,53 @@ export async function requireMe(opts: { role?: Role; allowIncompleteOnboarding?:
   }
   return me;
 }
+
+/** Forwards only the session cookie (if any) to the API. */
+async function sessionHeaders(): Promise<Record<string, string>> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  return token ? { cookie: `${SESSION_COOKIE}=${token}`, accept: "application/json" } : { accept: "application/json" };
+}
+
+/**
+ * `GET /options` (public): niches and cities with en/ur labels, for the profile form and media kit.
+ * Null when the API is unreachable; the client form then retries on its own.
+ */
+export async function fetchOptions(): Promise<Options | null> {
+  try {
+    const { data } = await serverApi.GET("/api/v1/options", { headers: { accept: "application/json" } });
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export type PublicCreatorResult =
+  | { status: "ok"; creator: PublicCreator }
+  | { status: "not-found" }
+  | { status: "unavailable"; httpStatus: number };
+
+/**
+ * `GET /creators/{username}` with the viewer's cookie, so signed-in brands get rates.
+ * Deduped per request: `generateMetadata` and the page share one call.
+ */
+export const fetchPublicCreator = cache(async (username: string): Promise<PublicCreatorResult> => {
+  try {
+    const request = async (withSession: boolean) => {
+      const { data, response } = await serverApi.GET("/api/v1/creators/{username}", {
+        params: { path: { username } },
+        headers: withSession ? await sessionHeaders() : { accept: "application/json" },
+        cache: "no-store",
+      });
+      return { status: response.status, data: data ?? null };
+    };
+    let { status, data } = await request(true);
+    // A stale cookie must not hide a public page: ask again as a guest.
+    if (status === 401) ({ status, data } = await request(false));
+    // 404 (unknown, suspended or not onboarded) and any other 4xx read as "no creator here".
+    if (status >= 400 && status < 500) return { status: "not-found" };
+    if (!data) return { status: "unavailable", httpStatus: status };
+    return { status: "ok", creator: data };
+  } catch {
+    return { status: "unavailable", httpStatus: 0 };
+  }
+});

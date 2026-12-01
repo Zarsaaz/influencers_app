@@ -51,7 +51,12 @@ export function VerifyEmailView({
   // Already verified (e.g. an old link opened again): nothing to fix, say so.
   if (verify.isSuccess || (verified && (!token || verify.isError))) {
     return (
-      <State icon={<CircleCheck />} tone="success" title={t.successTitle} body={t.successBody}>
+      <State
+        icon={<CircleCheck />}
+        tone="success"
+        title={t.successTitle}
+        body={home === "/creator" ? t.successBodyCreator : t.successBody}
+      >
         <Link href={home ?? "/signin"} className={buttonClasses("volt", "md", "w-full")}>
           {home ? t.goDashboard : t.goSignin}
         </Link>

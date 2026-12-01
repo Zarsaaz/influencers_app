@@ -8,6 +8,7 @@ import { Sticker, type StickerColor } from "@/components/ui/sticker";
 import { Marquee } from "@/features/landing/marquee";
 import { SwipeDeck } from "@/features/landing/swipe-deck";
 import { contrast, grade } from "@/lib/contrast";
+import { DataDemo } from "./data-demo";
 import { MotionPlayground } from "./playground";
 
 export const metadata: Metadata = { title: "Design system", robots: { index: false } };
@@ -27,6 +28,8 @@ const SWATCHES = [
 const PAIRS = [
   { label: "Body text · dark", fg: "#f5f0e6", bg: "#0b0a10" },
   { label: "Muted text · dark surface", fg: "#aaa3ba", bg: "#15131c" },
+  { label: "Muted text · dark well (stats)", fg: "#aaa3ba", bg: "#1e1b29" },
+  { label: "Error text · dark surface", fg: "#ff9a3c", bg: "#15131c" },
   { label: "Accent text · dark", fg: "#d4ff3a", bg: "#0b0a10" },
   { label: "Button · volt", fg: "#0b0a10", bg: "#d4ff3a" },
   { label: "Chip · pink", fg: "#0b0a10", bg: "#ff5cc8" },
@@ -35,6 +38,7 @@ const PAIRS = [
   { label: "Panel · grape", fg: "#f5f0e6", bg: "#4a2bd6" },
   { label: "Body text · light", fg: "#0b0a10", bg: "#f5f0e6" },
   { label: "Muted text · light", fg: "#57516a", bg: "#f5f0e6" },
+  { label: "Muted text · light well (stats)", fg: "#57516a", bg: "#ece4d3" },
   { label: "Accent text · light", fg: "#5a3df0", bg: "#f5f0e6" },
   { label: "Error text · light", fg: "#a8420a", bg: "#fffcf5" },
 ];
@@ -198,6 +202,13 @@ export default function DesignPage() {
       <div className="-mx-4 md:-mx-8">
         <Marquee />
       </div>
+
+      <Block
+        title="Data and forms"
+        sub="App screens (Operate mode). Real-ness is always labelled an estimate and shows its reasons. Two measures get two charts, never a dual axis. Broken thumbnails fall back to a solid tile."
+      >
+        <DataDemo />
+      </Block>
 
       <Block title="Rules">
         <div className="grid gap-4 md:grid-cols-2">

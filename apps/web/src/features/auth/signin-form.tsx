@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { KeyRound, Mail } from "lucide-react";
+import { KeyRound, Mail, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -49,6 +49,9 @@ export function SigninForm({ next, error }: { next: string | null; error: string
   }
 
   const formMessage = formError(signin.error, ["email", "password"], all);
+
+  // A creator bounced for having a personal Instagram: the whole card explains how to fix it.
+  if (error === "ig_personal_account") return <PersonalAccountExplainer next={next} />;
 
   return (
     <AuthCard
@@ -109,22 +112,64 @@ export function SigninForm({ next, error }: { next: string | null; error: string
 
 /** Messages for `?error=` codes (mostly from the Instagram callback in C2). */
 function QueryError({ code, next }: { code: string; next: string | null }) {
-  const t = useCopy().auth.signin;
-  if (code === "ig_personal_account") {
-    return (
-      <Alert
-        tone="info"
-        title={t.igPersonalTitle}
-        className="mb-6"
-        action={<InstagramButton label={t.igPersonalCta} next={safeNext(next) ?? "/creator"} />}
-      >
-        {t.igPersonalBody}
-      </Alert>
-    );
-  }
+  const all = useCopy();
+  const t = all.auth.signin;
+  // Instagram hiccups (expired state, cancelled, no answer) get a one-tap retry of the same flow.
+  const retry = code.startsWith("ig_");
   return (
-    <Alert tone="error" className="mb-6">
+    <Alert
+      tone="error"
+      className="mb-6"
+      action={
+        retry ? (
+          <InstagramButton label={all.common.retry} next={safeNext(next) ?? "/creator"} variant="outline" />
+        ) : undefined
+      }
+    >
       {t.queryErrors[code] ?? t.queryErrorGeneric}
     </Alert>
+  );
+}
+
+/**
+ * `?error=ig_personal_account`: why a professional account is needed, the three taps to switch for
+ * free, and a way straight back into the Instagram flow. Brands still get a link to the email form.
+ */
+function PersonalAccountExplainer({ next }: { next: string | null }) {
+  const t = useCopy().auth.signin;
+  return (
+    <AuthCard
+      title={t.igPersonalTitle}
+      sub={t.igPersonalBody}
+      footer={
+        <>
+          {t.igPersonalBrandNote}{" "}
+          <Link href="/signin" className={authLinkClass}>
+            {t.igPersonalBrandLink}
+          </Link>
+        </>
+      }
+    >
+      <section
+        aria-labelledby="ig-steps-title"
+        className="rounded-3xl border-2 border-ink bg-lilac p-5 text-ink shadow-[4px_4px_0_0_var(--pop-shadow)]"
+      >
+        <h2 id="ig-steps-title" className="flex items-center gap-2 font-display text-lg font-bold tracking-tight">
+          <Smartphone className="size-5 shrink-0" aria-hidden /> {t.igPersonalStepsTitle}
+        </h2>
+        <ol className="mt-4 space-y-3.5">
+          {t.igPersonalSteps.map((step, i) => (
+            <li key={step} className="flex gap-3 text-sm leading-relaxed">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink bg-cream font-mono text-xs font-semibold">
+                {i + 1}
+              </span>
+              <span className="pt-0.5">{step}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <InstagramButton label={t.igPersonalCta} next={safeNext(next) ?? "/creator"} className="mt-6" />
+      <p className="mt-3 text-center text-sm text-muted">{t.igPersonalNote}</p>
+    </AuthCard>
   );
 }

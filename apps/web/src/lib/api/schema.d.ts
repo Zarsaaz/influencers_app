@@ -46,6 +46,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/instagram/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Instagram OAuth callback.
+         * @description Signs the creator in (new creators get an account, profile and wallet) and
+         *     redirects to `next` when onboarded, otherwise to `/creator/onboarding` (`/creator`
+         *     for onboarded creators without `next`). Failures redirect to `/signin?error=` with
+         *     `ig_state`, `ig_denied`, `ig_failed`, `ig_personal_account` or `account_suspended`.
+         */
+        get: operations["callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/instagram/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start Instagram sign-in (creators).
+         * @description Redirects to Instagram's consent screen (the mock page in development) and sets a
+         *     short-lived `dp_ig_state` cookie that the callback checks.
+         */
+        get: operations["start"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/resend-verification": {
         parameters: {
             query?: never;
@@ -149,6 +193,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/creators/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A creator's public profile.
+         * @description Public; `username` is case-insensitive. Suspended, deleted and not-yet-onboarded
+         *     creators are 404. `rates` are shown only to signed-in brands.
+         */
+        get: operations["get_creator"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dev/instagram/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mock Instagram consent page (development only).
+         * @description 404 unless `INSTAGRAM_PROVIDER=mock` outside staging/production. With `username`
+         *     (the custom form) it redirects straight to the callback.
+         */
+        get: operations["mock_instagram_authorize"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dev/jobs/{job}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a background job now (development and test only).
+         * @description Takes the job's advisory lock like the scheduler does (`ran: false` if another run
+         *     holds it). Jobs: `instagram_sync`.
+         */
+        post: operations["run_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -160,6 +267,86 @@ export interface paths {
         get: operations["get_me"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/creator-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit the creator profile (onboarding uses this too).
+         * @description Onboarding completes the first time the profile has a niche, a city and either a
+         *     rate or `paid_only = false`; after that it must stay complete.
+         */
+        patch: operations["update_creator_profile"];
+        trace?: never;
+    };
+    "/api/v1/me/creator-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The creator's stats trend, Real-ness breakdown and recent posts. */
+        get: operations["creator_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add or change the creator's email (for notifications).
+         * @description Stores it unverified and emails a confirmation link (valid 24h); confirm with
+         *     `POST /auth/verify-email`. Re-sending the current, already verified email is a no-op.
+         */
+        post: operations["add_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/instagram/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-sync Instagram now (profile, recent posts, today's snapshot, Real-ness).
+         * @description Runs in the background; refetch `GET /me` (or `/me/creator-stats`) after a few
+         *     seconds. Failures show up as `instagram.sync_error`.
+         */
+        post: operations["refresh_instagram"];
         delete?: never;
         options?: never;
         head?: never;
@@ -197,6 +384,26 @@ export interface paths {
         };
         /** Service name, version and environment. */
         get: operations["meta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Niches, cities, products and deliverable kinds.
+         * @description Public and cacheable. Keys are stable; labels are English and Roman Urdu.
+         */
+        get: operations["get_options"];
         put?: never;
         post?: never;
         delete?: never;
@@ -243,6 +450,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddEmailRequest: {
+            /**
+             * Format: email
+             * @example sana@example.com
+             */
+            email: string;
+        };
+        /**
+         * @description Coarse label for the score: `high` ≥ 75, `medium` 50-74, `low` < 50.
+         * @enum {string}
+         */
+        Band: "high" | "medium" | "low";
         BrandProfile: {
             about: string | null;
             /** @example Chai Co. */
@@ -287,33 +506,138 @@ export interface components {
         };
         /** @enum {string} */
         CheckStatus: "ok" | "error";
-        /** @description Rates are integer paisa. */
+        /** @description A recent Instagram post. */
+        CreatorMedia: {
+            /** Format: int32 */
+            comments_count: number;
+            /** Format: int32 */
+            like_count: number;
+            media_type: components["schemas"]["IgMediaType"];
+            /** @example https://www.instagram.com/p/C0deAbc123x/ */
+            permalink: string;
+            /** Format: date-time */
+            posted_at: string;
+            /** @description Still image (video thumbnail or the image itself); may be `null`. */
+            thumbnail_url: string | null;
+        };
+        /** @description Public creator profile (media kit). */
         CreatorProfile: {
             bio: string | null;
+            /**
+             * @description City key from `GET /options`.
+             * @example lahore
+             */
             city: string | null;
+            /** @example Sana Khan */
             display_name: string;
             /**
              * Format: double
-             * @description Percentage, e.g. `4.25`.
+             * @description Percentage, e.g. `4.25`; `null` until the first sync.
              */
             engagement_rate: number | null;
-            niche: string | null;
+            /** Format: int32 */
+            followers_count: number;
+            /** Format: int32 */
+            follows_count: number;
+            /** Format: int32 */
+            media_count: number;
             /** Format: date-time */
-            onboarded_at: string | null;
-            /** @description Only accepts paid offers (no pure barter). */
+            member_since: string;
+            /**
+             * @description Niche key from `GET /options`.
+             * @example fashion
+             */
+            niche: string | null;
+            /** @description Only accepts paid offers. */
             paid_only: boolean;
-            /** Format: int64 */
-            rate_post_paisa: number | null;
-            /** Format: int64 */
-            rate_reel_paisa: number | null;
-            /** Format: int64 */
-            rate_story_paisa: number | null;
+            profile_picture_url: string | null;
+            rates: components["schemas"]["CreatorRates"] | null;
             /**
              * Format: int32
-             * @description Real-ness estimate, 0-100.
+             * @description Real-ness estimate 0-100; `null` until the first sync.
              */
             realness: number | null;
+            realness_breakdown: components["schemas"]["Realness"] | null;
+            /** @description Up to 12 newest posts. */
+            recent_media: components["schemas"]["CreatorMedia"][];
+            /** @example sana.styles */
+            username: string;
         };
+        /**
+         * @description Fields to change; omitted fields stay as they are. `null` clears `bio` and the
+         *     rates; `niche` and `city` can't be cleared.
+         */
+        CreatorProfileUpdate: {
+            /** @description Up to 1000 characters; line breaks are kept. */
+            bio?: string | null;
+            /**
+             * @description A city key from `GET /options`.
+             * @example lahore
+             */
+            city?: string | null;
+            /**
+             * @description 1-60 characters; whitespace is collapsed.
+             * @example Sana Khan
+             */
+            display_name?: string | null;
+            /**
+             * @description A niche key from `GET /options`.
+             * @example fashion
+             */
+            niche?: string | null;
+            /** @description Only accept paid offers (no barter). */
+            paid_only?: boolean | null;
+            /** Format: int64 */
+            rate_post_paisa?: number | null;
+            /**
+             * Format: int64
+             * @description Integer paisa, 1 to 10,000,000 (Rs 100,000).
+             * @example 1500000
+             */
+            rate_reel_paisa?: number | null;
+            /** Format: int64 */
+            rate_story_paisa?: number | null;
+        };
+        /** @description Asking rates in integer paisa (`null` = not offered). */
+        CreatorRates: {
+            /** Format: int64 */
+            post_paisa: number | null;
+            /**
+             * Format: int64
+             * @example 1500000
+             */
+            reel_paisa: number | null;
+            /** Format: int64 */
+            story_paisa: number | null;
+        };
+        /** @description Data for the creator dashboard. */
+        CreatorStats: {
+            realness_breakdown: components["schemas"]["Realness"] | null;
+            /** @description Up to 12 newest posts. */
+            recent_media: components["schemas"]["CreatorMedia"][];
+            /** @description Daily snapshots of the last 90 days, oldest first. */
+            snapshots: components["schemas"]["StatsSnapshot"][];
+        };
+        /** @description One scored part of the total. */
+        Factor: {
+            key: components["schemas"]["FactorKey"];
+            /**
+             * Format: int32
+             * @description Most points this factor can give (0 for the penalty).
+             */
+            max: number;
+            /**
+             * Format: int32
+             * @description Points earned (negative for the follow-ratio penalty).
+             */
+            points: number;
+            reason: components["schemas"]["Reason"];
+        };
+        /**
+         * @description Which part of the score a [`Factor`] is.
+         * @enum {string}
+         */
+        FactorKey: "engagement" | "like_consistency" | "comment_quality" | "growth_sanity" | "follow_ratio";
         ForgotPasswordRequest: {
             /**
              * Format: email
@@ -321,6 +645,11 @@ export interface components {
              */
             email: string;
         };
+        /**
+         * @description Instagram media type (docs only).
+         * @enum {string}
+         */
+        IgMediaType: "IMAGE" | "VIDEO" | "CAROUSEL_ALBUM";
         InstagramAccount: {
             /** @description `BUSINESS`, `MEDIA_CREATOR` or `PERSONAL`. */
             account_type: string;
@@ -334,8 +663,35 @@ export interface components {
             media_count: number;
             name: string | null;
             profile_picture_url: string | null;
+            /**
+             * @description Why the last sync failed (e.g. access expired: sign in with Instagram again);
+             *     `null` after a successful sync.
+             */
+            sync_error: string | null;
             /** @example sana.styles */
             username: string;
+        };
+        /** @description What one run did. */
+        JobReport: {
+            /** Format: int32 */
+            failed: number;
+            /** Format: date-time */
+            finished_at: string;
+            /** @example instagram_sync */
+            job: string;
+            /** @description Extra context, e.g. why the run was skipped. */
+            note: string | null;
+            /**
+             * Format: int32
+             * @description Items looked at (accounts, deals…).
+             */
+            processed: number;
+            /** @description `false` when another instance held the job's lock and this run was skipped. */
+            ran: boolean;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: int32 */
+            succeeded: number;
         };
         LiveResponse: {
             status: components["schemas"]["CheckStatus"];
@@ -343,7 +699,7 @@ export interface components {
         /** @description Everything the web app needs about the signed-in account. */
         Me: {
             brand_profile: components["schemas"]["BrandProfile"] | null;
-            creator_profile: components["schemas"]["CreatorProfile"] | null;
+            creator_profile: components["schemas"]["MyCreatorProfile"] | null;
             instagram: components["schemas"]["InstagramAccount"] | null;
             /** @description `true` for brands and admins; for creators once onboarding is done. */
             onboarding_complete: boolean;
@@ -379,6 +735,55 @@ export interface components {
             name: string;
             /** @example 0.1.0 */
             version: string;
+        };
+        /** @description The signed-in creator's own profile. Rates are integer paisa. */
+        MyCreatorProfile: {
+            bio: string | null;
+            city: string | null;
+            display_name: string;
+            /**
+             * Format: double
+             * @description Percentage, e.g. `4.25`.
+             */
+            engagement_rate: number | null;
+            niche: string | null;
+            /** Format: date-time */
+            onboarded_at: string | null;
+            /** @description Only accepts paid offers (no pure barter). */
+            paid_only: boolean;
+            /** Format: int64 */
+            rate_post_paisa: number | null;
+            /** Format: int64 */
+            rate_reel_paisa: number | null;
+            /** Format: int64 */
+            rate_story_paisa: number | null;
+            /**
+             * Format: int32
+             * @description Real-ness estimate, 0-100.
+             */
+            realness: number | null;
+        };
+        /** @description A selectable value with display labels. */
+        OptionItem: {
+            /**
+             * @description Stable key (what the API accepts and stores).
+             * @example fashion
+             */
+            key: string;
+            /** @example Fashion */
+            label_en: string;
+            /**
+             * @description Roman Urdu.
+             * @example Fashion
+             */
+            label_ur: string;
+        };
+        Options: {
+            cities: components["schemas"]["OptionItem"][];
+            deliverable_kinds: components["schemas"]["OptionItem"][];
+            niches: components["schemas"]["OptionItem"][];
+            /** @description Prices still need the owner's confirmation (SPEC §6). */
+            products: components["schemas"]["Product"][];
         };
         Pass: {
             /** Format: date-time */
@@ -428,6 +833,40 @@ export interface components {
             field: string;
             message: string;
         };
+        /** @description Something that can be bought (SPEC §6). Prices still need the owner's confirmation. */
+        Product: {
+            /**
+             * @description Which role may buy it.
+             * @example brand
+             */
+            buyer: string;
+            /**
+             * Format: int32
+             * @description Pass length in days; `null` for Spark packs.
+             */
+            days: number | null;
+            /** @example spark_5 */
+            id: string;
+            kind: components["schemas"]["ProductKind"];
+            label_en: string;
+            label_ur: string;
+            /**
+             * Format: int64
+             * @description Integer paisa.
+             * @example 49900
+             */
+            price_paisa: number;
+            /**
+             * Format: int32
+             * @description Sparks credited on purchase.
+             */
+            sparks: number;
+        };
+        /**
+         * @description What a product gives the buyer.
+         * @enum {string}
+         */
+        ProductKind: "sparks" | "pass";
         ReadyChecks: {
             postgres: components["schemas"]["CheckStatus"];
             redis: components["schemas"]["CheckStatus"];
@@ -436,6 +875,51 @@ export interface components {
             checks: components["schemas"]["ReadyChecks"];
             status: components["schemas"]["CheckStatus"];
         };
+        /** @description The score with its breakdown. Always an estimate. */
+        Realness: {
+            band: components["schemas"]["Band"];
+            /**
+             * Format: double
+             * @description Mean of (likes + comments) / followers over the used posts, in percent.
+             * @example 4.25
+             */
+            engagement_rate: number;
+            /** @description Empty when `insufficient_data`. */
+            factors: components["schemas"]["Factor"][];
+            /** @description `true` when there was too little data and `score` is the neutral 50. */
+            insufficient_data: boolean;
+            /**
+             * Format: int32
+             * @description Posts that went into the score.
+             */
+            posts_used: number;
+            /** @description Every reason, most serious first (negative, then neutral, then positive). */
+            reasons: components["schemas"]["Reason"][];
+            /**
+             * Format: int32
+             * @description 0-100.
+             * @example 82
+             */
+            score: number;
+        };
+        /** @description A short human explanation. */
+        Reason: {
+            key: components["schemas"]["ReasonKey"];
+            /** @description English sentence, e.g. "Engagement of 4.2% is healthy for an account this size". */
+            text: string;
+            tone: components["schemas"]["Tone"];
+            /**
+             * Format: double
+             * @description The number the reason is about (engagement %, comments per 100 likes, jump %,
+             *     follow ratio…), rounded to 2 decimals; `null` when there is none.
+             */
+            value: number | null;
+        };
+        /**
+         * @description Stable identifier of a [`Reason`], for translations.
+         * @enum {string}
+         */
+        ReasonKey: "not_enough_posts" | "no_followers" | "engagement_in_band" | "engagement_above_band" | "engagement_low" | "engagement_suspicious" | "likes_natural" | "likes_too_uniform" | "likes_erratic" | "likes_none" | "comments_healthy" | "comments_low" | "comments_very_low" | "comments_high" | "growth_steady" | "growth_spike" | "growth_unknown" | "follow_ratio_ok" | "follow_ratio_high" | "follow_ratio_very_high";
         ResetPasswordRequest: {
             /**
              * Format: password
@@ -454,6 +938,29 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        /** @description One day on the stats chart. */
+        StatsSnapshot: {
+            /**
+             * Format: double
+             * @description Percentage.
+             */
+            engagement_rate: number | null;
+            /** Format: int32 */
+            followers_count: number;
+            /** Format: int32 */
+            realness: number | null;
+            /**
+             * Format: date
+             * @description Asia/Karachi date.
+             * @example 2026-12-02
+             */
+            taken_on: string;
+        };
+        /**
+         * @description Whether a reason helps or hurts the score.
+         * @enum {string}
+         */
+        Tone: "positive" | "neutral" | "negative";
         /**
          * @description Account role (docs only; serialized from the `users.role` text).
          * @enum {string}
@@ -633,6 +1140,85 @@ export interface operations {
                 };
             };
             /** @description Too many requests (3/hour per email) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    callback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Authorization code (on success). */
+                code: string | null;
+                /** @description The state from `start`. */
+                state: string | null;
+                /** @description Set by Instagram when the creator cancels (`access_denied`) or on errors. */
+                error: string | null;
+                error_reason: string | null;
+                error_description: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed in (cookie set) or sent back to `/signin?error=…` */
+            302: {
+                headers: {
+                    /** @description Next page on the website */
+                    Location?: string;
+                    /** @description `dp_session` on success; always clears `dp_ig_state` */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Same-site path to open after sign-in (e.g. `/creator/deals`). Anything else is
+                 *     ignored.
+                 */
+                next: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To Instagram's consent screen (or `/signin?error=ig_failed` if the state store is down) */
+            302: {
+                headers: {
+                    /** @description Authorize URL */
+                    Location?: string;
+                    /** @description `dp_ig_state` browser-binding cookie (10 min) */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many sign-in attempts from this IP (30 / 10 min) */
             429: {
                 headers: {
                     /** @description Seconds until the client may retry */
@@ -955,6 +1541,136 @@ export interface operations {
             };
         };
     };
+    get_creator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Instagram username (case-insensitive)
+                 * @example sana.styles
+                 */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The creator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatorProfile"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mock_instagram_authorize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description OAuth state from `start` (passed through to the callback). */
+                state: string | null;
+                /** @description Must be the configured callback when present. */
+                redirect_uri: string | null;
+                /** @description Custom account: username (submitting the form). */
+                username: string | null;
+                /** @description Custom account: follower count. */
+                followers: string | null;
+                /** @description Custom account: `BUSINESS`, `MEDIA_CREATOR` or `PERSONAL`. */
+                account_type: string | null;
+                /** @description Custom account: `natural`, `bought_followers` or `bot_likes`. */
+                style: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consent page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Custom account chosen: on to the callback */
+            302: {
+                headers: {
+                    /** @description Callback with `code` and `state` */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing/invalid `state` or a foreign `redirect_uri` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not available here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    run_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Job name
+                 * @example instagram_sync
+                 */
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobReport"];
+                };
+            };
+            /** @description Unknown job, or not available here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_me: {
         parameters: {
             query?: never;
@@ -992,6 +1708,292 @@ export interface operations {
                 };
             };
             /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_creator_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatorProfileUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a creator), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    creator_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatorStats"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a creator) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved; a confirmation link is on its way */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a creator), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `email_taken`: another account uses this email */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a valid email address */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many changes (5/hour per user) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refresh_instagram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sync started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a creator), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `not_found`: no Instagram account connected */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already refreshed recently (1 per 10 min) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1107,6 +2109,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetaResponse"];
+                };
+            };
+        };
+    };
+    get_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Option lists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Options"];
                 };
             };
         };

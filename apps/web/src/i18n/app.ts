@@ -3,6 +3,7 @@
  * `appEn` is the source of truth for the shape; `appUr` (Roman Urdu) must match it.
  * Placeholders like {name} are filled with `fmt()` from `@/i18n/format`.
  */
+import { creatorEn, creatorUr } from "./creator";
 
 export const appEn = {
   common: {
@@ -57,13 +58,22 @@ export const appEn = {
       signupLink: "Create an account",
       igPersonalTitle: "Switch to a free Creator account first",
       igPersonalBody:
-        "Your Instagram is a personal account, and personal accounts can't share stats with apps. In the Instagram app, open Settings, then Account type and tools, then Switch to professional account, and pick Creator. It's free and takes a minute.",
-      igPersonalCta: "I've switched, try again",
+        "Your Instagram is a personal account. Instagram only shares stats with apps like DealPakki for professional accounts, so brands can trust your numbers. Switching is free, keeps your followers and posts, and you can switch back any time.",
+      igPersonalStepsTitle: "Switch in the Instagram app",
+      igPersonalSteps: [
+        "Open your profile, tap the menu at the top right, then Settings and privacy.",
+        "Tap Account type and tools, then Switch to professional account.",
+        "Pick a category, choose Creator and tap Done.",
+      ],
+      igPersonalCta: "Try again",
+      igPersonalNote: "Already switched? Instagram can take a minute to update.",
+      igPersonalBrandNote: "Signing in as a brand?",
+      igPersonalBrandLink: "Use email instead",
       queryErrors: {
         ig_denied: "Instagram sign-in was cancelled. Try again when you're ready.",
         ig_failed: "Instagram didn't respond. Try again in a minute.",
+        ig_state: "That sign-in took too long or was opened twice. Please start again.",
         provider_unavailable: "Instagram didn't respond. Try again in a minute.",
-        invalid_state: "That sign-in link expired. Please start again.",
         account_suspended: "This account is suspended. Write to support if you think it's a mistake.",
         session_expired: "Your session ended. Please sign in again.",
       } as Record<string, string>,
@@ -95,6 +105,7 @@ export const appEn = {
       verifying: "Checking your link…",
       successTitle: "Email verified.",
       successBody: "You can now send offers, buy Sparks and post campaigns.",
+      successBodyCreator: "You'll now get offer alerts by email.",
       goDashboard: "Go to dashboard",
       goSignin: "Sign in",
       expiredTitle: "This link has expired.",
@@ -178,26 +189,6 @@ export const appEn = {
       dealsTitle: "Active deals",
       dealsEmpty: "Deals show up here once a creator accepts your offer.",
     },
-    creator: {
-      title: "Hi, {name}.",
-      sub: "Offers from brands land here.",
-      offersTitle: "New offers",
-      offersEmptyTitle: "No offers yet.",
-      offersEmptyBody: "Brands find you through Discover. A complete profile with clear rates gets more offers.",
-      offersEmptyCta: "Polish your profile",
-      dealsTitle: "Active deals",
-      dealsEmpty: "Accepted offers turn into deals here, with chat and deadlines.",
-    },
-    onboarding: {
-      title: "Let's set up your profile.",
-      sub: "Brands filter by niche, city and rates. Fill these in and offers can start coming in.",
-      steps: [
-        { title: "Pick your niche", body: "Food, fashion, tech, beauty and more." },
-        { title: "Add your city", body: "Many brands look for local creators." },
-        { title: "Set your rates", body: "Per reel, story or post. Or accept barter too." },
-      ],
-      soon: "Profile setup opens here very soon. We'll keep your Instagram connected meanwhile.",
-    },
     admin: {
       title: "Overview",
       sub: "Platform health at a glance.",
@@ -222,6 +213,8 @@ export const appEn = {
       verified: "Verified",
       unverified: "Not verified",
       noEmail: "No email added",
+      creatorEmailNote: "Creators manage their email on the profile page.",
+      creatorEmailLink: "Go to profile",
       passwordTitle: "Change password",
       passwordSub: "You'll stay signed in here. Every other device gets signed out.",
       current: "Current password",
@@ -247,6 +240,7 @@ export const appEn = {
     body: "It may have moved, or it's still being built. Head back and try from the menu.",
     home: "Go to homepage",
   },
+  ...creatorEn,
 };
 
 export type AppCopy = typeof appEn;
@@ -303,13 +297,22 @@ export const appUr: AppCopy = {
       signupLink: "Account banao",
       igPersonalTitle: "Pehle free Creator account par switch karo",
       igPersonalBody:
-        "Aap ka Instagram personal account hai, aur personal accounts apps ko stats share nahi kar sakte. Instagram app mein Settings kholo, phir Account type and tools, phir Switch to professional account, aur Creator chuno. Free hai aur ek minute lagta hai.",
-      igPersonalCta: "Switch kar liya, dobara try karo",
+        "Aap ka Instagram personal account hai. Instagram sirf professional accounts ke stats DealPakki jaisi apps ko deta hai, taake brands aap ke numbers par bharosa kar sakein. Switch karna free hai, followers aur posts wahi rehte hain, aur jab chaho wapas switch kar sakte ho.",
+      igPersonalStepsTitle: "Instagram app mein switch karo",
+      igPersonalSteps: [
+        "Apni profile kholo, upar right par menu dabao, phir Settings and privacy.",
+        "Account type and tools dabao, phir Switch to professional account.",
+        "Koi category chuno, Creator select karo aur Done dabao.",
+      ],
+      igPersonalCta: "Dobara try karo",
+      igPersonalNote: "Switch kar liya? Instagram ko update hone mein ek minute lag sakta hai.",
+      igPersonalBrandNote: "Brand ke taur par sign in kar rahe ho?",
+      igPersonalBrandLink: "Email se karo",
       queryErrors: {
         ig_denied: "Instagram sign in cancel ho gaya. Jab tayyar ho, dobara try karo.",
         ig_failed: "Instagram ne jawab nahi diya. Ek minute baad try karo.",
+        ig_state: "Sign in mein bohat der lagi ya link do dafa khula. Shuru se try karo.",
         provider_unavailable: "Instagram ne jawab nahi diya. Ek minute baad try karo.",
-        invalid_state: "Sign in ka link expire ho gaya. Shuru se try karo.",
         account_suspended: "Yeh account suspend hai. Agar ghalti lagti hai to support ko likho.",
         session_expired: "Aap ka session khatam ho gaya. Dobara sign in karo.",
       },
@@ -341,6 +344,7 @@ export const appUr: AppCopy = {
       verifying: "Aap ka link check ho raha hai…",
       successTitle: "Email verify ho gayi.",
       successBody: "Ab aap offers bhej sakte ho, Sparks khareed sakte ho aur campaigns post kar sakte ho.",
+      successBodyCreator: "Ab offer alerts aap ko email par milenge.",
       goDashboard: "Dashboard par jao",
       goSignin: "Sign in karo",
       expiredTitle: "Yeh link expire ho gaya.",
@@ -425,26 +429,6 @@ export const appUr: AppCopy = {
       dealsTitle: "Chalti deals",
       dealsEmpty: "Jab creator aap ka offer accept karega, deal yahan nazar aayegi.",
     },
-    creator: {
-      title: "Salam, {name}.",
-      sub: "Brands ke offers yahan aate hain.",
-      offersTitle: "Naye offers",
-      offersEmptyTitle: "Abhi koi offer nahi aaya.",
-      offersEmptyBody: "Brands aap ko Discover mein dhoondte hain. Poori profile aur saaf rates se zyada offers aate hain.",
-      offersEmptyCta: "Profile behtar karo",
-      dealsTitle: "Chalti deals",
-      dealsEmpty: "Accept kiye hue offers yahan deals ban jate hain, chat aur deadlines ke saath.",
-    },
-    onboarding: {
-      title: "Chalo, aap ki profile set karte hain.",
-      sub: "Brands niche, shehar aur rates se filter karte hain. Yeh bhar do, phir offers aana shuru.",
-      steps: [
-        { title: "Apna niche chuno", body: "Food, fashion, tech, beauty aur bohat kuch." },
-        { title: "Apna shehar likho", body: "Bohat se brands local creators dhoondte hain." },
-        { title: "Apne rates rakho", body: "Har reel, story ya post ke. Ya barter bhi qubool karo." },
-      ],
-      soon: "Profile setup jald yahan khulega. Tab tak aap ka Instagram connected rahega.",
-    },
     admin: {
       title: "Overview",
       sub: "Platform ka haal ek nazar mein.",
@@ -469,6 +453,8 @@ export const appUr: AppCopy = {
       verified: "Verified",
       unverified: "Verify nahi hui",
       noEmail: "Koi email nahi",
+      creatorEmailNote: "Creators apni email profile page par manage karte hain.",
+      creatorEmailLink: "Profile par jao",
       passwordTitle: "Password badlo",
       passwordSub: "Aap yahan signed in rahoge. Baqi har device se sign out ho jaoge.",
       current: "Mojooda password",
@@ -494,4 +480,5 @@ export const appUr: AppCopy = {
     body: "Shayad jagah badal gayi, ya abhi ban raha hai. Wapas jao aur menu se try karo.",
     home: "Homepage par jao",
   },
+  ...creatorUr,
 };
