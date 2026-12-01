@@ -291,6 +291,7 @@ Prefix `/api/v1`. JSON in and out; problem+json errors; every endpoint is docume
 - `POST /me/email {email}` (creator)
 - `POST /me/password {current_password,new_password}`
 - `POST /me/instagram/refresh` → 202
+- `GET /me/creator-stats` (creator) → `{snapshots[] (last 90 days: taken_on, followers_count, engagement_rate, realness), realness_breakdown, recent_media[]}` for the dashboard chart (**Refinement**, C2)
 - `DELETE /me` (anonymize; 409 `active_deals` if there are active deals)
 
 **Options**
@@ -393,6 +394,8 @@ Every email event also creates an in-app notification.
 - **Guards:**
   - `proxy.ts` redirects anyone without `dp_session` away from `/creator|/brand|/admin|/notifications|/settings` to `/signin?next=`.
   - Layouts fetch `/me` server-side (forwarding the cookie to `API_INTERNAL_URL`) and redirect on a role mismatch or incomplete onboarding.
+  - **Refinement (C1):** signed-in users on `/signin` or `/signup` are redirected by the page after a real `/me` check, not by `proxy.ts`. The proxy only sees the cookie, so a stale cookie would cause a redirect loop.
+  - The top-bar Sparks pill is shown to brands only (creators cannot buy Sparks).
 - **Client data:** TanStack Query with optimistic updates for chat and notifications. Chat polls every 4s while the deal room is open.
 - **UI rules:** app screens are "Operate" mode in impeccable terms: same tokens, solid boxes, calmer motion, dense but readable tables, empty/loading/error states everywhere. All strings live in `src/i18n` (en + ur).
 

@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/site";
+import { appEn, appUr } from "./app";
 
 type Word = { text: string; accent?: boolean };
 type Step = { title: string; body: string };
@@ -18,7 +19,9 @@ const en = {
     brands: "For brands",
     sparks: "Sparks",
     faq: "FAQ",
-    cta: "Join waitlist",
+    signIn: "Sign in",
+    getStarted: "Get started",
+    dashboard: "Dashboard",
     theme: "Toggle light / dark",
     lang: "Language",
   },
@@ -103,7 +106,7 @@ const en = {
     brand: "For brands",
     creator: "For creators",
     note: "Early-access prices. They may change before launch.",
-    cta: "Get early access",
+    cta: "Get started",
     brandPlans: [
       { name: "Starter", price: 499, unit: "one-time", sparks: 5, features: ["5 offers", "Spark back if no reply in 72h", "Basic filters"] },
       { name: "Popular", price: 1199, unit: "one-time", sparks: 15, highlight: "Best value", features: ["15 offers", "Spark-back guarantee", "Basic filters"] },
@@ -113,31 +116,6 @@ const en = {
       { name: "Free", price: 0, unit: "forever", features: ["Unlimited offers", "Real-ness score", "5 campaign applications / month"] },
       { name: "Creator Pass", price: 299, unit: "/ 30 days", highlight: "Level up", features: ["30 campaign applications", "Boost in search", "Analytics + media-kit link"] },
     ] as Plan[],
-  },
-  waitlist: {
-    kicker: "Early access",
-    title: "Get in early.",
-    sub: "We're onboarding the first creators and brands now. Drop your details and we'll email you.",
-    creator: "I'm a creator",
-    brand: "I'm a brand",
-    email: "Email",
-    instagram: "Instagram handle",
-    brandName: "Brand name",
-    city: "City (optional)",
-    submit: "Join the waitlist",
-    submitting: "Joining…",
-    successTitle: "You're in.",
-    successBody: "Check your inbox for a confirmation email.",
-    again: "Add another",
-    privacy: "No spam. Unsubscribe anytime.",
-    errors: {
-      email: "Enter a valid email",
-      instagram: "Enter your Instagram handle (letters, numbers, . and _)",
-      brandName: "Enter your brand name (2–80 characters)",
-      city: "Keep it under 60 characters",
-      rate: "Too many tries. Wait a minute and try again.",
-      generic: "Something went wrong. Please try again.",
-    },
   },
   faq: {
     kicker: "FAQ",
@@ -157,6 +135,7 @@ const en = {
     terms: "Terms",
     design: "Design system",
   },
+  ...appEn,
 };
 
 export type Copy = typeof en;
@@ -167,7 +146,9 @@ const ur: Copy = {
     brands: "Brands ke liye",
     sparks: "Sparks",
     faq: "Sawal jawab",
-    cta: "Waitlist join karo",
+    signIn: "Sign in",
+    getStarted: "Shuru karo",
+    dashboard: "Dashboard",
     theme: "Light / dark badlo",
     lang: "Zubaan",
   },
@@ -252,7 +233,7 @@ const ur: Copy = {
     brand: "Brands ke liye",
     creator: "Creators ke liye",
     note: "Early-access qeematein hain, launch se pehle badal sakti hain.",
-    cta: "Early access lo",
+    cta: "Shuru karo",
     brandPlans: [
       { name: "Starter", price: 499, unit: "aik dafa", sparks: 5, features: ["5 offers", "72 ghante mein jawab nahi to Spark wapas", "Basic filters"] },
       { name: "Popular", price: 1199, unit: "aik dafa", sparks: 15, highlight: "Sab se behtar", features: ["15 offers", "Spark-wapsi ki guarantee", "Basic filters"] },
@@ -262,31 +243,6 @@ const ur: Copy = {
       { name: "Free", price: 0, unit: "hamesha", features: ["Unlimited offers", "Real-ness score", "Har mahine 5 campaign applications"] },
       { name: "Creator Pass", price: 299, unit: "/ 30 din", highlight: "Level up", features: ["30 campaign applications", "Search mein boost", "Analytics + media-kit link"] },
     ],
-  },
-  waitlist: {
-    kicker: "Early access",
-    title: "Pehle aao, pehle pao.",
-    sub: "Pehle creators aur brands ko abhi onboard kar rahe hain. Details do, hum email karenge.",
-    creator: "Main creator hoon",
-    brand: "Main brand hoon",
-    email: "Email",
-    instagram: "Instagram handle",
-    brandName: "Brand ka naam",
-    city: "Shehar (optional)",
-    submit: "Waitlist join karo",
-    submitting: "Join ho raha hai…",
-    successTitle: "Aap list mein hain.",
-    successBody: "Inbox check karo, confirmation email aa gayi hogi.",
-    again: "Aik aur add karo",
-    privacy: "Spam nahi. Jab chaho unsubscribe.",
-    errors: {
-      email: "Sahi email likho",
-      instagram: "Instagram handle likho (letters, numbers, . aur _)",
-      brandName: "Brand ka naam likho (2–80 huroof)",
-      city: "60 huroof se kam rakho",
-      rate: "Bohat zyada tries. Ek minute ruk kar dobara karo.",
-      generic: "Kuch ghalat ho gaya. Dobara try karo.",
-    },
   },
   faq: {
     kicker: "Sawal jawab",
@@ -306,6 +262,7 @@ const ur: Copy = {
     terms: "Terms",
     design: "Design system",
   },
+  ...appUr,
 };
 
 export const copy: Record<Lang, Copy> = { en, ur };

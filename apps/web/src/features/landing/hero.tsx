@@ -2,11 +2,11 @@
 
 import { ArrowRight, BadgeCheck, Clock } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePrefs } from "@/components/providers";
 import { buttonClasses } from "@/components/ui/button";
 import { Sticker, type StickerColor } from "@/components/ui/sticker";
-import { goToWaitlist } from "@/features/waitlist/events";
 import { cn } from "@/lib/cn";
 import { SwipeDeck } from "./swipe-deck";
 
@@ -34,12 +34,12 @@ export function Hero() {
           <p className="mt-5 max-w-[60ch] text-base leading-relaxed text-muted md:text-lg">{h.body}</p>
 
           <div className="mt-9 flex flex-wrap items-center gap-4">
-            <button type="button" onClick={() => goToWaitlist("creator")} className={buttonClasses("volt", "lg")}>
+            <Link href="/signup?role=creator" className={buttonClasses("volt", "lg")}>
               {h.ctaCreator} <ArrowRight className="size-5" strokeWidth={2.5} />
-            </button>
-            <button type="button" onClick={() => goToWaitlist("brand")} className={buttonClasses("outline", "lg")}>
+            </Link>
+            <Link href="/signup?role=brand" className={buttonClasses("outline", "lg")}>
               {h.ctaBrand}
-            </button>
+            </Link>
           </div>
           <p className="mt-5 text-sm font-medium text-muted">{h.micro}</p>
         </div>

@@ -6,19 +6,22 @@ import { HowItWorks } from "@/features/landing/how-it-works";
 import { Marquee } from "@/features/landing/marquee";
 import { Pricing } from "@/features/landing/pricing";
 import { TrustGrid } from "@/features/landing/trust-grid";
-import { WaitlistSection } from "@/features/waitlist/waitlist-section";
+import { getMeOrNull } from "@/lib/api/server";
+import { roleHome } from "@/lib/auth/routes";
 
-export default function Home() {
+export default async function Home() {
+  // Signed-in visitors get a "Dashboard" button instead of Sign in / Get started.
+  const me = await getMeOrNull();
+
   return (
     <>
-      <SiteNav />
+      <SiteNav home={me ? roleHome(me.user.role) : null} />
       <main id="main">
         <Hero />
         <Marquee />
         <TrustGrid />
         <HowItWorks />
         <Pricing />
-        <WaitlistSection />
         <Faq />
       </main>
       <SiteFooter />

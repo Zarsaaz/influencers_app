@@ -67,7 +67,7 @@ Pehle ka kaam (cloud session):
 | # | Sub-phase | Kya banega | Status |
 |---|---|---|---|
 | C0 | SPEC | `docs/SPEC.md`: API, data model, deal flow, Real-ness, payments | ✅ |
-| C1 | Foundation + brand auth | Saari tables, sessions, brand signup/signin/verify/reset, app shell | ⏳ |
+| C1 | Foundation + brand auth | Saari tables, sessions, brand signup/signin/verify/reset, app shell | ✅ |
 | C2 | Creators + Instagram | Mock Instagram login, onboarding, Real-ness score, media kit `/c/[username]` | ⏳ |
 | C3 | Brand profile + discovery | Brand profile, creators ki search + swipe, Brand Pass upsell | ⏳ |
 | C4 | Sparks + billing | Wallet + ledger, mock checkout, JazzCash (config ke peeche), passes | ⏳ |

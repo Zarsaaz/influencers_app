@@ -1,17 +1,16 @@
 "use client";
 
-import { Moon, Sun } from "lucide-react";
 import { motion, useMotionValueEvent, useScroll, useSpring } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
-import { cn } from "@/lib/cn";
-import type { Lang } from "@/lib/site";
 import { usePrefs } from "@/components/providers";
 import { buttonClasses } from "@/components/ui/button";
 import { Logo } from "./logo";
+import { LangSwitch, ThemeToggle } from "./prefs-controls";
 
-export function SiteNav() {
-  const { t, lang, setLang, theme, setTheme } = usePrefs();
+/** `home` is the signed-in user's dashboard, decided on the server; null when signed out. */
+export function SiteNav({ home = null }: { home?: string | null }) {
+  const { t } = usePrefs();
   const { scrollY, scrollYProgress } = useScroll();
   const progress = useSpring(scrollYProgress, { stiffness: 160, damping: 30 });
   const [hidden, setHidden] = useState(false);
@@ -62,62 +61,32 @@ export function SiteNav() {
             ))}
           </ul>
 
-          <LangSwitch lang={lang} setLang={setLang} label={t.nav.lang} />
+          <LangSwitch />
+          {/* Phones: language + one action fit; the theme toggle joins from sm up. */}
+          <ThemeToggle className="hidden sm:grid" />
 
-          <button
-            type="button"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            aria-label={t.nav.theme}
-            className="grid size-10 place-items-center rounded-full text-fg transition-colors hover:bg-surface-2"
-          >
-            <motion.span
-              key={theme}
-              initial={{ rotate: -90, scale: 0.4, opacity: 0 }}
-              animate={{ rotate: 0, scale: 1, opacity: 1 }}
-              transition={{ type: "spring", stiffness: 300, damping: 18 }}
-            >
-              {theme === "dark" ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
-            </motion.span>
-          </button>
-
-          <a href="#waitlist" className={buttonClasses("volt", "sm", "hidden sm:inline-flex")}>
-            {t.nav.cta}
-          </a>
+          {home ? (
+            <Link href={home} className={buttonClasses("volt", "sm", "whitespace-nowrap")}>
+              {t.nav.dashboard}
+            </Link>
+          ) : (
+            <>
+              <Link href="/signin" className={buttonClasses("volt", "sm", "whitespace-nowrap sm:hidden")}>
+                {t.nav.signIn}
+              </Link>
+              <Link
+                href="/signin"
+                className="hidden h-10 items-center whitespace-nowrap rounded-full px-3.5 text-sm font-semibold text-fg transition-colors hover:bg-surface-2 sm:inline-flex"
+              >
+                {t.nav.signIn}
+              </Link>
+              <Link href="/signup" className={buttonClasses("volt", "sm", "hidden whitespace-nowrap sm:inline-flex")}>
+                {t.nav.getStarted}
+              </Link>
+            </>
+          )}
         </nav>
       </motion.header>
     </>
-  );
-}
-
-function LangSwitch({ lang, setLang, label }: { lang: Lang; setLang: (l: Lang) => void; label: string }) {
-  const options: { id: Lang; label: string }[] = [
-    { id: "en", label: "EN" },
-    { id: "ur", label: "UR" },
-  ];
-  return (
-    <div role="radiogroup" aria-label={label} className="relative flex rounded-full bg-surface-2 p-1">
-      {options.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          role="radio"
-          aria-checked={lang === o.id}
-          onClick={() => setLang(o.id)}
-          className={cn(
-            "relative z-10 h-8 w-10 rounded-full text-xs font-bold tracking-wide transition-colors",
-            lang === o.id ? "text-ink" : "text-muted hover:text-fg",
-          )}
-        >
-          {lang === o.id && (
-            <motion.span
-              layoutId="lang-pill"
-              className="absolute inset-0 -z-10 rounded-full bg-volt"
-              transition={{ type: "spring", stiffness: 420, damping: 32 }}
-            />
-          )}
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }

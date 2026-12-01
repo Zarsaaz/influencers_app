@@ -1,8 +1,11 @@
 "use client";
 
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { copy, type Copy } from "@/i18n/copy";
+import { ApiError } from "@/lib/api/client";
+import { isProtectedPath, signinUrl } from "@/lib/auth/routes";
 import type { Lang, Theme } from "@/lib/site";
 
 type Prefs = {
@@ -20,6 +23,29 @@ function writeCookie(name: string, value: string) {
   document.cookie = `${name}=${value}; Path=/; Max-Age=${ONE_YEAR}; SameSite=Lax`;
 }
 
+/** A session that expired mid-visit sends the user back to sign in, then right back here. */
+function onApiError(error: unknown) {
+  if (!(error instanceof ApiError) || error.code !== "unauthenticated") return;
+  const { pathname, search } = window.location;
+  if (isProtectedPath(pathname)) window.location.assign(signinUrl(`${pathname}${search}`));
+}
+
+function makeQueryClient() {
+  return new QueryClient({
+    queryCache: new QueryCache({ onError: onApiError }),
+    mutationCache: new MutationCache({ onError: onApiError }),
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        refetchOnWindowFocus: false,
+        // Don't hammer the API on auth/validation errors; retry once on flaky network or 5xx.
+        retry: (count, error) => count < 1 && (!(error instanceof ApiError) || error.status === 0 || error.status >= 500),
+      },
+      mutations: { retry: false },
+    },
+  });
+}
+
 export function Providers({
   initialLang,
   initialTheme,
@@ -31,6 +57,7 @@ export function Providers({
 }) {
   const [lang, setLangState] = useState<Lang>(initialLang);
   const [theme, setThemeState] = useState<Theme>(initialTheme);
+  const [queryClient] = useState(makeQueryClient);
 
   const setLang = useCallback((next: Lang) => {
     setLangState(next);
@@ -50,10 +77,12 @@ export function Providers({
   );
 
   return (
-    <PrefsContext.Provider value={value}>
-      {/* Respects the OS "reduce motion" setting for every animation */}
-      <MotionConfig reducedMotion="user">{children}</MotionConfig>
-    </PrefsContext.Provider>
+    <QueryClientProvider client={queryClient}>
+      <PrefsContext.Provider value={value}>
+        {/* Respects the OS "reduce motion" setting for every animation */}
+        <MotionConfig reducedMotion="user">{children}</MotionConfig>
+      </PrefsContext.Provider>
+    </QueryClientProvider>
   );
 }
 

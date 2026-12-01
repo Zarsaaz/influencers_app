@@ -1,0 +1,64 @@
+import "server-only";
+import createClient from "openapi-fetch";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { roleHome, SESSION_COOKIE, signinUrl } from "@/lib/auth/routes";
+import type { paths } from "./schema";
+import type { Me, Role } from "./types";
+
+/** Server-side client: talks to the API directly (never through the public origin). */
+const API_INTERNAL_URL = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
+const serverApi = createClient<paths>({ baseUrl: API_INTERNAL_URL });
+
+export type MeResult =
+  | { status: "ok"; me: Me }
+  | { status: "signed-out" }
+  | { status: "unavailable"; httpStatus: number };
+
+/**
+ * `GET /api/v1/me` for the current request, forwarding only the `dp_session` cookie.
+ * Deduped per request with React `cache`, so layouts and pages can all call it.
+ */
+export const fetchMe = cache(async (): Promise<MeResult> => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return { status: "signed-out" };
+  try {
+    const { data, response } = await serverApi.GET("/api/v1/me", {
+      headers: { cookie: `${SESSION_COOKIE}=${token}`, accept: "application/json" },
+      cache: "no-store",
+    });
+    if (response.status === 401) return { status: "signed-out" };
+    if (!response.ok || !data) return { status: "unavailable", httpStatus: response.status };
+    return { status: "ok", me: data };
+  } catch {
+    return { status: "unavailable", httpStatus: 0 };
+  }
+});
+
+/** The signed-in user or null. Never throws: for public pages (landing nav, auth pages). */
+export async function getMeOrNull(): Promise<Me | null> {
+  const result = await fetchMe();
+  return result.status === "ok" ? result.me : null;
+}
+
+/** Path + query of the current request, set by proxy.ts as `x-dp-path`. */
+export async function currentPath(): Promise<string | null> {
+  return (await headers()).get("x-dp-path");
+}
+
+/**
+ * Guard for app layouts and pages. Signed out → /signin?next=<path>; wrong role → the user's own home;
+ * creators who haven't onboarded → /creator/onboarding. Throws (error boundary) when the API is down.
+ */
+export async function requireMe(opts: { role?: Role; allowIncompleteOnboarding?: boolean } = {}): Promise<Me> {
+  const result = await fetchMe();
+  if (result.status === "signed-out") redirect(signinUrl(await currentPath()));
+  if (result.status === "unavailable") throw new Error(`GET /me failed (${result.httpStatus})`);
+  const { me } = result;
+  if (opts.role && me.user.role !== opts.role) redirect(roleHome(me.user.role));
+  if (me.user.role === "creator" && !me.onboarding_complete && !opts.allowIncompleteOnboarding) {
+    redirect("/creator/onboarding");
+  }
+  return me;
+}

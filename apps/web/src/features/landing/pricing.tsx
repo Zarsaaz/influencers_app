@@ -2,14 +2,16 @@
 
 import { Check, Zap } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
 import { useState } from "react";
 import { useCopy } from "@/components/providers";
 import { buttonClasses } from "@/components/ui/button";
 import { RollingNumber } from "@/components/ui/motion";
 import { Sticker } from "@/components/ui/sticker";
 import { cn } from "@/lib/cn";
-import { goToWaitlist, type Role } from "@/features/waitlist/events";
 import { SectionHeading } from "./section-heading";
+
+type Role = "brand" | "creator";
 
 export function Pricing() {
   const t = useCopy().pricing;
@@ -105,13 +107,12 @@ export function Pricing() {
                       </li>
                     ))}
                   </ul>
-                  <button
-                    type="button"
-                    onClick={() => goToWaitlist(audience)}
+                  <Link
+                    href={`/signup?role=${audience}`}
                     className={buttonClasses(hot ? "pink" : "outline", "md", "mt-9 w-full")}
                   >
                     {t.cta}
-                  </button>
+                  </Link>
                 </motion.article>
               );
             })}
