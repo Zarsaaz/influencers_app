@@ -13,7 +13,7 @@ const colors: Record<StickerColor, string> = {
 
 /**
  * Slightly tilted, hard-shadowed label. Ink text on solid bright fills (all pass WCAG AA).
- * Pass a lucide icon as `icon` — never an emoji or unicode glyph.
+ * Pass a lucide icon as `icon`, never an emoji or unicode glyph.
  */
 export function Sticker({
   children,

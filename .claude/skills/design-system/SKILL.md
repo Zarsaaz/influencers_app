@@ -85,6 +85,7 @@ Theme variants: `dark:` and `light:` key off `data-theme` on `<html>`, which is 
 
 - All strings live in `i18n/copy.ts`, with `en` (default) and `ur` (Roman Urdu). Read them with `useCopy()`. The choice is saved in the `lang` cookie.
 - Tone: friendly, short, a little cheeky. Mix English nouns naturally in Roman Urdu.
+- **No em dashes (—) anywhere on the site.** Use a full stop, comma, colon or "and". `pnpm lint` fails on them (`lint:copy`).
 
 ## Accessibility (every change)
 

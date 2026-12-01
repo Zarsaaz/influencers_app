@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BadgeCheck, Clock, Timer } from "lucide-react";
+import { ArrowRight, BadgeCheck, Clock } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePrefs } from "@/components/providers";
@@ -106,9 +106,8 @@ function FloatingStickers() {
   const { t } = usePrefs();
   const constraints = useRef<HTMLDivElement>(null);
   const items: { label: string; icon: ReactNode; color: StickerColor; rotate: number; className: string }[] = [
-    { label: t.stickers.real, icon: <BadgeCheck />, color: "volt", rotate: -8, className: "left-0 top-[26%]" },
+    { label: t.stickers.real, icon: <BadgeCheck />, color: "volt", rotate: -8, className: "left-20 top-[27%]" },
     { label: t.stickers.onTime, icon: <Clock />, color: "pink", rotate: 6, className: "-left-44 bottom-[22%]" },
-    { label: t.stickers.reply, icon: <Timer />, color: "lilac", rotate: -4, className: "right-14 bottom-36" },
   ];
   return (
     <div ref={constraints} aria-hidden className="pointer-events-none absolute -inset-16 z-20 hidden xl:block">

@@ -2,7 +2,7 @@ import { ArrowLeft, BadgeCheck, Check, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonClasses, type ButtonVariant } from "@/components/ui/button";
-import { Wordmark } from "@/components/layout/wordmark";
+import { Logo, LogoMark } from "@/components/layout/logo";
 import { Box } from "@/components/ui/box";
 import { Sticker, type StickerColor } from "@/components/ui/sticker";
 import { Marquee } from "@/features/landing/marquee";
@@ -50,7 +50,7 @@ export default function DesignPage() {
           <ArrowLeft className="size-4" /> Home
         </Link>
         <span className="text-2xl">
-          <Wordmark />
+          <Logo />
         </span>
       </header>
 
@@ -63,6 +63,32 @@ export default function DesignPage() {
           signature motion moment (the swipe deck). The rules below are the source of truth for every page.
         </p>
       </section>
+
+      <Block title="Logo" sub="A price tag (the deal) carrying a check (pakki). Tilted like a sticker, hard shadow in pink on dark and ink on light.">
+        <div className="grid gap-4 md:grid-cols-2">
+          {(["dark", "light"] as const).map((theme) => (
+            <div key={theme} data-theme={theme} className="box flex flex-col gap-8 bg-bg p-8 text-fg">
+              <div className="flex items-end gap-6">
+                {[16, 24, 32, 48, 96].map((s) => (
+                  <span key={s} style={{ width: s, height: s }}>
+                    <LogoMark className="size-full" title={`Logo at ${s}px`} />
+                  </span>
+                ))}
+              </div>
+              <span className="text-5xl">
+                <Logo />
+              </span>
+              <span className="text-xl">
+                <Logo />
+              </span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-4 text-sm text-muted">
+          Minimum size 16px. Keep clear space of half the mark&apos;s width around it. Never recolour the tag, never add
+          gradients or effects.
+        </p>
+      </Block>
 
       <Block title="Colour">
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -107,7 +133,7 @@ export default function DesignPage() {
           <Specimen meta="Display · Bricolage Grotesque 800 · −4% tracking · max 6rem">
             <p className="font-display text-7xl font-extrabold leading-[0.9] tracking-[-0.04em] md:text-8xl">Deal pakki.</p>
           </Specimen>
-          <Specimen meta="Accent · Instrument Serif italic — one or two words, never body copy">
+          <Specimen meta="Accent · Instrument Serif italic · one or two words, never body copy">
             <p className="font-serif text-6xl italic text-accent-text">asli creators</p>
           </Specimen>
           <Specimen meta="Body · Geist 400/500 · 16–18px · 1.6 line-height">

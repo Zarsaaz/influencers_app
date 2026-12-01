@@ -1,5 +1,5 @@
 /**
- * Brand config. "DealPakki" is a WORKING NAME — change it here and it changes everywhere.
+ * Brand config. Change the name here and it changes everywhere.
  */
 export const site = {
   name: "DealPakki",

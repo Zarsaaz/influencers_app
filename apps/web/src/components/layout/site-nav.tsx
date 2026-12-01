@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import type { Lang } from "@/lib/site";
 import { usePrefs } from "@/components/providers";
 import { buttonClasses } from "@/components/ui/button";
-import { Wordmark } from "./wordmark";
+import { Logo } from "./logo";
 
 export function SiteNav() {
   const { t, lang, setLang, theme, setTheme } = usePrefs();
@@ -45,8 +45,8 @@ export function SiteNav() {
           aria-label="Main"
           className="mx-auto flex h-14 max-w-6xl items-center gap-2 rounded-full border-[length:var(--box-border)] border-line bg-surface pl-5 pr-2 shadow-[var(--box-shadow-rest)] md:h-16 md:pl-6"
         >
-          <Link href="/" className="mr-auto text-2xl md:text-[28px]" aria-label="Home">
-            <Wordmark />
+          <Link href="/" className="mr-auto text-2xl md:text-[28px]" aria-label="DealPakki home">
+            <Logo />
           </Link>
 
           <ul className="hidden items-center gap-1 lg:flex">

@@ -35,7 +35,7 @@ type Creator = {
   paidOnly: boolean;
 };
 
-// Fictional demo profiles — no real people.
+// Fictional demo profiles, no real people.
 const CREATORS: Creator[] = [
   { handle: "zara.glows", niche: "Skincare", city: "Lahore", followers: 18400, er: 6.8, realness: 91, rate: 8000, icon: Droplets, fill: "bg-pink", paidOnly: true },
   { handle: "chai.with.hamza", niche: "Cafés & food", city: "Karachi", followers: 9200, er: 8.1, realness: 94, rate: 5000, icon: Coffee, fill: "bg-chai", paidOnly: false },

@@ -36,6 +36,7 @@
   --danger: #ff9a3c;
   /* "pop" = sticker / chip hard shadow */
   --pop-shadow: #f5f0e6;
+  --logo-shadow: #ff5cc8;
   --box-border: 1.5px;
   --box-shadow-rest: 0 0 0 0 transparent;
 }
@@ -52,6 +53,7 @@
   --focus: #5a3df0;
   --danger: #a8420a;
   --pop-shadow: #0b0a10;
+  --logo-shadow: #0b0a10;
   --box-border: 2px;
   --box-shadow-rest: 4px 4px 0 0 #0b0a10;
 }
