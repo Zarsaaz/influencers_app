@@ -1,0 +1,225 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT d.id, d.brand_id, d.creator_id, d.status, d.title, d.deliverables,\n               d.compensation, d.amount_paisa, d.deadline, d.payment_due, d.expires_at,\n               d.created_at,\n               GREATEST(d.updated_at, COALESCE(m.last_message_at, d.updated_at))\n                   AS \"last_activity_at!\",\n               b.brand_name AS \"brand_name?\",\n               b.verified_at AS \"brand_verified_at?\",\n               i.username::text AS \"creator_username?\",\n               c.display_name AS \"creator_display_name?\",\n               i.profile_picture_url AS \"creator_profile_picture_url?\"\n        FROM deals d\n        LEFT JOIN brand_profiles b ON b.user_id = d.brand_id\n        LEFT JOIN creator_profiles c ON c.user_id = d.creator_id\n        LEFT JOIN instagram_accounts i ON i.user_id = d.creator_id\n        LEFT JOIN LATERAL (\n            SELECT max(created_at) AS last_message_at FROM messages WHERE deal_id = d.id\n        ) m ON true\n        WHERE (d.brand_id = $1 OR d.creator_id = $1)\n          AND (cardinality($2::text[]) = 0 OR d.status = ANY($2))\n        ORDER BY GREATEST(d.updated_at, COALESCE(m.last_message_at, d.updated_at)) DESC,\n                 d.id DESC\n        LIMIT $3 OFFSET $4\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "brand_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "brand_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "creator_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "deliverables",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "deliverables"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "compensation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "compensation"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "amount_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "amount_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "deadline",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "deadline"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "payment_due",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "payment_due"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "last_activity_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "brand_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "brand_name"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "brand_verified_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "verified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "creator_username?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "creator_display_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "creator_profile_picture_url?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "profile_picture_url"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      true,
+      null,
+      false,
+      true
+    ]
+  },
+  "hash": "5d5a35e4634f52787cee008f3563eefaea007d55600ec4c83736ebdc67b4fd30"
+}

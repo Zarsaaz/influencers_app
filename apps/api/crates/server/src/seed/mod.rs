@@ -8,15 +8,18 @@
 //!    snapshots, rates, two with an active Creator Pass, two that look suspicious.
 //! 2. [`brands`]: `brand1@demo.pk` … `brand3@demo.pk` with verified emails, profiles and
 //!    Sparks (ledger + wallet); brand1 holds an active Brand Pass.
-//! 3. The admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (via [`create_admin`]).
+//! 3. [`deals`]: demo offers and deals between them (offered, accepted with chat,
+//!    declined, withdrawn, expired, cancelled), with ledger rows and notifications.
+//! 4. The admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (via [`create_admin`]).
 //!
-//! Steps 1-2 share one transaction. Later phases append their own step modules (deals in
-//! every status, messages, reviews, an open report) after `brands::seed`, taking the
-//! seeded accounts from [`SeedReport`]-style summaries and checking for their own
-//! existing rows the same way.
+//! Steps 1-3 share one transaction. Later phases append their own step modules (more deal
+//! statuses, reviews, an open report) after `deals::seed`, taking the seeded accounts
+//! from [`SeedReport`]-style summaries and checking for their own existing rows the same
+//! way.
 
 pub mod brands;
 pub mod creators;
+pub mod deals;
 
 use std::fmt;
 use std::io::{self, Write};
@@ -34,6 +37,7 @@ use crate::repo;
 
 pub use brands::{BrandSummary, DEMO_BRAND_PASSWORD, DEMO_BRANDS};
 pub use creators::{CreatorSummary, DEMO_CREATORS};
+pub use deals::DEMO_DEALS;
 
 /// Used when `ADMIN_EMAIL` is unset or blank.
 pub const DEFAULT_ADMIN_EMAIL: &str = "admin@demo.pk";
@@ -132,6 +136,7 @@ pub struct AdminSummary {
 pub struct SeedReport {
     pub creators: Vec<CreatorSummary>,
     pub brands: Vec<BrandSummary>,
+    pub deals: Vec<deals::DealSummary>,
     pub admin: AdminSummary,
 }
 
@@ -140,6 +145,7 @@ impl SeedReport {
     pub fn changed_anything(&self) -> bool {
         self.creators.iter().any(|c| c.created)
             || self.brands.iter().any(|b| b.created)
+            || self.deals.iter().any(|d| d.created)
             || self.admin.status != AdminStatus::Unchanged
     }
 
@@ -212,6 +218,29 @@ impl SeedReport {
             }
         }
         writeln!(out)?;
+        writeln!(out, "Deals")?;
+        writeln!(
+            out,
+            "  {:<16} {:<20} {:<36} {:<10} STATUS",
+            "BRAND", "CREATOR", "TITLE", "DEAL"
+        )?;
+        for deal in &self.deals {
+            let state = if deal.skipped {
+                "skipped (another open offer)"
+            } else {
+                status(deal.created)
+            };
+            writeln!(
+                out,
+                "  {:<16} {:<20} {:<36} {:<10} {}",
+                deal.brand_email,
+                deal.creator,
+                deal.title,
+                deal.status.as_str(),
+                state,
+            )?;
+        }
+        writeln!(out)?;
         if !self.changed_anything() {
             writeln!(out, "Nothing to do: the demo data already exists.")?;
         }
@@ -229,17 +258,30 @@ pub async fn run(
     let mut tx = db.begin().await?;
     repo::seed::lock(&mut *tx).await?;
     let creators = creators::seed(&mut tx, cipher, now).await?;
-    let brands = brands::seed(&mut tx, now).await?;
-    // Later phases: deals, messages, reviews and reports go here, in this transaction.
+    let mut brands = brands::seed(&mut tx, now).await?;
+    let deals = deals::seed(&mut tx, &creators, &brands, now).await?;
+    // Show balances after the offers the deals took.
+    for brand in &mut brands {
+        brand.sparks = repo::profiles::wallet_sparks(&mut *tx, brand.user_id)
+            .await?
+            .unwrap_or(0);
+    }
+    // Later phases: more deal statuses, reviews and reports go here, in this transaction.
     let created_creators = creators.iter().filter(|c| c.created).count();
     let created_brands = brands.iter().filter(|b| b.created).count();
-    if created_creators + created_brands > 0 {
+    let created_deals = deals.iter().filter(|d| d.created).count();
+    if created_creators + created_brands + created_deals > 0 {
         repo::audit::record(
             &mut *tx,
             None,
             "seed.demo",
             None,
-            &json!({"source": "cli", "creators": created_creators, "brands": created_brands}),
+            &json!({
+                "source": "cli",
+                "creators": created_creators,
+                "brands": created_brands,
+                "deals": created_deals,
+            }),
         )
         .await?;
     }
@@ -249,11 +291,13 @@ pub async fn run(
     tracing::info!(
         creators = created_creators,
         brands = created_brands,
+        deals = created_deals,
         "demo data seeded"
     );
     Ok(SeedReport {
         creators,
         brands,
+        deals,
         admin,
     })
 }

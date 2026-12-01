@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE deals SET expires_at = now() - interval '1 second'\n        WHERE id = $1 AND status = 'offered'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "43f8af10d439ea6f3d5e1e973b07fa068d2436a5f6914717330eeeaebfedf44d"
+}

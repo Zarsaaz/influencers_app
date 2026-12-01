@@ -1,0 +1,480 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT d.id, d.brand_id, d.creator_id, d.campaign_id, d.title, d.brief, d.deliverables,\n               d.compensation, d.amount_paisa, d.product_details, d.deadline, d.payment_due,\n               d.status, d.expires_at, d.post_url, d.post_verified, d.post_metrics,\n               d.revision_note, d.payment_reference, d.decline_reason, d.cancel_reason,\n               d.dispute_reason, d.accepted_at, d.submitted_at, d.approved_at, d.paid_marked_at,\n               d.completed_at, d.closed_at, d.created_at, d.updated_at,\n               b.brand_name AS \"brand_name?\",\n               b.verified_at AS \"brand_verified_at?\",\n               b.instagram_handle AS \"brand_instagram_handle?\",\n               b.city AS \"brand_city?\",\n               i.username::text AS \"creator_username?\",\n               c.display_name AS \"creator_display_name?\",\n               i.profile_picture_url AS \"creator_profile_picture_url?\",\n               i.followers_count AS \"creator_followers_count?\",\n               c.realness AS \"creator_realness?\"\n        FROM deals d\n        LEFT JOIN brand_profiles b ON b.user_id = d.brand_id\n        LEFT JOIN creator_profiles c ON c.user_id = d.creator_id\n        LEFT JOIN instagram_accounts i ON i.user_id = d.creator_id\n        WHERE d.id = $1 AND (d.brand_id = $2 OR d.creator_id = $2)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "brand_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "brand_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "creator_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "campaign_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "campaign_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "brief",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "brief"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "deliverables",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "deliverables"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "compensation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "compensation"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "amount_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "amount_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "product_details",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "product_details"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "deadline",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "deadline"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "payment_due",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "payment_due"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "post_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "post_url"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "post_verified",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "post_verified"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "post_metrics",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "post_metrics"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "revision_note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "revision_note"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "payment_reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "payment_reference"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "decline_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "decline_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "cancel_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "cancel_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "dispute_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "dispute_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "accepted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "accepted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "submitted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "submitted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "approved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "approved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "paid_marked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "paid_marked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "completed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "completed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "closed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "closed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "brand_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "brand_name"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "brand_verified_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "verified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "brand_instagram_handle?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "instagram_handle"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "brand_city?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "creator_username?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 35,
+        "name": "creator_display_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 36,
+        "name": "creator_profile_picture_url?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "profile_picture_url"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "creator_followers_count?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "followers_count"
+          }
+        }
+      },
+      {
+        "ordinal": 38,
+        "name": "creator_realness?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "realness"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "2ea2e8c11a717c0bd0b21a1ac5063dc78a97ca87abe9aa29ed1b8706c5e1ce67"
+}

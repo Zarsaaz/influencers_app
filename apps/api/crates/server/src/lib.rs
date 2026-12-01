@@ -6,6 +6,7 @@ pub mod billing;
 pub mod client_ip;
 pub mod config;
 pub mod crypto;
+pub mod deals;
 pub mod emails;
 pub mod error;
 pub mod extract;

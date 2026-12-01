@@ -44,6 +44,9 @@ struct Counts {
     ledger: i64,
     passes: i64,
     audit: i64,
+    deals: i64,
+    messages: i64,
+    notifications: i64,
 }
 
 async fn counts(db: &PgPool) -> Counts {
@@ -61,6 +64,9 @@ async fn counts(db: &PgPool) -> Counts {
         ledger: count(db, "SELECT count(*) FROM spark_ledger").await,
         passes: count(db, "SELECT count(*) FROM passes").await,
         audit: count(db, "SELECT count(*) FROM audit_log").await,
+        deals: count(db, "SELECT count(*) FROM deals").await,
+        messages: count(db, "SELECT count(*) FROM messages").await,
+        notifications: count(db, "SELECT count(*) FROM notifications").await,
     }
 }
 
@@ -88,17 +94,27 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
             // 30 days of history + today, per creator.
             snapshots: 12 * 31,
             media: 12 * 25,
-            // brand1: admin_adjust + pass_grant; brand2: admin_adjust.
-            ledger: 3,
+            // brand1: admin_adjust + pass_grant; brand2: admin_adjust; then one
+            // offer_hold per demo deal (7) and a refund for the declined, withdrawn and
+            // expired ones (3).
+            ledger: 3 + 7 + 3,
             // brand1's Brand Pass + two Creator Passes.
             passes: 3,
             // seed.demo + admin.create.
             audit: 2,
+            deals: 7,
+            // The accepted deal (4) and the cancelled one (2).
+            messages: 6,
+            // offer_received x7, accepted: offer_accepted + new_message, declined: 1,
+            // withdrawn: 1, expired: 2, cancelled: offer_accepted + deal_cancelled.
+            notifications: 7 + 2 + 1 + 1 + 2 + 2,
         }
     );
     assert_eq!(ledger_mismatches(&db).await, 0);
 
-    // Sparks: 20 / 5 / 0, with brand1's Brand Pass active.
+    // Sparks: 20 / 5 / 0 seeded, minus the offers that stayed spent (brand1: two open
+    // offers + the accepted deal; brand2: the cancelled deal), with brand1's Brand Pass
+    // active.
     let sparks: Vec<(String, i32, bool)> = sqlx::query_as(
         r"
         SELECT u.email::text, w.sparks,
@@ -114,14 +130,42 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
     assert_eq!(
         sparks,
         [
-            ("brand1@demo.pk".to_owned(), 20, true),
-            ("brand2@demo.pk".to_owned(), 5, false),
+            ("brand1@demo.pk".to_owned(), 17, true),
+            ("brand2@demo.pk".to_owned(), 4, false),
             ("brand3@demo.pk".to_owned(), 0, false),
         ]
     );
     assert_eq!(
         first.brands.iter().map(|b| b.sparks).collect::<Vec<_>>(),
-        [20, 5, 0]
+        [17, 4, 0]
+    );
+    // Deals in every C5 status; the wallet matches the ledger for everyone.
+    assert_eq!(first.deals.len(), 7);
+    assert!(first.deals.iter().all(|d| d.created && !d.skipped));
+    let statuses: Vec<(String, i64)> =
+        sqlx::query_as("SELECT status, count(*) FROM deals GROUP BY status ORDER BY status")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(
+        statuses,
+        [
+            ("accepted".to_owned(), 1),
+            ("cancelled".to_owned(), 1),
+            ("declined".to_owned(), 1),
+            ("expired".to_owned(), 1),
+            ("offered".to_owned(), 2),
+            ("withdrawn".to_owned(), 1),
+        ]
+    );
+    // One open offer expires within hours (and is not due yet).
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM deals WHERE status = 'offered' AND expires_at BETWEEN now() AND now() + interval '6 hours'"
+        )
+        .await,
+        1
     );
     assert_eq!(
         count(
@@ -183,6 +227,7 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
         "ayesha.threads",
         "parhai.with.fatima",
         "bought_followers",
+        "Winter shawl collection reel",
         "Nothing to do",
     ] {
         assert!(table.contains(needle), "{needle} missing from:\n{table}");
@@ -236,8 +281,27 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
     assert_eq!(me["brand_profile"]["brand_name"], "Noor Threads");
     assert_eq!(me["brand_profile"]["industry"], "fashion");
     assert!(me["brand_profile"]["verified_at"].is_string());
-    assert_eq!(me["wallet"]["sparks"], 20);
+    assert_eq!(me["wallet"]["sparks"], 17);
     assert_eq!(me["passes"][0]["kind"], "brand_pass");
+
+    // brand1's seeded deals: two open offers, newest activity first.
+    let deals = app
+        .call(ApiRequest::get("/api/v1/deals?per_page=50").cookie(&token))
+        .await
+        .json();
+    assert_eq!(deals["total"], 5);
+    let offers = app
+        .call(ApiRequest::get("/api/v1/deals?status=offered").cookie(&token))
+        .await
+        .json();
+    assert_eq!(offers["total"], 2);
+    assert!(
+        offers["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|d| d["allowed_actions"] == serde_json::json!(["withdraw"]))
+    );
 
     let body = app
         .call(ApiRequest::get("/api/v1/creators?per_page=50").cookie(&token))
@@ -296,6 +360,22 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
     assert_eq!(me["creator_profile"]["display_name"], demo.display_name);
     assert_eq!(me["onboarding_complete"], true);
     assert_eq!(me["passes"][0]["kind"], "creator_pass");
+    // Her accepted deal has a chat and an open deal room.
+    let deals = app
+        .call(ApiRequest::get("/api/v1/deals?status=accepted").cookie(&creator))
+        .await
+        .json();
+    assert_eq!(deals["total"], 1);
+    let deal_id = deals["items"][0]["id"].as_str().unwrap().to_owned();
+    let messages = app
+        .call(ApiRequest::get(&format!("/api/v1/deals/{deal_id}/messages")).cookie(&creator))
+        .await
+        .json();
+    assert_eq!(messages["items"].as_array().unwrap().len(), 4);
+    let res = app
+        .post_message(&creator, deal_id.parse().unwrap(), "Draft is ready!")
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED);
     let stats = app
         .call(ApiRequest::get("/api/v1/me/creator-stats").cookie(&creator))
         .await

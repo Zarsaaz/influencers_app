@@ -141,6 +141,23 @@ pub const CHECKOUT_USER: RateLimitPolicy = RateLimitPolicy {
     on_backend_error: FailureMode::Closed,
 };
 
+/// `POST /api/v1/deals`: 20 offers per hour per brand (each one spends a Spark).
+pub const OFFER_BRAND: RateLimitPolicy = RateLimitPolicy {
+    name: "offer_brand",
+    max_requests: 20,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/deals/{id}/messages`: 30 messages per minute per user. Fails *open*:
+/// chat is low risk, and a Redis outage should not silence deal rooms.
+pub const CHAT_USER: RateLimitPolicy = RateLimitPolicy {
+    name: "chat_user",
+    max_requests: 30,
+    window: Duration::from_mins(1),
+    on_backend_error: FailureMode::Open,
+};
+
 /// Payment provider returns (`POST /api/v1/payments/jazzcash/return`): 60 per 10 minutes
 /// per client IP, so junk posts can't flood `payment_events`. Fails *open*: a buyer
 /// coming back from a real payment must never be turned away because Redis is down.
@@ -300,6 +317,7 @@ mod tests {
             INSTAGRAM_REFRESH_USER,
             EMAIL_CHANGE_USER,
             CHECKOUT_USER,
+            OFFER_BRAND,
         ];
         for policy in policies {
             assert_eq!(
@@ -311,11 +329,12 @@ mod tests {
         }
         let mut names: Vec<_> = policies
             .iter()
-            .chain([&PAYMENT_CALLBACK_IP])
+            .chain([&PAYMENT_CALLBACK_IP, &CHAT_USER])
             .map(|p| p.name)
             .collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), policies.len() + 1);
+        assert_eq!(names.len(), policies.len() + 2);
+        assert_eq!(CHAT_USER.on_backend_error, FailureMode::Open);
     }
 }

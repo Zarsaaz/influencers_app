@@ -751,3 +751,154 @@ impl TestApp {
             .expect("order")
     }
 }
+
+// ---------------------------------------------------------------- deal helpers
+
+/// A valid paid offer to `username` (deadline in 10 days, payment due 7 days later).
+pub fn offer_body(username: &str) -> Value {
+    let today = domain::calendar::karachi_date(time::OffsetDateTime::now_utc());
+    let deadline = today + time::Duration::days(10);
+    let due = deadline + time::Duration::days(7);
+    json!({
+        "creator_username": username,
+        "title": "Winter lawn launch",
+        "brief": "Show the new prints.\nTag us in every post.",
+        "deliverables": [
+            {"kind": "reel", "count": 1, "notes": "30-60 seconds"},
+            {"kind": "story", "count": 2}
+        ],
+        "compensation": "paid",
+        "amount_paisa": 2_500_000,
+        "deadline": deadline.to_string(),
+        "payment_due": due.to_string(),
+    })
+}
+
+impl TestApp {
+    /// Credits `sparks` to `user_id` through the ledger (`admin_adjust`).
+    pub async fn grant_sparks(&self, user_id: Uuid, sparks: i32) {
+        let mut conn = self.db.acquire().await.expect("connection");
+        server::repo::sparks::record(
+            &mut conn,
+            &server::repo::sparks::LedgerEntry {
+                user_id,
+                delta: sparks,
+                reason: server::repo::sparks::LedgerReason::AdminAdjust,
+                reference: None,
+                note: Some("test"),
+            },
+        )
+        .await
+        .expect("grant sparks");
+    }
+
+    /// A verified brand holding `sparks` Sparks.
+    pub async fn brand_with_sparks(&self, tag: &str, sparks: i32) -> SignedIn {
+        let brand = self.verified_brand(tag).await;
+        if sparks > 0 {
+            self.grant_sparks(brand.user_id, sparks).await;
+        }
+        brand
+    }
+
+    /// The user's wallet balance (asserting it equals the ledger sum).
+    pub async fn sparks(&self, user_id: Uuid) -> i64 {
+        self.assert_ledger_invariant(user_id).await
+    }
+
+    /// Gives the user a verified email address.
+    pub async fn verify_email_as(&self, user_id: Uuid, email: &str) {
+        sqlx::query(
+            "UPDATE users SET email = $2::text::citext, email_verified_at = now() WHERE id = $1",
+        )
+        .bind(user_id)
+        .bind(email)
+        .execute(&self.db)
+        .await
+        .expect("set email");
+    }
+
+    /// `POST /deals`.
+    pub async fn send_offer(&self, token: &str, body: &Value) -> TestResponse {
+        self.call(ApiRequest::post("/api/v1/deals").cookie(token).json(body))
+            .await
+    }
+
+    /// Sends a valid offer to `username`; asserts 201 and returns the deal id.
+    pub async fn offer(&self, token: &str, username: &str) -> Uuid {
+        let res = self.send_offer(token, &offer_body(username)).await;
+        assert_eq!(
+            res.status,
+            StatusCode::CREATED,
+            "{}",
+            String::from_utf8_lossy(&res.body)
+        );
+        res.json()["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .expect("deal id")
+    }
+
+    /// `POST /deals/{id}/{action}` with an optional JSON body.
+    pub async fn deal_action(
+        &self,
+        token: &str,
+        id: Uuid,
+        action: &str,
+        body: Option<&Value>,
+    ) -> TestResponse {
+        let mut request = ApiRequest::post(&format!("/api/v1/deals/{id}/{action}")).cookie(token);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        self.call(request).await
+    }
+
+    /// `GET /deals/{id}`.
+    pub async fn get_deal(&self, token: &str, id: Uuid) -> TestResponse {
+        self.call(ApiRequest::get(&format!("/api/v1/deals/{id}")).cookie(token))
+            .await
+    }
+
+    /// `POST /deals/{id}/messages`.
+    pub async fn post_message(&self, token: &str, id: Uuid, body: &str) -> TestResponse {
+        self.call(
+            ApiRequest::post(&format!("/api/v1/deals/{id}/messages"))
+                .cookie(token)
+                .json(&json!({"body": body})),
+        )
+        .await
+    }
+
+    /// The deal's `status` column.
+    pub async fn deal_status(&self, id: Uuid) -> String {
+        sqlx::query_scalar("SELECT status FROM deals WHERE id = $1")
+            .bind(id)
+            .fetch_one(&self.db)
+            .await
+            .expect("deal")
+    }
+
+    /// Ledger rows of `reason` referencing deal `id`.
+    pub async fn deal_ledger_rows(&self, id: Uuid, reason: &str) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM spark_ledger WHERE ref_type = 'deal' AND ref_id = $1 AND reason = $2",
+        )
+        .bind(id)
+        .bind(reason)
+        .fetch_one(&self.db)
+        .await
+        .expect("ledger rows")
+    }
+
+    /// `(kind, read)` of the user's notifications, newest first.
+    pub async fn notification_kinds(&self, user_id: Uuid) -> Vec<(String, bool)> {
+        sqlx::query_as::<_, (String, bool)>(
+            "SELECT kind, read_at IS NOT NULL FROM notifications WHERE user_id = $1 ORDER BY created_at DESC, id DESC",
+        )
+        .bind(user_id)
+        .fetch_all(&self.db)
+        .await
+        .expect("notifications")
+    }
+}

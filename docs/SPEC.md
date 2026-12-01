@@ -328,6 +328,15 @@ Prefix `/api/v1`. JSON in and out; problem+json errors; every endpoint is docume
 - `GET /deals/{id}` → `Deal`
 - `POST /deals/{id}/{accept|decline|withdraw|cancel|submit|request-revision|approve|mark-paid|confirm-payment|dispute}` with small bodies where needed (`reason`, `post_url`, `note`, `reference`) → 200 `Deal`
 - `GET /deals/{id}/messages?after=` and `POST /deals/{id}/messages {body}`
+- **As built (C5):**
+  - `GET /deals?status=a,b` takes a comma-separated status list; scoping follows the caller's role (no `role_view`), newest `last_activity_at` (latest status change or message) first.
+  - Admins get 403 `forbidden` on `/deals` endpoints (moderation goes through `/admin`).
+  - An `offered` deal past `expires_at` that the job has not closed yet returns 409 `invalid_state` for every action and shows no `allowed_actions`.
+  - `product_details` on a `paid` offer → 422. `closed_at` is set on every terminal status.
+  - `Deal` adds `viewer_role` and `creator.id`; `DealSummary` carries `allowed_actions` and `last_activity_at`; `timeline` is `[{status, at}]`, oldest first. `allowed_actions` lists only actions the API serves, in URL (kebab-case) form.
+  - Messages: `GET` returns `{items, has_more}` (limit ≤ 100, default 50, oldest first after the cursor; the cursor is a message id or RFC 3339 time).
+  - Notification kinds: `offer_received`, `offer_accepted`, `offer_declined`, `offer_withdrawn`, `offer_expired` (both sides), `deal_cancelled`, `new_message`, `order_paid`, `pass_expiring`. Unread `new_message` notifications coalesce per deal (one row, text and time refreshed).
+  - A deal holds its Spark once and refunds at most once (unique ledger index per deal and reason).
 - `POST /deals/{id}/review {rating,comment}`
 
 **Campaigns**

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO messages (id, deal_id, sender_id, body, created_at, updated_at)\n        VALUES ($1, $2, $3, $4, $5, $5)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8732b29af20248d0ec31c9169d50a53ac41145cfa315ba34c89a7e76862a3c7f"
+}

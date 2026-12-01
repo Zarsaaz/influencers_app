@@ -3,6 +3,9 @@
 //! - [`AuthUser`]: any signed-in, active account.
 //! - [`BrandUser`], [`CreatorUser`], [`AdminUser`]: that role, else 403 `forbidden`.
 //! - [`VerifiedBrand`]: a brand with a verified email, else 403 `email_unverified`.
+//! - [`DealParty`]: a brand or a creator (the two sides of a deal), else 403
+//!   `forbidden`. Whether they are a participant of a given deal is checked by the deal
+//!   query itself (non-participants get 404).
 //! - [`SessionCookie`]: the raw cookie, for sign-in rotation and sign-out.
 
 use std::fmt;
@@ -143,6 +146,24 @@ impl FromRequestParts<AppState> for VerifiedBrand {
             Ok(Self(user))
         } else {
             Err(AppError::Forbidden(Forbidden::EmailUnverified))
+        }
+    }
+}
+
+/// A signed-in brand or creator: the roles that take part in deals (403 `forbidden`
+/// for admins, who use the admin endpoints instead).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DealParty(pub AuthUser);
+
+impl FromRequestParts<AppState> for DealParty {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
+        let user = AuthUser::from_request_parts(parts, state).await?;
+        if matches!(user.role, Role::Brand | Role::Creator) {
+            Ok(Self(user))
+        } else {
+            Err(AppError::Forbidden(Forbidden::NotAllowed))
         }
     }
 }

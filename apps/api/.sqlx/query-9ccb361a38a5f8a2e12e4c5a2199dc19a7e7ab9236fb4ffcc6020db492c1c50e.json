@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE deals SET\n            status = $2,\n            accepted_at = CASE WHEN $3::text = 'accepted_at' THEN now() ELSE accepted_at END,\n            submitted_at = CASE WHEN $3::text = 'submitted_at' THEN now() ELSE submitted_at END,\n            approved_at = CASE WHEN $3::text = 'approved_at' THEN now() ELSE approved_at END,\n            paid_marked_at = CASE WHEN $3::text = 'paid_marked_at' THEN now() ELSE paid_marked_at END,\n            completed_at = CASE WHEN $3::text = 'completed_at' THEN now() ELSE completed_at END,\n            closed_at = CASE WHEN $4 THEN now() ELSE closed_at END,\n            decline_reason = COALESCE($5, decline_reason),\n            cancel_reason = COALESCE($6, cancel_reason),\n            revision_note = CASE WHEN $8 THEN NULL ELSE COALESCE($7, revision_note) END,\n            post_url = COALESCE($9, post_url),\n            payment_reference = COALESCE($10, payment_reference),\n            dispute_reason = COALESCE($11, dispute_reason)\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9ccb361a38a5f8a2e12e4c5a2199dc19a7e7ab9236fb4ffcc6020db492c1c50e"
+}

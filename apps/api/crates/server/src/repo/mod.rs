@@ -6,8 +6,10 @@
 pub mod audit;
 pub mod brands;
 pub mod creators;
+pub mod deals;
 pub mod email_tokens;
 pub mod instagram;
+pub mod messages;
 pub mod notifications;
 pub mod orders;
 pub mod passes;

@@ -97,6 +97,17 @@ async fn openapi_document_is_served(db: PgPool) {
         "/api/v1/payments/jazzcash/return",
         "/api/v1/dev/payments/{order_id}",
         "/api/v1/dev/payments/{order_id}/complete",
+        "/api/v1/deals",
+        "/api/v1/deals/{id}",
+        "/api/v1/deals/{id}/accept",
+        "/api/v1/deals/{id}/decline",
+        "/api/v1/deals/{id}/withdraw",
+        "/api/v1/deals/{id}/cancel",
+        "/api/v1/deals/{id}/messages",
+        "/api/v1/notifications",
+        "/api/v1/notifications/unread-count",
+        "/api/v1/notifications/read",
+        "/api/v1/dev/deals/{id}/force-expire",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -129,6 +140,21 @@ async fn openapi_document_is_served(db: PgPool) {
         "Page_Order",
         "LedgerEntry",
         "Page_LedgerEntry",
+        "OfferInput",
+        "Deal",
+        "DealSummary",
+        "Page_DealSummary",
+        "DealStatus",
+        "DealAction",
+        "Deliverable",
+        "Message",
+        "MessagePage",
+        "Notification",
+        "Page_Notification",
+        "UnreadCount",
+        "PaysOnTime",
+        "TimelineEvent",
+        "ChatState",
     ] {
         assert!(
             doc["components"]["schemas"].get(schema).is_some(),
@@ -169,6 +195,8 @@ async fn openapi_document_is_served(db: PgPool) {
             "creators",
             "options",
             "billing",
+            "deals",
+            "notifications",
             "payments",
             "dev"
         ]

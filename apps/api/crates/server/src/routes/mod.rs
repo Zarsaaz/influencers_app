@@ -1,11 +1,13 @@
 pub mod auth;
 pub mod billing;
 pub mod creators;
+pub mod deals;
 pub mod dev;
 pub mod health;
 pub mod instagram;
 pub mod me;
 pub mod meta;
+pub mod notifications;
 pub mod options;
 pub mod payments;
 
@@ -24,6 +26,8 @@ pub fn api(state: &AppState) -> OpenApiRouter<AppState> {
         .merge(options::router())
         .merge(creators::router())
         .merge(billing::router())
+        .merge(deals::router())
+        .merge(notifications::router())
         .merge(payments::router(state))
         .merge(dev::router())
 }

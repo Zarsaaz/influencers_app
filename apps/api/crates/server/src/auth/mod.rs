@@ -9,6 +9,7 @@ pub mod session;
 pub mod token;
 
 pub use extract::{
-    AdminUser, AuthUser, BrandUser, CreatorUser, MaybeAuthUser, SessionCookie, VerifiedBrand,
+    AdminUser, AuthUser, BrandUser, CreatorUser, DealParty, MaybeAuthUser, SessionCookie,
+    VerifiedBrand,
 };
 pub use session::{SESSION_COOKIE, SessionStore};

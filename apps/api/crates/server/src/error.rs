@@ -161,12 +161,19 @@ pub enum Conflict {
     EmailTaken,
     /// `email_taken`: a creator adds an email that another account owns.
     EmailInUse,
+    /// `invalid_state`: the deal action is not allowed in the deal's current status (or
+    /// not for the caller's side of the deal).
+    InvalidState,
+    /// `duplicate_open_offer`: the brand already has an open offer to this creator.
+    DuplicateOpenOffer,
 }
 
 impl Conflict {
     pub const fn code(self) -> &'static str {
         match self {
             Self::EmailTaken | Self::EmailInUse => "email_taken",
+            Self::InvalidState => "invalid_state",
+            Self::DuplicateOpenOffer => "duplicate_open_offer",
         }
     }
 
@@ -174,6 +181,12 @@ impl Conflict {
         match self {
             Self::EmailTaken => "An account with this email already exists. Try signing in.",
             Self::EmailInUse => "Another account already uses this email. Try a different one.",
+            Self::InvalidState => {
+                "This deal can't do that right now. Refresh to see its latest status."
+            }
+            Self::DuplicateOpenOffer => {
+                "You already have an open offer with this creator. Wait for their reply or withdraw it first."
+            }
         }
     }
 }
@@ -209,6 +222,12 @@ pub enum AppError {
     Forbidden(Forbidden),
     #[error("conflict: {}", .0.code())]
     Conflict(Conflict),
+    /// Not enough Sparks for this (402 `insufficient_sparks`).
+    #[error("insufficient sparks")]
+    InsufficientSparks,
+    /// A barter offer to a creator who only takes paid offers (422 `creator_paid_only`).
+    #[error("creator takes paid offers only")]
+    CreatorPaidOnly,
     #[error("rate limited, retry after {retry_after_secs}s")]
     RateLimited { retry_after_secs: u64 },
     #[error("dependency unavailable: {0}")]
@@ -225,7 +244,10 @@ pub enum AppError {
 impl AppError {
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::Validation(_) | Self::InvalidBody(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Validation(_) | Self::InvalidBody(_) | Self::CreatorPaidOnly => {
+                StatusCode::UNPROCESSABLE_ENTITY
+            }
+            Self::InsufficientSparks => StatusCode::PAYMENT_REQUIRED,
             Self::MalformedJson(_) | Self::BadRequest(_) | Self::InvalidToken => {
                 StatusCode::BAD_REQUEST
             }
@@ -275,6 +297,16 @@ impl AppError {
             ),
             Self::Forbidden(reason) => Problem::new(status, reason.code(), reason.detail()),
             Self::Conflict(reason) => Problem::new(status, reason.code(), reason.detail()),
+            Self::InsufficientSparks => Problem::new(
+                status,
+                "insufficient_sparks",
+                "You need at least 1 Spark to send an offer. Buy Sparks on the billing page.",
+            ),
+            Self::CreatorPaidOnly => Problem::new(
+                status,
+                "creator_paid_only",
+                "This creator only takes paid offers. Add a cash amount (paid, or paid + product).",
+            ),
             Self::ProviderUnavailable => Problem::new(
                 status,
                 "provider_unavailable",
@@ -314,6 +346,14 @@ impl From<JsonRejection> for AppError {
             other if other.status() == StatusCode::PAYLOAD_TOO_LARGE => Self::PayloadTooLarge,
             other => Self::BadRequest(other.body_text()),
         }
+    }
+}
+
+/// Any refused deal transition is 409 `invalid_state` (non-participants get 404 before
+/// the state machine is consulted).
+impl From<domain::deal::TransitionError> for AppError {
+    fn from(_: domain::deal::TransitionError) -> Self {
+        Self::Conflict(Conflict::InvalidState)
     }
 }
 
@@ -412,6 +452,26 @@ mod tests {
                 AppError::ProviderUnavailable,
                 StatusCode::SERVICE_UNAVAILABLE,
                 "provider_unavailable",
+            ),
+            (
+                AppError::Conflict(Conflict::InvalidState),
+                StatusCode::CONFLICT,
+                "invalid_state",
+            ),
+            (
+                AppError::Conflict(Conflict::DuplicateOpenOffer),
+                StatusCode::CONFLICT,
+                "duplicate_open_offer",
+            ),
+            (
+                AppError::InsufficientSparks,
+                StatusCode::PAYMENT_REQUIRED,
+                "insufficient_sparks",
+            ),
+            (
+                AppError::CreatorPaidOnly,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "creator_paid_only",
             ),
         ] {
             let (actual_status, headers, body) = render(error).await;

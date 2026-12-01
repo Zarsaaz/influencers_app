@@ -181,6 +181,141 @@ pub fn pass_expiring(
     .render(ctx, link)
 }
 
+/// What an offer email says about the deal.
+pub struct OfferFacts<'a> {
+    /// The deal title.
+    pub title: &'a str,
+    /// The other side: brand name (to creators) or creator name/handle (to brands).
+    pub counterpart: &'a str,
+}
+
+/// "New offer" to the creator (only sent when their email is verified): link to the
+/// deal. `compensation` is a short summary such as `Rs 25,000.00` or `Barter (product)`;
+/// `expires_on` the Asia/Karachi date the offer lapses.
+pub fn offer_received(
+    ctx: &EmailContext<'_>,
+    facts: &OfferFacts<'_>,
+    compensation: &str,
+    expires_on: &str,
+    link: &str,
+) -> OutgoingEmail {
+    let (brand, title) = (facts.counterpart, facts.title);
+    Layout {
+        subject: format!("New offer from {brand}: {title}"),
+        heading_en: "You have a new offer",
+        body_en: vec![
+            format!("{brand} sent you an offer: \"{title}\" ({compensation})."),
+            format!("Open it to read the brief and accept or decline. The offer stays open until {expires_on} (Pakistan time)."),
+        ],
+        button_en: "View offer",
+        note_en: "If you don't reply in time the offer expires on its own.",
+        heading_ur: "Aap ke liye naya offer",
+        body_ur: vec![
+            format!("{brand} ne aap ko offer bheja hai: \"{title}\" ({compensation})."),
+            format!("Brief parhne aur accept ya decline karne ke liye isay kholein. Yeh offer {expires_on} (Pakistan time) tak khula hai."),
+        ],
+        button_ur: "Offer dekhein",
+        note_ur: "Waqt par jawab na diya to offer khud hi expire ho jaye ga.",
+        footer: format!(
+            "You got this email because your creator account at {} has this verified email.",
+            ctx.site
+        ),
+    }
+    .render(ctx, link)
+}
+
+/// "Offer accepted" to the brand: the deal room is open.
+pub fn offer_accepted(ctx: &EmailContext<'_>, facts: &OfferFacts<'_>, link: &str) -> OutgoingEmail {
+    let (creator, title) = (facts.counterpart, facts.title);
+    Layout {
+        subject: format!("{creator} accepted your offer: {title}"),
+        heading_en: "Your offer was accepted",
+        body_en: vec![
+            format!("Good news! {creator} accepted \"{title}\"."),
+            "The deal room is open now: share the details in chat and keep track of the deliverables there.".to_owned(),
+        ],
+        button_en: "Open deal room",
+        note_en: "The Spark for this offer stays spent now that it was accepted.",
+        heading_ur: "Aap ka offer accept ho gaya",
+        body_ur: vec![
+            format!("Khushkhabri! {creator} ne \"{title}\" accept kar liya hai."),
+            "Deal room ab khul gaya hai: chat mein details share karein aur deliverables wahin track karein.".to_owned(),
+        ],
+        button_ur: "Deal room kholein",
+        note_ur: "Offer accept hone ke baad is ka Spark wapas nahi hota.",
+        footer: format!(
+            "You got this email because your brand account at {} sent this offer.",
+            ctx.site
+        ),
+    }
+    .render(ctx, link)
+}
+
+/// "Offer declined" to the brand: the Spark was refunded. `reason` is the creator's
+/// note, if they left one.
+pub fn offer_declined(
+    ctx: &EmailContext<'_>,
+    facts: &OfferFacts<'_>,
+    reason: Option<&str>,
+    link: &str,
+) -> OutgoingEmail {
+    let (creator, title) = (facts.counterpart, facts.title);
+    let mut body_en = vec![format!("{creator} declined \"{title}\".")];
+    let mut body_ur = vec![format!("{creator} ne \"{title}\" decline kar diya.")];
+    if let Some(reason) = reason {
+        body_en.push(format!("Their note: \"{reason}\""));
+        body_ur.push(format!("Un ka note: \"{reason}\""));
+    }
+    body_en.push(
+        "We refunded the Spark to your wallet, so you can send an offer to someone else."
+            .to_owned(),
+    );
+    body_ur.push("Spark aap ke wallet mein wapas aa gaya hai, aap kisi aur creator ko offer bhej sakte hain.".to_owned());
+    Layout {
+        subject: format!("{creator} declined your offer: {title}"),
+        heading_en: "Your offer was declined",
+        body_en,
+        button_en: "Find more creators",
+        note_en: "Tip: offers with a clear brief and a fair amount get accepted more often.",
+        heading_ur: "Aap ka offer decline ho gaya",
+        body_ur,
+        button_ur: "Aur creators dhoondein",
+        note_ur: "Tip: saaf brief aur munasib raqam wale offers zyada accept hote hain.",
+        footer: format!(
+            "You got this email because your brand account at {} sent this offer.",
+            ctx.site
+        ),
+    }
+    .render(ctx, link)
+}
+
+/// "Offer expired" to the brand (no reply within 72 hours): the Spark was refunded.
+pub fn offer_expired(ctx: &EmailContext<'_>, facts: &OfferFacts<'_>, link: &str) -> OutgoingEmail {
+    let (creator, title) = (facts.counterpart, facts.title);
+    Layout {
+        subject: format!("Your offer to {creator} expired: {title}"),
+        heading_en: "Your offer expired",
+        body_en: vec![
+            format!("{creator} didn't reply to \"{title}\" within 72 hours, so the offer expired."),
+            "We refunded the Spark to your wallet. You can send a new offer any time.".to_owned(),
+        ],
+        button_en: "Find more creators",
+        note_en: "Creators reply faster to offers with a clear brief and deadline.",
+        heading_ur: "Aap ka offer expire ho gaya",
+        body_ur: vec![
+            format!("{creator} ne 72 ghante mein \"{title}\" ka jawab nahi diya, is liye offer expire ho gaya."),
+            "Spark aap ke wallet mein wapas aa gaya hai. Aap jab chahein naya offer bhej sakte hain.".to_owned(),
+        ],
+        button_ur: "Aur creators dhoondein",
+        note_ur: "Saaf brief aur deadline wale offers ka jawab creators jaldi dete hain.",
+        footer: format!(
+            "You got this email because your brand account at {} sent this offer.",
+            ctx.site
+        ),
+    }
+    .render(ctx, link)
+}
+
 /// Shared structure: English section, Roman Urdu section, one action link each.
 struct Layout {
     subject: String,
@@ -386,8 +521,64 @@ mod tests {
     }
 
     #[test]
+    fn offer_emails_carry_the_deal() {
+        let to = Email::parse("team@chai.pk").unwrap();
+        let facts = OfferFacts {
+            title: "Winter <lawn> launch",
+            counterpart: "Noor Threads",
+        };
+        let link = "http://localhost:3000/creator/deals/1";
+        let received = offer_received(
+            &ctx(&to, Some("Ayesha")),
+            &facts,
+            "Rs 25,000.00",
+            "5 Dec 2026",
+            link,
+        );
+        assert_eq!(
+            received.subject,
+            "New offer from Noor Threads: Winter <lawn> launch"
+        );
+        assert!(received.text_body.contains("Rs 25,000.00"));
+        assert!(received.text_body.contains("5 Dec 2026"));
+        assert!(received.text_body.contains("offer bheja hai"));
+        assert_eq!(received.text_body.matches(link).count(), 2);
+        let html = received.html_body.unwrap();
+        assert!(html.contains("Winter &lt;lawn&gt; launch"));
+        assert!(!html.contains("<lawn>"));
+
+        let facts = OfferFacts {
+            title: "Winter lawn launch",
+            counterpart: "Ayesha Tariq",
+        };
+        let accepted = offer_accepted(&ctx(&to, None), &facts, link);
+        assert!(accepted.subject.contains("accepted"));
+        assert!(accepted.text_body.contains("accept kar liya"));
+        let declined = offer_declined(&ctx(&to, None), &facts, Some("Busy <this> month"), link);
+        assert!(declined.text_body.contains("Busy <this> month"));
+        assert!(declined.text_body.contains("refunded the Spark"));
+        assert!(declined.text_body.contains("wapas aa gaya"));
+        assert!(
+            declined
+                .html_body
+                .unwrap()
+                .contains("Busy &lt;this&gt; month")
+        );
+        let declined = offer_declined(&ctx(&to, None), &facts, None, link);
+        assert!(!declined.text_body.contains("Their note"));
+        let expired = offer_expired(&ctx(&to, None), &facts, link);
+        assert!(expired.subject.contains("expired"));
+        assert!(expired.text_body.contains("72 hours"));
+        assert!(expired.text_body.contains("72 ghante"));
+    }
+
+    #[test]
     fn copy_has_no_em_dashes() {
         let to = Email::parse("brand@example.com").unwrap();
+        let facts = OfferFacts {
+            title: "T",
+            counterpart: "C",
+        };
         for email in [
             verify_email(&ctx(&to, None), "http://l/v"),
             verify_creator_email(&ctx(&to, None), "http://l/v"),
@@ -404,6 +595,16 @@ mod tests {
                 "5 Dec 2026",
                 "http://l/b",
             ),
+            offer_received(
+                &ctx(&to, None),
+                &facts,
+                "Rs 1.00",
+                "5 Dec 2026",
+                "http://l/d",
+            ),
+            offer_accepted(&ctx(&to, None), &facts, "http://l/d"),
+            offer_declined(&ctx(&to, None), &facts, Some("no"), "http://l/d"),
+            offer_expired(&ctx(&to, None), &facts, "http://l/d"),
         ] {
             assert!(!email.text_body.contains('\u{2014}'));
             assert!(!email.html_body.unwrap().contains('\u{2014}'));

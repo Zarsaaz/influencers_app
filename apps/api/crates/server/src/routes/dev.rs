@@ -8,6 +8,8 @@
 //!   buttons; its form is signed, and completing it goes through the same verified
 //!   "apply outcome" path as a real provider.
 //! - `POST /api/v1/dev/jobs/{job}/run`: runs a background job now and returns its report.
+//! - `POST /api/v1/dev/deals/{id}/force-expire`: makes an open offer due for expiry, so
+//!   e2e tests can run `expire_offers` right away (participants or admins).
 
 use std::fmt::Write as _;
 
@@ -28,10 +30,11 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
+use crate::auth::AuthUser;
 use crate::billing;
 use crate::config::ProviderMode;
 use crate::emails::escape_html as h;
-use crate::error::{AppError, Forbidden, Problem};
+use crate::error::{AppError, Conflict, Forbidden, Problem};
 use crate::extract::Json;
 use crate::jobs::{self, Job, JobReport};
 use crate::repo;
@@ -45,6 +48,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(mock_payment_page))
         .routes(routes!(mock_payment_complete))
         .routes(routes!(run_job))
+        .routes(routes!(force_expire_offer))
 }
 
 /// Dev tooling exists only in development and test environments (never in staging or
@@ -570,7 +574,7 @@ button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
 /// Run a background job now (development and test only).
 ///
 /// Takes the job's advisory lock like the scheduler does (`ran: false` if another run
-/// holds it). Jobs: `instagram_sync`, `pass_reminders`.
+/// holds it). Jobs: `expire_offers`, `instagram_sync`, `pass_reminders`.
 #[utoipa::path(
     post,
     path = "/api/v1/dev/jobs/{job}/run",
@@ -590,6 +594,49 @@ pub async fn run_job(
     }
     let job = Job::from_name(&job).ok_or(AppError::NotFound)?;
     Ok(Json(jobs::run(&state, job).await?))
+}
+
+// ---------------------------------------------------------------- deals
+
+/// Make an open offer due for expiry (development and test only).
+///
+/// Sets `expires_at` to one second ago; the next `expire_offers` run (or
+/// `POST /api/v1/dev/jobs/expire_offers/run`) then expires it and refunds the Spark.
+/// For the deal's brand or creator, or an admin.
+#[utoipa::path(
+    post,
+    path = "/api/v1/dev/deals/{id}/force-expire",
+    tag = "dev",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "Deal id")),
+    responses(
+        (status = 204, description = "The offer is now past its expiry"),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Not available here, no such deal, or not the caller's", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`invalid_state`: the deal is not an open offer", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn force_expire_offer(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    if !dev_tools_enabled(&state) {
+        return Err(AppError::NotFound);
+    }
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::NotFound)?;
+    let (brand_id, creator_id, _) = repo::deals::parties(&state.db, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let allowed = user.role == domain::Role::Admin || user.id == brand_id || user.id == creator_id;
+    if !allowed {
+        return Err(AppError::NotFound);
+    }
+    if !repo::deals::force_expire(&state.db, id).await? {
+        return Err(AppError::Conflict(Conflict::InvalidState));
+    }
+    tracing::info!(deal_id = %id, "offer forced past its expiry (dev)");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]

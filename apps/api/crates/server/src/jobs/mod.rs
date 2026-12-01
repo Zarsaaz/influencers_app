@@ -4,6 +4,7 @@
 //! time; the others skip that tick. Each job is also a plain async function, so tests
 //! and the dev endpoint `POST /api/v1/dev/jobs/{job}/run` call [`run`] directly.
 
+pub mod expire_offers;
 pub mod instagram_sync;
 pub mod pass_reminders;
 
@@ -23,6 +24,8 @@ const FIRST_RUN_DELAY: Duration = Duration::from_mins(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Job {
+    /// Every minute: expire offers past `expires_at` (refund + notify).
+    ExpireOffers,
     /// Every 6h: re-sync accounts not synced for 24h (tokens, snapshot, Real-ness).
     InstagramSync,
     /// Daily: remind owners of passes that end within 3 days (email + notification).
@@ -30,10 +33,11 @@ pub enum Job {
 }
 
 impl Job {
-    pub const ALL: [Self; 2] = [Self::InstagramSync, Self::PassReminders];
+    pub const ALL: [Self; 3] = [Self::ExpireOffers, Self::InstagramSync, Self::PassReminders];
 
     pub const fn name(self) -> &'static str {
         match self {
+            Self::ExpireOffers => "expire_offers",
             Self::InstagramSync => "instagram_sync",
             Self::PassReminders => "pass_reminders",
         }
@@ -46,6 +50,7 @@ impl Job {
     /// Advisory lock key, unique per job (`0x6470` = "dp").
     pub const fn lock_key(self) -> i64 {
         match self {
+            Self::ExpireOffers => 0x6470_0001,
             Self::InstagramSync => 0x6470_0003,
             Self::PassReminders => 0x6470_0004,
         }
@@ -53,6 +58,7 @@ impl Job {
 
     pub const fn interval(self) -> Duration {
         match self {
+            Self::ExpireOffers => Duration::from_mins(1),
             Self::InstagramSync => Duration::from_hours(6),
             Self::PassReminders => Duration::from_hours(24),
         }
@@ -145,6 +151,7 @@ async fn run_unlocked(
 ) -> anyhow::Result<JobReport> {
     report.ran = true;
     match job {
+        Job::ExpireOffers => expire_offers::run(state, &mut report).await?,
         Job::InstagramSync => instagram_sync::run(state, &mut report).await?,
         Job::PassReminders => pass_reminders::run(state, &mut report).await?,
     }
@@ -205,5 +212,7 @@ mod tests {
         assert_eq!(Job::InstagramSync.interval(), Duration::from_hours(6));
         assert_eq!(Job::PassReminders.interval(), Duration::from_hours(24));
         assert_eq!(Job::from_name("pass_reminders"), Some(Job::PassReminders));
+        assert_eq!(Job::from_name("expire_offers"), Some(Job::ExpireOffers));
+        assert_eq!(Job::ExpireOffers.interval(), Duration::from_mins(1));
     }
 }
