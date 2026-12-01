@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowUpRight, Check, Copy, Inbox, Megaphone } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Copy, Megaphone } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useMe } from "@/components/app/me-context";
@@ -87,7 +87,6 @@ function MediaKitLink({ url }: { url: string }) {
 }
 
 const SOON = {
-  offers: { icon: Inbox, title: "offersTitle", sub: "offersSub", body: "offersBody" },
   campaigns: { icon: Megaphone, title: "campaignsTitle", sub: "campaignsSub", body: "campaignsBody" },
 } as const;
 

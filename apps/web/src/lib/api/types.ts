@@ -71,3 +71,31 @@ export type LedgerPage = JsonBody<paths["/api/v1/billing/ledger"]["get"]["respon
 export type LedgerEntry = LedgerPage["items"][number];
 export type LedgerReason = LedgerEntry["reason"];
 export type PassKind = Pass["kind"];
+
+/** `GET /api/v1/deals/{id}`: one deal as the viewer sees it (`viewer_role`, `allowed_actions`, chat, timeline). */
+export type Deal = JsonBody<paths["/api/v1/deals/{id}"]["get"]["responses"][200]>;
+export type DealStatus = Deal["status"];
+/** A transition the viewer may trigger now: the URL segment of `POST /deals/{id}/{action}`. */
+export type DealAction = Deal["allowed_actions"][number];
+/** Which side of the deal the viewer (or a message's sender) is on. */
+export type DealSide = Deal["viewer_role"];
+export type Deliverable = Deal["deliverables"][number];
+export type DeliverableKind = Deliverable["kind"];
+export type Compensation = Deal["compensation"];
+export type PaysOnTime = Deal["brand"]["pays_on_time"];
+export type TimelineEvent = Deal["timeline"][number];
+export type ChatState = Deal["chat"];
+/** `GET /api/v1/deals`: one `Page<DealSummary>`, newest activity first. */
+export type DealPage = JsonBody<paths["/api/v1/deals"]["get"]["responses"][200]>;
+export type DealSummary = DealPage["items"][number];
+export type DealListQuery = NonNullable<paths["/api/v1/deals"]["get"]["parameters"]["query"]>;
+/** `POST /api/v1/deals` body (the brand's offer); money in paisa, dates `YYYY-MM-DD` (Asia/Karachi). */
+export type OfferInput = JsonBody<paths["/api/v1/deals"]["post"]["requestBody"]>;
+/** `GET /api/v1/deals/{id}/messages`. */
+export type MessageList = JsonBody<paths["/api/v1/deals/{id}/messages"]["get"]["responses"][200]>;
+export type Message = JsonBody<paths["/api/v1/deals/{id}/messages"]["post"]["responses"][201]>;
+
+/** `GET /api/v1/notifications`: one `Page<Notification>`, newest first. */
+export type NotificationPage = JsonBody<paths["/api/v1/notifications"]["get"]["responses"][200]>;
+export type Notification = NotificationPage["items"][number];
+export type UnreadCount = JsonBody<paths["/api/v1/notifications/unread-count"]["get"]["responses"][200]>;

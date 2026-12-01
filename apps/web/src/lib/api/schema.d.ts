@@ -329,6 +329,177 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's deals.
+         * @description Brands see the deals they sent, creators the deals sent to them, newest activity
+         *     (status change or chat message) first.
+         */
+        get: operations["list_deals"];
+        put?: never;
+        /**
+         * Send an offer to a creator (verified brands).
+         * @description Takes 1 Spark (refunded if the offer is declined, withdrawn or expires; kept once
+         *     accepted). The offer expires 72 hours after it is sent. The creator gets a
+         *     notification, and an email if their email is verified. Only one open offer per
+         *     creator at a time.
+         */
+        post: operations["create_offer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the caller's deals, with what they can do next. */
+        get: operations["get_deal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an offer (creator). The deal room and its chat open; the brand's Spark stays
+         *     spent; the brand is notified and emailed.
+         */
+        post: operations["accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an accepted deal (brand), with a reason. No refund: the Spark was spent when
+         *     the offer was accepted. The chat becomes read-only; the creator is notified.
+         */
+        post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline an offer (creator), with an optional note. The brand's Spark is refunded;
+         *     the brand is notified and emailed.
+         */
+        post: operations["decline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The deal's chat messages (participants).
+         * @description Oldest first, after the `after` cursor. The deal room polls this with the last
+         *     message id it has.
+         */
+        get: operations["list_messages"];
+        put?: never;
+        /**
+         * Post a chat message (participants).
+         * @description The chat is open from `accepted` onwards and read-only once the deal is completed,
+         *     cancelled or disputed. The other side gets a `new_message` notification (one unread
+         *     per deal, updated by later messages).
+         */
+        post: operations["post_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw an open offer (brand). The Spark is refunded; the creator is notified. */
+        post: operations["withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dev/deals/{id}/force-expire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make an open offer due for expiry (development and test only).
+         * @description Sets `expires_at` to one second ago; the next `expire_offers` run (or
+         *     `POST /api/v1/dev/jobs/expire_offers/run`) then expires it and refunds the Spark.
+         *     For the deal's brand or creator, or an admin.
+         */
+        post: operations["force_expire_offer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dev/instagram/authorize": {
         parameters: {
             query?: never;
@@ -362,7 +533,7 @@ export interface paths {
         /**
          * Run a background job now (development and test only).
          * @description Takes the job's advisory lock like the scheduler does (`ran: false` if another run
-         *     holds it). Jobs: `instagram_sync`, `pass_reminders`.
+         *     holds it). Jobs: `expire_offers`, `instagram_sync`, `pass_reminders`.
          */
         post: operations["run_job"];
         delete?: never;
@@ -571,6 +742,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's notifications, newest first. */
+        get: operations["list_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark notifications read.
+         * @description Send `{"ids": [...]}` or `{"all": true}`. Ids that are not the caller's, or already
+         *     read, are ignored.
+         */
+        post: operations["mark_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many of the caller's notifications are unread (for the bell badge). */
+        get: operations["unread_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/options": {
         parameters: {
             query?: never;
@@ -749,6 +975,14 @@ export interface components {
              */
             password: string;
         };
+        /** @description `{reason}` (cancel). */
+        CancelRequest: {
+            /**
+             * @description Why the brand cancels, 1-500 characters (shown to the creator).
+             * @example The campaign was postponed.
+             */
+            reason: string;
+        };
         /** @description One Real-ness reason on a card. */
         CardReason: {
             key: components["schemas"]["ReasonKey"];
@@ -779,6 +1013,16 @@ export interface components {
              * @description 10-128 characters, not a common password, different from the current one.
              */
             new_password: string;
+        };
+        /**
+         * @description Chat availability (SPEC §4 "Chat and reviews"): open from `accepted` onwards,
+         *     read-only after `completed`, `cancelled` or `disputed`.
+         */
+        ChatState: {
+            /** @description The deal has a chat (it was accepted at some point); messages can be read. */
+            open: boolean;
+            /** @description No new messages can be posted. */
+            read_only: boolean;
         };
         /** @enum {string} */
         CheckStatus: "ok" | "error";
@@ -811,6 +1055,11 @@ export interface components {
             /** Format: uuid */
             order_id: string;
         };
+        /**
+         * @description How the creator is paid (`deals.compensation`).
+         * @enum {string}
+         */
+        Compensation: "paid" | "barter" | "paid_plus_product";
         /** @description A creator in discovery results. */
         CreatorCard: {
             band: components["schemas"]["Band"] | null;
@@ -970,6 +1219,226 @@ export interface components {
             /** @description Daily snapshots of the last 90 days, oldest first. */
             snapshots: components["schemas"]["StatsSnapshot"][];
         };
+        /** @description A deal (offer) as one of its participants sees it. */
+        Deal: {
+            /** Format: date-time */
+            accepted_at: string | null;
+            /**
+             * @description What the caller can do now: `POST /deals/{id}/{action}` for each entry. An
+             *     offer past `expires_at` allows nothing (the expiry job closes it).
+             */
+            allowed_actions: components["schemas"]["DealAction"][];
+            /**
+             * Format: int64
+             * @description Integer paisa; `null` for barter.
+             * @example 2500000
+             */
+            amount_paisa: number | null;
+            /** Format: date-time */
+            approved_at: string | null;
+            brand: components["schemas"]["DealBrand"];
+            /** @description Multi-line. */
+            brief: string;
+            /**
+             * Format: uuid
+             * @description The campaign this offer came from, if any.
+             */
+            campaign_id: string | null;
+            cancel_reason: string | null;
+            chat: components["schemas"]["ChatState"];
+            /**
+             * Format: date-time
+             * @description When the deal closed (declined, withdrawn, expired, cancelled or completed).
+             */
+            closed_at: string | null;
+            compensation: components["schemas"]["Compensation"];
+            /** Format: date-time */
+            completed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            creator: components["schemas"]["DealCreator"];
+            /**
+             * Format: date
+             * @description Asia/Karachi date.
+             * @example 2026-12-20
+             */
+            deadline: string;
+            decline_reason: string | null;
+            deliverables: components["schemas"]["Deliverable"][];
+            dispute_reason: string | null;
+            /**
+             * Format: date-time
+             * @description When an `offered` deal expires (72h after it was sent).
+             */
+            expires_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            paid_marked_at: string | null;
+            /**
+             * Format: date
+             * @description Asia/Karachi date (on or after `deadline`).
+             * @example 2026-12-30
+             */
+            payment_due: string;
+            payment_reference: string | null;
+            /** @description Post metrics recorded at verification. */
+            post_metrics: Record<string, never> | null;
+            /** @description The submitted post (from `submitted`). */
+            post_url: string | null;
+            post_verified: boolean;
+            /** @description For barter and paid + product. */
+            product_details: string | null;
+            /** @description Set while a revision is requested (status back to `accepted`). */
+            revision_note: string | null;
+            status: components["schemas"]["DealStatus"];
+            /** Format: date-time */
+            submitted_at: string | null;
+            /** @description Status history from the timestamp columns, oldest first. */
+            timeline: components["schemas"]["TimelineEvent"][];
+            /** @example Winter lawn launch */
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description The caller's side of this deal. */
+            viewer_role: components["schemas"]["DealSide"];
+        };
+        /**
+         * @description Something that moves a deal to another status. Serialized as the URL segment of its
+         *     endpoint (`POST /deals/{id}/{action}`).
+         * @enum {string}
+         */
+        DealAction: "accept" | "decline" | "withdraw" | "cancel" | "submit" | "request-revision" | "approve" | "mark-paid" | "confirm-payment" | "dispute" | "expire" | "resolve-completed" | "resolve-cancelled";
+        /** @description The brand of a deal, as both sides see it. */
+        DealBrand: {
+            /** @example Noor Threads */
+            brand_name: string;
+            /** @description City key from `GET /options`. */
+            city: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Without the leading `@`. */
+            instagram_handle: string | null;
+            pays_on_time: components["schemas"]["PaysOnTime"];
+            /** @description Admin-verified badge. */
+            verified: boolean;
+        };
+        /** @description The creator of a deal, as both sides see it. */
+        DealCreator: {
+            /** @example Ayesha Tariq */
+            display_name: string;
+            /** Format: int32 */
+            followers_count: number | null;
+            /** Format: uuid */
+            id: string;
+            profile_picture_url: string | null;
+            /**
+             * Format: int32
+             * @description Real-ness estimate 0-100.
+             */
+            realness: number | null;
+            /**
+             * @description Instagram username (`null` only if the account was deleted).
+             * @example ayesha.threads
+             */
+            username: string | null;
+        };
+        /**
+         * @description The viewer's side of a deal (also a message sender's).
+         * @enum {string}
+         */
+        DealSide: "brand" | "creator";
+        /**
+         * @description `deals.status`.
+         * @enum {string}
+         */
+        DealStatus: "offered" | "accepted" | "submitted" | "approved" | "paid" | "completed" | "declined" | "withdrawn" | "cancelled" | "expired" | "disputed";
+        /** @description A deal in a list (`GET /deals`). */
+        DealSummary: {
+            allowed_actions: components["schemas"]["DealAction"][];
+            /** Format: int64 */
+            amount_paisa: number | null;
+            brand: components["schemas"]["DealSummaryBrand"];
+            compensation: components["schemas"]["Compensation"];
+            /** Format: date-time */
+            created_at: string;
+            creator: components["schemas"]["DealSummaryCreator"];
+            /**
+             * Format: date
+             * @example 2026-12-20
+             */
+            deadline: string;
+            deliverables: components["schemas"]["Deliverable"][];
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description The latest status change or chat message (lists are sorted by it, newest first).
+             */
+            last_activity_at: string;
+            /**
+             * Format: date
+             * @example 2026-12-30
+             */
+            payment_due: string;
+            status: components["schemas"]["DealStatus"];
+            title: string;
+            viewer_role: components["schemas"]["DealSide"];
+        };
+        /** @description The brand in a deal list. */
+        DealSummaryBrand: {
+            brand_name: string;
+            /** Format: uuid */
+            id: string;
+            verified: boolean;
+        };
+        /** @description The creator in a deal list. */
+        DealSummaryCreator: {
+            display_name: string;
+            /** Format: uuid */
+            id: string;
+            profile_picture_url: string | null;
+            username: string | null;
+        };
+        /** @description `{reason?}` (decline). */
+        DeclineRequest: {
+            /**
+             * @description Optional note to the brand, up to 500 characters.
+             * @example Fully booked this month, sorry!
+             */
+            reason?: string | null;
+        };
+        /** @description One deliverable as stored in `deals.deliverables` (jsonb) and returned by the API. */
+        Deliverable: {
+            /**
+             * Format: int32
+             * @description 1-10.
+             * @example 2
+             */
+            count: number;
+            kind: components["schemas"]["DeliverableKind"];
+            /** @description Up to 200 characters. */
+            notes: string | null;
+        };
+        /**
+         * @description A deliverable kind (keys of `GET /options` `deliverable_kinds`).
+         * @enum {string}
+         */
+        DeliverableKind: "reel" | "story" | "post" | "carousel";
+        /** @description One deliverable of an offer. */
+        DeliverableRequest: {
+            /**
+             * Format: int64
+             * @description 1-10.
+             * @example 1
+             */
+            count: number;
+            kind: components["schemas"]["DeliverableKind"];
+            /** @description Up to 200 characters. */
+            notes?: string | null;
+        };
         /** @description One scored part of the total. */
         Factor: {
             key: components["schemas"]["FactorKey"];
@@ -1083,6 +1552,13 @@ export interface components {
         LiveResponse: {
             status: components["schemas"]["CheckStatus"];
         };
+        /** @description Which notifications to mark read: `ids`, or `all: true`. */
+        MarkReadRequest: {
+            /** @description Mark every notification read. */
+            all?: boolean | null;
+            /** @description The caller's notification ids (others' ids are ignored), at most 200. */
+            ids?: string[] | null;
+        };
         /** @description Everything the web app needs about the signed-in account. */
         Me: {
             brand_profile: components["schemas"]["BrandProfile"] | null;
@@ -1114,6 +1590,31 @@ export interface components {
             id: string;
             role: components["schemas"]["UserRole"];
             status: components["schemas"]["UserStatus"];
+        };
+        /** @description A chat message. */
+        Message: {
+            /** @description Multi-line, 1-2000 characters. */
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sender_id: string;
+            sender_role: components["schemas"]["DealSide"];
+        };
+        /** @description Messages in order, oldest first. */
+        MessagePage: {
+            /** @description More messages exist after the last item: ask again with `after` = its id. */
+            has_more: boolean;
+            items: components["schemas"]["Message"][];
+        };
+        MessageRequest: {
+            /**
+             * @description 1-2000 characters; line breaks are kept.
+             * @example Salam! Kab tak post ho jaye gi?
+             */
+            body: string;
         };
         MetaResponse: {
             /** @example development */
@@ -1149,6 +1650,81 @@ export interface components {
              * @description Real-ness estimate, 0-100.
              */
             realness: number | null;
+        };
+        /** @description A notification as the API shows it. */
+        Notification: {
+            /** @description English. */
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description What happened, e.g. `offer_received`, `offer_accepted`, `new_message`,
+             *     `order_paid`. The web app localizes known kinds and falls back to `title`/`body`.
+             * @example offer_received
+             */
+            kind: string;
+            /**
+             * @description Web app path to open, e.g. `/creator/deals/{id}`.
+             * @example /creator/deals/019ad3c2-7b1e-7c4d-9f00-5b2f0c1d2e3f
+             */
+            link: string | null;
+            /**
+             * Format: date-time
+             * @description `null` while unread.
+             */
+            read_at: string | null;
+            /**
+             * @description English.
+             * @example New offer from Noor Threads
+             */
+            title: string;
+        };
+        /**
+         * @description An offer to a creator. Every field is validated together (422 lists all problems,
+         *     with names like `deliverables[0].count`).
+         */
+        OfferInput: {
+            /**
+             * Format: int64
+             * @description Integer paisa, 1 to 10,000,000 (Rs 100,000): required for `paid` and
+             *     `paid_plus_product`, must be absent/`null` for `barter`.
+             * @example 2500000
+             */
+            amount_paisa?: number | null;
+            /** @description 1-4000 characters; line breaks are kept. */
+            brief: string;
+            compensation: components["schemas"]["Compensation"];
+            /**
+             * @description The creator's Instagram username (a leading `@` is fine).
+             * @example ayesha.threads
+             */
+            creator_username: string;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`, from tomorrow (Asia/Karachi) up to 180 days ahead.
+             * @example 2026-12-20
+             */
+            deadline: string;
+            /** @description 1-10 items. */
+            deliverables: components["schemas"]["DeliverableRequest"][];
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`, on or after `deadline` and at most 90 days after it.
+             * @example 2026-12-30
+             */
+            payment_due: string;
+            /**
+             * @description Up to 500 characters: required for `barter` and `paid_plus_product`, not allowed
+             *     for `paid`.
+             */
+            product_details?: string | null;
+            /**
+             * @description 3-120 characters.
+             * @example Winter lawn launch
+             */
+            title: string;
         };
         /** @description A selectable value with display labels. */
         OptionItem: {
@@ -1269,6 +1845,61 @@ export interface components {
          * @description One page of results. `page` and `per_page` echo the request (after defaults);
          *     `total` counts every match, so `ceil(total / per_page)` is the page count.
          */
+        Page_DealSummary: {
+            items: {
+                allowed_actions: components["schemas"]["DealAction"][];
+                /** Format: int64 */
+                amount_paisa: number | null;
+                brand: components["schemas"]["DealSummaryBrand"];
+                compensation: components["schemas"]["Compensation"];
+                /** Format: date-time */
+                created_at: string;
+                creator: components["schemas"]["DealSummaryCreator"];
+                /**
+                 * Format: date
+                 * @example 2026-12-20
+                 */
+                deadline: string;
+                deliverables: components["schemas"]["Deliverable"][];
+                /** Format: date-time */
+                expires_at: string;
+                /** Format: uuid */
+                id: string;
+                /**
+                 * Format: date-time
+                 * @description The latest status change or chat message (lists are sorted by it, newest first).
+                 */
+                last_activity_at: string;
+                /**
+                 * Format: date
+                 * @example 2026-12-30
+                 */
+                payment_due: string;
+                status: components["schemas"]["DealStatus"];
+                title: string;
+                viewer_role: components["schemas"]["DealSide"];
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
         Page_LedgerEntry: {
             items: {
                 /** Format: date-time */
@@ -1286,6 +1917,57 @@ export interface components {
                 /** Format: uuid */
                 ref_id: string | null;
                 ref_type: components["schemas"]["LedgerRefTypeSchema"] | null;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_Notification: {
+            items: {
+                /** @description English. */
+                body: string;
+                /** Format: date-time */
+                created_at: string;
+                /** Format: uuid */
+                id: string;
+                /**
+                 * @description What happened, e.g. `offer_received`, `offer_accepted`, `new_message`,
+                 *     `order_paid`. The web app localizes known kinds and falls back to `title`/`body`.
+                 * @example offer_received
+                 */
+                kind: string;
+                /**
+                 * @description Web app path to open, e.g. `/creator/deals/{id}`.
+                 * @example /creator/deals/019ad3c2-7b1e-7c4d-9f00-5b2f0c1d2e3f
+                 */
+                link: string | null;
+                /**
+                 * Format: date-time
+                 * @description `null` while unread.
+                 */
+                read_at: string | null;
+                /**
+                 * @description English.
+                 * @example New offer from Noor Threads
+                 */
+                title: string;
             }[];
             /**
              * Format: int32
@@ -1374,6 +2056,26 @@ export interface components {
          * @enum {string}
          */
         PaymentProviderSchema: "mock" | "jazzcash" | "easypaisa" | "card";
+        /**
+         * @description SPEC §4: of the brand's last 12 paid deals, the share marked paid on or before
+         *     `payment_due` (Asia/Karachi dates).
+         */
+        PaysOnTime: {
+            label: components["schemas"]["PaysOnTimeLabel"];
+            /**
+             * Format: int32
+             * @description Paid deals counted (the last 12 at most).
+             */
+            paid_count: number;
+            /**
+             * Format: int32
+             * @description Percentage 0-100; `null` while `label` is `new`.
+             * @example 92
+             */
+            score: number | null;
+        };
+        /** @enum {string} */
+        PaysOnTimeLabel: "new" | "score";
         /**
          * @description RFC 9457 problem details.
          * @example {
@@ -1531,11 +2233,25 @@ export interface components {
              */
             taken_on: string;
         };
+        /** @description One step of the deal's history (from its timestamp columns), oldest first. */
+        TimelineEvent: {
+            /** Format: date-time */
+            at: string;
+            /** @description The status the deal reached. */
+            status: components["schemas"]["DealStatus"];
+        };
         /**
          * @description Whether a reason helps or hurts the score.
          * @enum {string}
          */
         Tone: "positive" | "neutral" | "negative";
+        UnreadCount: {
+            /**
+             * Format: int64
+             * @example 3
+             */
+            count: number;
+        };
         /**
          * @description Account role (docs only; serialized from the `users.role` text).
          * @enum {string}
@@ -2597,6 +3313,834 @@ export interface operations {
             };
         };
     };
+    list_deals: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only these statuses, comma-separated (e.g. `accepted,submitted`). Default: all.
+                 * @example offered
+                 */
+                status?: string;
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of deals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DealSummary"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unknown `status`, or invalid `page` / `per_page` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_offer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferInput"];
+            };
+        };
+        responses: {
+            /** @description Offer sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `insufficient_sparks`: the wallet is empty (nothing was created) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a brand), `email_unverified`, `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No active, onboarded creator with that username */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `duplicate_open_offer`: an offer to this creator is still open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed` (see `errors`), `invalid_body`, or `creator_paid_only` (barter to a paid-only creator) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many offers (20/hour per brand) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_deal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such deal, or the caller is not its brand or creator */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accepted deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: not an open offer (or past its expiry), or the caller is the brand */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelRequest"];
+            };
+        };
+        responses: {
+            /** @description The cancelled deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the deal is not `accepted`, or the caller is the creator */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `reason` missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    decline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclineRequest"];
+            };
+        };
+        responses: {
+            /** @description The declined deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: not an open offer (or past its expiry), or the caller is the brand */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `reason` too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_messages: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only messages after this one: a message id, or an RFC 3339 time. Default: from
+                 *     the first message. Poll with the last id you have.
+                 * @example 019ad3c2-7b1e-7c4d-9f00-5b2f0c1d2e3f
+                 */
+                after?: string;
+                /** @description At most this many (default 50, at most 100). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Messages after the cursor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagePage"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid `after` or `limit` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Message posted */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the chat is not open yet, or read-only */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Empty or too long `body`, or control characters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many messages (30/minute per user) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The withdrawn deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: not an open offer (or past its expiry), or the caller is the creator */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    force_expire_offer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The offer is now past its expiry */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not available here, no such deal, or not the caller's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the deal is not an open offer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     mock_instagram_authorize: {
         parameters: {
             query?: never;
@@ -3295,6 +4839,201 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetaResponse"];
+                };
+            };
+        };
+    };
+    list_notifications: {
+        parameters: {
+            query?: {
+                /** @description `true`: unread only. */
+                unread_only?: boolean;
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of notifications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Notification"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid `unread_only`, `page` or `per_page` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mark_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Marked read */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Neither `ids` nor `all`, too many ids, or ids that are not UUIDs */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    unread_count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unread count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadCount"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

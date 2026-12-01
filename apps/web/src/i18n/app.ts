@@ -6,6 +6,7 @@
 import { billingEn, billingUr } from "./billing";
 import { brandEn, brandUr } from "./brand";
 import { creatorEn, creatorUr } from "./creator";
+import { dealsEn, dealsUr } from "./deals";
 
 export const appEn = {
   common: {
@@ -40,6 +41,9 @@ export const appEn = {
     pass_required: "This needs an active Brand Pass.",
     insufficient_sparks: "You're out of Sparks. Buy a pack to send more offers.",
     provider_unavailable: "This payment method isn't available yet. Pay with JazzCash for now.",
+    invalid_state: "This deal changed in the meantime. Refresh to see its latest status.",
+    duplicate_open_offer: "You already have an open offer with this creator.",
+    creator_paid_only: "This creator only takes paid offers.",
   } as Record<string, string> & { generic: string },
   field: {
     required: "This field is required.",
@@ -189,13 +193,6 @@ export const appEn = {
       users: "Browse users",
       reports: "Open reports",
     },
-    notifications: {
-      title: "Notifications",
-      sub: "Offers, payments and messages.",
-      emptyTitle: "You're all caught up.",
-      emptyBody: "When something happens on your offers or deals, you'll see it here first.",
-      emptyCta: "Back to dashboard",
-    },
     settings: {
       title: "Settings",
       sub: "Your account, password and how DealPakki looks.",
@@ -235,6 +232,7 @@ export const appEn = {
   ...creatorEn,
   ...brandEn,
   ...billingEn,
+  ...dealsEn,
 };
 
 export type AppCopy = typeof appEn;
@@ -271,6 +269,9 @@ export const appUr: AppCopy = {
     pass_required: "Is ke liye active Brand Pass chahiye.",
     insufficient_sparks: "Sparks khatam ho gaye. Mazeed offers ke liye pack khareedo.",
     provider_unavailable: "Yeh payment ka tareeqa abhi available nahi. Abhi JazzCash se pay karo.",
+    invalid_state: "Is dauran deal badal gayi. Naya status dekhne ke liye refresh karo.",
+    duplicate_open_offer: "Is creator ko aap ka ek offer pehle se khula hai.",
+    creator_paid_only: "Yeh creator sirf paid offers lete hain.",
   },
   field: {
     required: "Yeh field zaroori hai.",
@@ -421,13 +422,6 @@ export const appUr: AppCopy = {
       users: "Users dekho",
       reports: "Reports kholo",
     },
-    notifications: {
-      title: "Notifications",
-      sub: "Offers, payments aur messages.",
-      emptyTitle: "Sab dekh liya.",
-      emptyBody: "Aap ke offers ya deals par kuch bhi hua, sab se pehle yahan dikhega.",
-      emptyCta: "Dashboard par wapas",
-    },
     settings: {
       title: "Settings",
       sub: "Aap ka account, password aur DealPakki ka look.",
@@ -467,4 +461,5 @@ export const appUr: AppCopy = {
   ...creatorUr,
   ...brandUr,
   ...billingUr,
+  ...dealsUr,
 };

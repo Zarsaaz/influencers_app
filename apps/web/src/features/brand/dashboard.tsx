@@ -9,9 +9,10 @@ import { Alert } from "@/components/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
 import { BUY_SPARKS_HREF } from "@/features/billing/links";
 import { useOptions } from "@/features/creator/api";
+import { DealsPreview } from "@/features/deals/dashboard-deals";
 import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
-import type { CreatorPage, Me, Options } from "@/lib/api/types";
+import type { CreatorPage, DealPage, Me, Options } from "@/lib/api/types";
 import { formatPkr } from "@/lib/money";
 import { formatKarachiDate } from "@/lib/numbers";
 import { activeBrandPass, BRAND_PASS_HREF, brandPassProduct, useCreators } from "./api";
@@ -25,15 +26,20 @@ function profileComplete(me: Me): boolean {
 }
 
 /**
- * /brand (SPEC §12): Sparks and the buy CTA, recommended creators, and the places offers and deals
- * land (C5). On phones: Sparks, recommended creators, offers, deals, Brand Pass, profile.
+ * /brand (SPEC §12): Sparks and the buy CTA, recommended creators, offers waiting for a reply (with
+ * countdowns), active deals and recommended creators. On phones: Sparks, offers, deals, recommended
+ * creators, Brand Pass, profile.
  */
 export function BrandDashboard({
   initialRecommended,
   initialOptions,
+  initialOffers,
+  initialActive,
 }: {
   initialRecommended: CreatorPage | null;
   initialOptions: Options | null;
+  initialOffers: DealPage | null;
+  initialActive: DealPage | null;
 }) {
   const me = useMe();
   const { t: all } = usePrefs();
@@ -55,19 +61,31 @@ export function BrandDashboard({
 
       <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
         <div className="contents xl:flex xl:flex-col xl:gap-6">
-          <Recommended initial={initialRecommended} options={options.data} className="order-2 xl:order-none" />
+          <DealsPreview
+            side="brand"
+            group="offers"
+            initial={initialOffers}
+            title={t.offersTitle}
+            className="order-2 xl:order-none"
+            empty={
+              <EmptyState
+                icon={<Send />}
+                title={t.offersEmptyTitle}
+                body={verified ? t.offersEmptyBody : `${t.offersEmptyBody} ${t.verifyNote}`}
+              />
+            }
+          />
 
-          <Panel title={t.offersTitle} className="order-3 xl:order-none">
-            <EmptyState
-              icon={<Send />}
-              title={t.offersEmptyTitle}
-              body={verified ? t.offersEmptyBody : `${t.offersEmptyBody} ${t.verifyNote}`}
-            />
-          </Panel>
+          <DealsPreview
+            side="brand"
+            group="active"
+            initial={initialActive}
+            title={t.dealsTitle}
+            className="order-3 xl:order-none"
+            empty={<EmptyState icon={<Handshake />} title={t.dealsEmptyTitle} body={t.dealsEmptyBody} />}
+          />
 
-          <Panel title={t.dealsTitle} className="order-4 xl:order-none">
-            <EmptyState icon={<Handshake />} title={t.dealsEmptyTitle} body={t.dealsEmptyBody} />
-          </Panel>
+          <Recommended initial={initialRecommended} options={options.data} className="order-4 xl:order-none" />
         </div>
 
         <div className="contents xl:flex xl:flex-col xl:gap-6">

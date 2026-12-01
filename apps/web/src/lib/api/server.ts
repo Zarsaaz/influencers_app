@@ -5,7 +5,19 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { roleHome, SESSION_COOKIE, signinUrl } from "@/lib/auth/routes";
 import type { paths } from "./schema";
-import type { BillingSummary, CreatorPage, DiscoverQuery, Me, Options, PublicCreator, Role } from "./types";
+import type {
+  BillingSummary,
+  CreatorPage,
+  Deal,
+  DealListQuery,
+  DealPage,
+  DiscoverQuery,
+  Me,
+  NotificationPage,
+  Options,
+  PublicCreator,
+  Role,
+} from "./types";
 
 /** Server-side client: talks to the API directly (never through the public origin). */
 const API_INTERNAL_URL = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
@@ -148,6 +160,62 @@ export async function fetchCreators(query: DiscoverQuery): Promise<CreatorsResul
 export async function fetchBillingSummary(): Promise<BillingSummary | null> {
   try {
     const { data } = await serverApi.GET("/api/v1/billing/summary", {
+      headers: await sessionHeaders(),
+      cache: "no-store",
+    });
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `GET /deals` for the signed-in user (cookie forwarded), so deal lists render their first page on
+ * the server. Null on any failure: the client query retries and shows its own error state.
+ */
+export async function fetchDealsPage(query: DealListQuery): Promise<DealPage | null> {
+  try {
+    const { data } = await serverApi.GET("/api/v1/deals", {
+      params: { query },
+      headers: await sessionHeaders(),
+      cache: "no-store",
+    });
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export type DealResult =
+  | { status: "ok"; deal: Deal }
+  /** Unknown id, or not one of the caller's deals (the API answers 404 to non-participants). */
+  | { status: "not-found" }
+  | { status: "unavailable"; httpStatus: number };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `GET /deals/{id}` with the viewer's cookie, deduped per request (metadata and page share it). */
+export const fetchDeal = cache(async (id: string): Promise<DealResult> => {
+  if (!UUID.test(id)) return { status: "not-found" };
+  try {
+    const { data, response } = await serverApi.GET("/api/v1/deals/{id}", {
+      params: { path: { id } },
+      headers: await sessionHeaders(),
+      cache: "no-store",
+    });
+    if (response.status === 404 || response.status === 422 || response.status === 400) return { status: "not-found" };
+    if (!response.ok || !data) return { status: "unavailable", httpStatus: response.status };
+    return { status: "ok", deal: data };
+  } catch {
+    return { status: "unavailable", httpStatus: 0 };
+  }
+});
+
+/** `GET /notifications` (first page, everything) for the signed-in user. Null on any failure. */
+export async function fetchNotificationsPage(perPage: number): Promise<NotificationPage | null> {
+  try {
+    const { data } = await serverApi.GET("/api/v1/notifications", {
+      params: { query: { page: 1, per_page: perPage } },
       headers: await sessionHeaders(),
       cache: "no-store",
     });

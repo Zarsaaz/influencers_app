@@ -29,6 +29,12 @@ export function lowestRate(rates: CreatorCard["rates"] | null | undefined): numb
   return values.length ? Math.min(...values) : null;
 }
 
+/** Real-ness band of a score, as the API bands it: `high` ≥ 75, `medium` 50 to 74, `low` < 50. */
+export function bandFor(score: number | null | undefined): RealnessBand | null {
+  if (score === null || score === undefined) return null;
+  return score >= 75 ? "high" : score >= 50 ? "medium" : "low";
+}
+
 // Ink text on every fill (AA in both themes); the label carries the meaning, not the colour.
 const BAND_FILL: Record<RealnessBand, string> = { high: "bg-volt", medium: "bg-lilac", low: "bg-pink" };
 

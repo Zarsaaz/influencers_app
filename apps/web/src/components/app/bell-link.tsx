@@ -4,12 +4,17 @@ import { Bell } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCopy } from "@/components/providers";
+import { useUnreadCount } from "@/features/notifications/api";
 import { cn } from "@/lib/cn";
 
-/** Notifications entry. `unread` is wired to /notifications/unread-count in C5. */
-export function BellLink({ unread = 0 }: { unread?: number }) {
+/**
+ * Notifications entry with the unread count (`GET /notifications/unread-count`, every 60s while the
+ * tab is visible). Marking read anywhere drops the count optimistically through the shared query.
+ */
+export function BellLink() {
   const t = useCopy().shell;
   const active = usePathname() === "/notifications";
+  const unread = useUnreadCount().data?.count ?? 0;
   return (
     <Link
       href="/notifications"

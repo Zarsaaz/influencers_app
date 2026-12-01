@@ -71,7 +71,7 @@ Pehle ka kaam (cloud session):
 | C2 | Creators + Instagram | Mock Instagram login, onboarding, Real-ness score, media kit `/c/[username]` | ✅ |
 | C3 | Brand profile + discovery | Brand profile, creators ki search + swipe, Brand Pass upsell | ✅ |
 | C4 | Sparks + billing | Wallet + ledger, mock checkout, JazzCash (config ke peeche), passes | ✅ |
-| C5 | Offers, deals, chat | Offer (1 Spark), accept/decline, 72 ghante expiry + refund, chat, notifications | ⏳ |
+| C5 | Offers, deals, chat | Offer (1 Spark), accept/decline, 72 ghante expiry + refund, chat, notifications | ✅ |
 | C6 | Delivery + trust | Post submit/verify, revision, payment, pays-on-time, reviews | ⏳ |
 | C7 | Campaigns | Campaigns, applications (monthly quota), offer mein convert | ⏳ |
 | C8 | Reports + admin | Reports, admin panel, suspend, audit log | ⏳ |

@@ -8,7 +8,9 @@ import { EmptyState, PageHeader, Panel } from "@/components/app/page-parts";
 import { useCopy } from "@/components/providers";
 import { Alert } from "@/components/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
+import { DealsPreview } from "@/features/deals/dashboard-deals";
 import { fmt } from "@/i18n/format";
+import type { DealPage } from "@/lib/api/types";
 import { formatCount, formatPercent } from "@/lib/numbers";
 import { useCreatorStats } from "./api";
 import { VerifyEmailNote } from "./email-panel";
@@ -18,10 +20,16 @@ import { RefreshButton } from "./refresh-button";
 import { StatsTrend } from "./stats-trend";
 
 /**
- * /creator (SPEC §12): Real-ness, the stats trend and the places offers, deals and earnings will
- * land (C5/C6). On phones the order is Real-ness, stats, offers, deals, earnings.
+ * /creator (SPEC §12): Real-ness, the stats trend, the offers inbox (Accept / Decline inline), active
+ * deals and the place earnings will land (C6). On phones the order is Real-ness, stats, offers, deals, earnings.
  */
-export function CreatorDashboard() {
+export function CreatorDashboard({
+  initialOffers,
+  initialActive,
+}: {
+  initialOffers: DealPage | null;
+  initialActive: DealPage | null;
+}) {
   const me = useMe();
   const all = useCopy();
   const t = all.dashboard;
@@ -78,22 +86,34 @@ export function CreatorDashboard() {
             </div>
           </Panel>
 
-          <Panel title={t.offersTitle} className="order-3 xl:order-none">
-            <EmptyState
-              icon={<Inbox />}
-              title={t.offersEmptyTitle}
-              body={t.offersEmptyBody}
-              action={
-                <Link href="/creator/profile" className={buttonClasses("volt", "sm")}>
-                  {t.offersEmptyCta} <ArrowRight className="size-4" strokeWidth={2.5} aria-hidden />
-                </Link>
-              }
-            />
-          </Panel>
+          <DealsPreview
+            side="creator"
+            group="offers"
+            initial={initialOffers}
+            title={t.offersTitle}
+            className="order-3 xl:order-none"
+            empty={
+              <EmptyState
+                icon={<Inbox />}
+                title={t.offersEmptyTitle}
+                body={t.offersEmptyBody}
+                action={
+                  <Link href="/creator/profile" className={buttonClasses("volt", "sm")}>
+                    {t.offersEmptyCta} <ArrowRight className="size-4" strokeWidth={2.5} aria-hidden />
+                  </Link>
+                }
+              />
+            }
+          />
 
-          <Panel title={t.dealsTitle} className="order-4 xl:order-none">
-            <EmptyState icon={<Handshake />} title={t.dealsEmptyTitle} body={t.dealsEmptyBody} />
-          </Panel>
+          <DealsPreview
+            side="creator"
+            group="active"
+            initial={initialActive}
+            title={t.dealsTitle}
+            className="order-4 xl:order-none"
+            empty={<EmptyState icon={<Handshake />} title={t.dealsEmptyTitle} body={t.dealsEmptyBody} />}
+          />
         </div>
 
         <div className="contents xl:flex xl:flex-col xl:gap-6">

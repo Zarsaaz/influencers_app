@@ -32,6 +32,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html
       lang={lang === "ur" ? "ur-Latn" : "en"}
       data-theme={theme}
+      // Smooth in-page scrolling only: route changes jump to the top at once (Next.js 16).
+      data-scroll-behavior="smooth"
       className={cn(display.variable, serif.variable, sans.variable, mono.variable)}
     >
       <body>

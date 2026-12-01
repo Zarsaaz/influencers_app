@@ -224,9 +224,6 @@ export const creatorEn = {
     notFoundHome: "Go to homepage",
   },
   creatorSoon: {
-    offersTitle: "Offers",
-    offersSub: "Every offer brands send you, in one inbox.",
-    offersBody: "When a brand sends you an offer, it shows up here with the brief, the deliverables and the pay. You'll have 72 hours to reply.",
     campaignsTitle: "Campaigns",
     campaignsSub: "Open briefs from brands you can apply to.",
     campaignsBody: "Brands post campaigns for a niche or city. Apply with a short pitch, and if they like it you get an offer.",
@@ -455,9 +452,6 @@ export const creatorUr: CreatorCopy = {
     notFoundHome: "Homepage par jao",
   },
   creatorSoon: {
-    offersTitle: "Offers",
-    offersSub: "Brands ke saare offers, ek inbox mein.",
-    offersBody: "Jab koi brand offer bheje ga, woh yahan brief, deliverables aur payment ke saath nazar aayega. Jawab dene ke liye 72 ghante milenge.",
     campaignsTitle: "Campaigns",
     campaignsSub: "Brands ke open briefs jin par apply kar sakte ho.",
     campaignsBody: "Brands kisi niche ya shehar ke liye campaign post karte hain. Chhoti si pitch ke saath apply karo, pasand aayi to offer milega.",
