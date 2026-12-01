@@ -51,14 +51,16 @@ pnpm dev:web    # Next.js on :3000 — proxies /api/* to the API
 
 ## 6. Smoke test
 
-Post a waitlist entry and confirm the email reached Mailpit:
+Sign up a throwaway brand through the website proxy and confirm the verification email reached Mailpit. The API checks `Origin` on every write (CSRF), so send it like a browser would:
 
 ```bash
-curl -fsS -X POST http://localhost:3000/api/v1/waitlist \
-  -H 'content-type: application/json' \
-  -d '{"email":"smoke+local@example.com","role":"brand","brand_name":"Smoke Test"}'
+curl -fsS -o /dev/null -w '%{http_code}\n' -X POST http://localhost:3000/api/v1/auth/brand/signup \
+  -H 'content-type: application/json' -H 'origin: http://localhost:3000' \
+  -d "{\"email\":\"smoke+$(date +%s)@example.com\",\"password\":\"Smoke-test-pass-1\",\"brand_name\":\"Smoke Test\"}"
 curl -fsS http://localhost:8025/api/v1/messages | head -c 300
 ```
+
+Expect `201`, and a "Verify your email" message at the top of the inbox.
 
 ## 7. Report
 

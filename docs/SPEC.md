@@ -35,12 +35,17 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   - The token is rotated on sign-in and on password change.
   - Session lookup fails **closed**: if Redis is down, authenticated endpoints return 503 `service_unavailable`.
 - **CSRF:** every non-GET `/api/v1/*` request (except provider callbacks and the dev-only mock pages) must carry an `Origin` (or `Referer`) equal to `APP_BASE_URL`, otherwise 403 `bad_origin`.
-- **Passwords:** argon2id, 10–128 characters, rejected if they appear in a small embedded common-password list.
+- **Passwords:** argon2id, 10–128 characters, rejected if they appear in a small embedded common-password list. Passwords are never trimmed; a single repeated character counts as common. Unknown emails are still checked against a dummy hash, so timing does not reveal which emails exist.
+- **Password change:** a wrong `current_password` returns 422 `validation_failed` with a `current_password` field error (not 401, which would look like an expired session).
+- **Suspended user with a live session:** any authenticated request returns 403 `account_suspended`, and all of that user's sessions are revoked.
 - **Email tokens** (verify/reset):
   - 32 random bytes; only the SHA-256 hash is stored
   - single use
   - verify lasts 24h, reset lasts 1h (**Refinement:** the security checklist says ≤ 1h; verification links get 24h on purpose, because they only confirm an address and grant no account access)
-  - a reset revokes all of the user's sessions
+  - a reset revokes all of the user's sessions, and marks the email verified (the link proves the address works)
+  - issuing a new token deletes older unused tokens of the same purpose, so only the newest link works
+  - tokens are looked up by their SHA-256 digest through a unique index, so the app never compares secrets itself
+- **CSRF scope:** the origin check also wraps unknown routes, so a POST without `Origin` to a missing path returns 403 `bad_origin`, not 404.
 - **Rate limits** (Redis, fixed window). Auth, payments and offers fail **closed**; chat fails open.
 
   | Action | Limit |
@@ -49,6 +54,7 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   | Signup | 5 / hour per IP |
   | Forgot password | 3 / hour per email |
   | Resend verification | 3 / hour per user |
+  | Password change | 5 / 15 min per user |
   | Chat | 30 / min per user |
   | Offer creation | 20 / hour per brand |
   | Instagram refresh | 1 / 10 min per user |
@@ -114,6 +120,12 @@ audit_log(id, actor_id, action, target_type, target_id, meta jsonb)
 ```
 
 **Refinements:** `users.deleted_at` (account anonymization), `deals.dispute_reason`, and `deals.last_late_reminder_on` (at most one late-payment email per deal per day).
+
+**Schema choices (C1):**
+- The `users` credentials CHECK lets an anonymized account (`deleted_at` set) drop its email and password.
+- `ig_snapshots.avg_likes` / `avg_comments` are `numeric(12,2)`. `engagement_rate` is serialized as a JSON number (it is not money).
+- Length limits not given above: bio ≤ 1000, deal title 3–120, brief ≤ 4000.
+- Foreign keys to `users` cascade only for derived data; money, deal and audit rows restrict deletes.
 
 **Constraints** (mirrored as `CHECK`s):
 - `amount_paisa > 0` when `compensation` is `paid` or `paid_plus_product`, and `NULL` for `barter`.
@@ -273,7 +285,7 @@ Prefix `/api/v1`. JSON in and out; problem+json errors; every endpoint is docume
 - `GET /auth/instagram/callback` → 302 to `/creator/onboarding`, `/creator`, or `/signin?error=…`
 
 **Me**
-- `GET /me` → `Me {user, creator_profile?, brand_profile?, instagram?, wallet {sparks}, passes[], onboarding_complete}`
+- `GET /me` → `Me {user, creator_profile, brand_profile, instagram, wallet {sparks}, passes[], onboarding_complete}`. Every key is always present (`null` when not applicable); `passes` lists only currently active passes.
 - `PATCH /me/creator-profile`
 - `PATCH /me/brand-profile`
 - `POST /me/email {email}` (creator)

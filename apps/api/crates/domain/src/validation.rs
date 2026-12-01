@@ -34,6 +34,11 @@ impl ValidationErrors {
         });
     }
 
+    /// Appends every error from `other`.
+    pub fn merge(&mut self, other: Self) {
+        self.0.extend(other.0);
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

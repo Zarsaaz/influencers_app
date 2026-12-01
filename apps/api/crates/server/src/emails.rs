@@ -1,163 +1,208 @@
-//! Transactional email content.
+//! Transactional email content and delivery.
 //!
 //! Copy is bilingual (English, then Roman Urdu) in a friendly, casual tone.
 //! Every user-supplied value is HTML-escaped before it reaches the HTML part.
+//! Emails are sent in the background (`state.background`) so a slow SMTP server
+//! never delays the response.
 
 use std::fmt::Write as _;
+use std::time::Duration;
 
-use domain::Role;
-use domain::waitlist::NewWaitlistEntry;
+use domain::Email;
 use integrations::OutgoingEmail;
-use url::Url;
+use tracing::Instrument as _;
 
-/// Confirmation sent once, when an email address first joins the waitlist.
-pub fn waitlist_confirmation(entry: &NewWaitlistEntry, product: &str, site: &Url) -> OutgoingEmail {
-    let copy = WaitlistCopy::new(entry, product, site);
-    OutgoingEmail {
-        to: entry.email.clone(),
-        subject: copy.subject(),
-        text_body: copy.text(),
-        html_body: Some(copy.html()),
+use crate::config::Config;
+use crate::state::AppState;
+
+/// Upper bound for a single delivery attempt.
+const SEND_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Product name for subjects and sign-offs (the `EMAIL_FROM` display name).
+pub fn product_name(config: &Config) -> String {
+    config
+        .email_from
+        .name
+        .clone()
+        .unwrap_or_else(|| "DealPakki".to_owned())
+}
+
+/// Delivers `email` in the background; failures are logged, never surfaced.
+/// `kind` names the email in logs (the address itself is never logged).
+pub fn send_in_background(state: &AppState, email: OutgoingEmail, kind: &'static str) {
+    let mailer = state.mailer.clone();
+    state.background.spawn(
+        async move {
+            match tokio::time::timeout(SEND_TIMEOUT, mailer.send(email)).await {
+                Ok(Ok(())) => tracing::info!(email.kind = kind, "email sent"),
+                Ok(Err(error)) => {
+                    tracing::error!(email.kind = kind, %error, "failed to send email");
+                }
+                Err(_) => tracing::error!(email.kind = kind, "timed out sending email"),
+            }
+        }
+        .in_current_span(),
+    );
+}
+
+/// The variable parts of an email.
+pub struct EmailContext<'a> {
+    pub to: &'a Email,
+    /// Brand or creator name for the greeting, if known.
+    pub name: Option<&'a str>,
+    pub product: &'a str,
+    /// Public website URL, shown in the footer.
+    pub site: &'a str,
+}
+
+/// "Confirm your email": link to `{APP_BASE_URL}/verify-email?token=…` (valid 24h).
+pub fn verify_email(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail {
+    let product = ctx.product;
+    Layout {
+        subject: format!("Confirm your email for {product}"),
+        heading_en: "Confirm your email",
+        body_en: vec![
+            format!("Thanks for signing up for {product}! Confirm your email address so you can send offers to creators and buy Sparks."),
+        ],
+        button_en: "Confirm email",
+        note_en: "This link works for 24 hours. If you didn't create an account, just ignore this email.",
+        heading_ur: "Apna email confirm karein",
+        body_ur: vec![
+            format!("{product} par sign up karne ka shukriya! Apna email confirm kar lein taake aap creators ko offers bhej sakein aur Sparks khareed sakein."),
+        ],
+        button_ur: "Email confirm karein",
+        note_ur: "Yeh link 24 ghante tak chalega. Agar aap ne account nahi banaya, to is email ko ignore kar dein.",
+        footer: format!(
+            "You got this email because this address was used to sign up at {}.",
+            ctx.site
+        ),
     }
+    .render(ctx, link)
 }
 
-/// The variable parts of the waitlist confirmation (all raw, unescaped text).
-struct WaitlistCopy<'a> {
-    product: &'a str,
-    site: &'a str,
-    /// `" @handle"`, `" Brand Name"` or empty.
-    greeting: String,
-    role_line_en: String,
-    role_line_ur: String,
+/// "Reset your password": link to `{APP_BASE_URL}/reset-password?token=…` (valid 1h).
+pub fn password_reset(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail {
+    let product = ctx.product;
+    Layout {
+        subject: format!("Reset your {product} password"),
+        heading_en: "Reset your password",
+        body_en: vec![
+            "We got a request to reset your password. Use the button below to choose a new one.".to_owned(),
+        ],
+        button_en: "Choose a new password",
+        note_en: "This link works for 1 hour and only once. Didn't ask for this? Ignore this email and your password stays the same.",
+        heading_ur: "Apna password reset karein",
+        body_ur: vec![
+            "Hamein aap ka password reset karne ki request mili hai. Neeche diye gaye button se naya password chun lein.".to_owned(),
+        ],
+        button_ur: "Naya password chunein",
+        note_ur: "Yeh link 1 ghante tak aur sirf ek dafa chalega. Yeh request aap ne nahi ki? Is email ko ignore kar dein, aap ka password wahi rahega.",
+        footer: format!(
+            "You got this email because a password reset was requested for your account at {}.",
+            ctx.site
+        ),
+    }
+    .render(ctx, link)
 }
 
-const PITCH_EN: &str = "We're building the easiest way for Pakistani creators and brands to find each other and lock in deals. No awkward DMs, no endless follow-ups, no ghosting.";
-const PITCH_UR: &str = "Hum Pakistani creators aur brands ke liye sab se aasaan tareeqa bana rahe hain ek doosre ko dhoondne aur deals pakki karne ka. Na awkward DMs, na baar baar follow-ups, na ghosting.";
-const NEXT_EN: &str = "We'll email you the moment early access opens. Keep an eye on your inbox!";
-const NEXT_UR: &str =
-    "Jaise hi early access khulega, hum aap ko foran email karenge. Inbox check karte rehna!";
+/// Shared structure: English section, Roman Urdu section, one action link each.
+struct Layout {
+    subject: String,
+    heading_en: &'static str,
+    body_en: Vec<String>,
+    button_en: &'static str,
+    note_en: &'static str,
+    heading_ur: &'static str,
+    body_ur: Vec<String>,
+    button_ur: &'static str,
+    note_ur: &'static str,
+    footer: String,
+}
 
-impl<'a> WaitlistCopy<'a> {
-    fn new(entry: &NewWaitlistEntry, product: &'a str, site: &'a Url) -> Self {
-        let (name, role_line_en, role_line_ur) = match entry.role {
-            Role::Creator => {
-                let handle = entry
-                    .instagram_handle
-                    .as_deref()
-                    .map(|h| format!("@{h}"))
-                    .unwrap_or_default();
-                (
-                    handle.clone(),
-                    format!(
-                        "Your handle {handle} is saved. Get ready to get paid for the content you already love making."
-                    ),
-                    format!(
-                        "Aap ka handle {handle} save ho gaya hai. Tayyar ho jao, jo content aap pehle se bana rahe ho, ab us ke paise bhi milenge."
-                    ),
-                )
-            }
-            Role::Brand => {
-                let brand = entry.brand_name.clone().unwrap_or_default();
-                (
-                    brand.clone(),
-                    format!(
-                        "We've saved {brand}. Get ready to team up with micro-influencers whose followers actually trust them."
-                    ),
-                    format!(
-                        "{brand} save ho gaya hai. Tayyar ho jaiye un micro-influencers ke saath kaam karne ke liye jin par un ke followers sach mein bharosa karte hain."
-                    ),
-                )
-            }
-        };
-        Self {
-            product,
-            site: site.as_str().trim_end_matches('/'),
-            greeting: if name.is_empty() {
-                name
-            } else {
-                format!(" {name}")
-            },
-            role_line_en,
-            role_line_ur,
+impl Layout {
+    fn render(self, ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail {
+        OutgoingEmail {
+            to: ctx.to.clone(),
+            subject: self.subject.clone(),
+            text_body: self.text(ctx, link),
+            html_body: Some(self.html(ctx, link)),
         }
     }
 
-    fn subject(&self) -> String {
-        format!("You're in! {} waitlist confirmed", self.product)
+    fn greeting(ctx: &EmailContext<'_>) -> String {
+        ctx.name.map(|name| format!(" {name}")).unwrap_or_default()
     }
 
-    fn footer(&self) -> String {
+    fn text(&self, ctx: &EmailContext<'_>, link: &str) -> String {
+        let greeting = Self::greeting(ctx);
+        let (product, site, footer) = (ctx.product, ctx.site, &self.footer);
+        let (body_en, body_ur) = (self.body_en.join("\n\n"), self.body_ur.join("\n\n"));
+        let (note_en, note_ur) = (self.note_en, self.note_ur);
         format!(
-            "You got this email because this address joined the waitlist at {}. Not you? Just ignore it and you won't hear from us again.",
-            self.site
-        )
-    }
-
-    fn text(&self) -> String {
-        let Self {
-            product,
-            site,
-            greeting,
-            role_line_en,
-            role_line_ur,
-        } = self;
-        let footer = self.footer();
-        format!(
-            "Hey{greeting}!\n\n\
-             You're officially on the {product} waitlist. Big things are loading.\n\n\
-             {PITCH_EN}\n\n{role_line_en}\n\n{NEXT_EN}\n\n\
+            "Hi{greeting}!\n\n{body_en}\n\n{link}\n\n{note_en}\n\n\
              ----------------------------------------\n\n\
-             Assalam-o-Alaikum{greeting}!\n\n\
-             Aap officially {product} ki waitlist par hain. Kuch bara aa raha hai.\n\n\
-             {PITCH_UR}\n\n{role_line_ur}\n\n{NEXT_UR}\n\n\
+             Assalam-o-Alaikum{greeting}!\n\n{body_ur}\n\n{link}\n\n{note_ur}\n\n\
              Cheers,\nTeam {product}\n{site}\n\n--\n{footer}\n"
         )
     }
 
-    fn html(&self) -> String {
+    fn html(&self, ctx: &EmailContext<'_>, link: &str) -> String {
         let h = escape_html;
         let p = |body: &str| {
             format!(
                 r#"<p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1f2937">{body}</p>"#
             )
         };
-        let (product, site, greeting) = (h(self.product), h(self.site), h(&self.greeting));
+        let button = |label: &str| {
+            format!(
+                r#"<p style="margin:0 0 16px"><a href="{href}" style="display:inline-block;background:#6d28d9;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">{label}</a></p>"#,
+                href = h(link),
+                label = h(label),
+            )
+        };
+        let small = |body: &str| {
+            format!(
+                r#"<p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#6b7280">{body}</p>"#
+            )
+        };
+        let greeting = h(&Self::greeting(ctx));
+        let (product, site) = (h(ctx.product), h(ctx.site));
+        let section = |hello: &str, body: &[String], label: &str, note: &str| {
+            let mut out = p(&format!("{hello}{greeting}!"));
+            for paragraph in body {
+                out.push_str(&p(&h(paragraph)));
+            }
+            out.push_str(&button(label));
+            out.push_str(&small(&h(note)));
+            out
+        };
         let mut html = String::new();
         let _ = write!(
             html,
             r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title></head>
 <body style="margin:0;padding:24px;background:#f5f3ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;padding:32px">
-<h1 style="margin:0 0 16px;font-size:24px;color:#6d28d9">You're in!</h1>
+<h1 style="margin:0 0 16px;font-size:24px;color:#6d28d9">{heading_en}</h1>
 {en}
 <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
-<h2 style="margin:0 0 16px;font-size:20px;color:#6d28d9">Aap list mein hain!</h2>
+<h2 style="margin:0 0 16px;font-size:20px;color:#6d28d9">{heading_ur}</h2>
 {ur}
+<p style="margin:24px 0 0;font-size:14px;color:#6b7280">Button not working? Copy this link: <a href="{href}" style="color:#6d28d9;word-break:break-all">{href}</a></p>
 <p style="margin:24px 0 0;font-size:16px;color:#1f2937">Cheers,<br>Team {product}<br><a href="{site}" style="color:#6d28d9">{site}</a></p>
 <p style="margin:24px 0 0;font-size:12px;color:#6b7280">{footer}</p>
 </div></body></html>"#,
-            title = h(&self.subject()),
-            footer = h(&self.footer()),
-            en = [
-                p(&format!("Hey{greeting}!")),
-                p(&format!(
-                    "You're officially on the {product} waitlist. Big things are loading."
-                )),
-                p(&h(PITCH_EN)),
-                p(&h(&self.role_line_en)),
-                p(&h(NEXT_EN)),
-            ]
-            .concat(),
-            ur = [
-                p(&format!("Assalam-o-Alaikum{greeting}!")),
-                p(&format!(
-                    "Aap officially {product} ki waitlist par hain. Kuch bara aa raha hai."
-                )),
-                p(&h(PITCH_UR)),
-                p(&h(&self.role_line_ur)),
-                p(&h(NEXT_UR)),
-            ]
-            .concat(),
+            title = h(&self.subject),
+            heading_en = h(self.heading_en),
+            heading_ur = h(self.heading_ur),
+            en = section("Hi", &self.body_en, self.button_en, self.note_en),
+            ur = section(
+                "Assalam-o-Alaikum",
+                &self.body_ur,
+                self.button_ur,
+                self.note_ur
+            ),
+            href = h(link),
+            footer = h(&self.footer),
         );
         html
     }
@@ -180,52 +225,71 @@ fn escape_html(raw: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use domain::Email;
-
     use super::*;
 
-    fn site() -> Url {
-        Url::parse("http://localhost:3000/").unwrap()
+    fn ctx<'a>(to: &'a Email, name: Option<&'a str>) -> EmailContext<'a> {
+        EmailContext {
+            to,
+            name,
+            product: "DealPakki",
+            site: "http://localhost:3000",
+        }
     }
 
     #[test]
-    fn brand_names_are_escaped_in_html() {
-        let entry = NewWaitlistEntry {
-            email: Email::parse("brand@example.com").unwrap(),
-            role: Role::Brand,
-            instagram_handle: None,
-            brand_name: Some("<script>alert(1)</script> & Co".into()),
-            city: None,
-        };
-        let email = waitlist_confirmation(&entry, "DealPakki", &site());
+    fn verify_email_has_link_in_both_languages() {
+        let to = Email::parse("team@chai.pk").unwrap();
+        let link = "http://localhost:3000/verify-email?token=abc";
+        let email = verify_email(&ctx(&to, Some("Chai Co.")), link);
+        assert_eq!(email.to.as_str(), "team@chai.pk");
+        assert_eq!(email.subject, "Confirm your email for DealPakki");
+        assert!(email.text_body.contains("Hi Chai Co.!"));
+        assert!(email.text_body.contains("Assalam-o-Alaikum Chai Co.!"));
+        assert_eq!(email.text_body.matches(link).count(), 2);
+        assert!(email.text_body.contains("24 hours"));
+        assert!(email.text_body.contains("24 ghante"));
+        let html = email.html_body.unwrap();
+        assert!(html.contains(r#"href="http://localhost:3000/verify-email?token=abc""#));
+    }
+
+    #[test]
+    fn reset_email_mentions_one_hour() {
+        let to = Email::parse("team@chai.pk").unwrap();
+        let email = password_reset(&ctx(&to, None), "http://x.pk/reset-password?token=t");
+        assert_eq!(email.subject, "Reset your DealPakki password");
+        assert!(email.text_body.starts_with("Hi!\n"));
+        assert!(email.text_body.contains("1 hour"));
+        assert!(email.text_body.contains("1 ghante"));
+        assert!(
+            email
+                .text_body
+                .contains("http://x.pk/reset-password?token=t")
+        );
+    }
+
+    #[test]
+    fn names_are_escaped_in_html() {
+        let to = Email::parse("brand@example.com").unwrap();
+        let email = verify_email(
+            &ctx(&to, Some("<script>alert(1)</script> & Co")),
+            "http://localhost:3000/verify-email?token=a&b",
+        );
         let html = email.html_body.unwrap();
         assert!(!html.contains("<script>"));
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp; Co"));
-        assert!(
-            email
-                .text_body
-                .contains("<script>alert(1)</script> & Co save ho gaya hai")
-        );
-        assert_eq!(email.to.as_str(), "brand@example.com");
+        assert!(html.contains("token=a&amp;b"));
+        assert!(email.text_body.contains("<script>alert(1)</script> & Co"));
     }
 
     #[test]
-    fn creator_email_mentions_handle_in_both_languages() {
-        let entry = NewWaitlistEntry {
-            email: Email::parse("sana@example.com").unwrap(),
-            role: Role::Creator,
-            instagram_handle: Some("sana.styles".into()),
-            brand_name: None,
-            city: None,
-        };
-        let email = waitlist_confirmation(&entry, "DealPakki", &site());
-        assert!(email.subject.contains("waitlist"));
-        assert!(email.text_body.contains("Hey @sana.styles!"));
-        assert!(
-            email
-                .text_body
-                .contains("Aap ka handle @sana.styles save ho gaya hai")
-        );
-        assert!(email.text_body.contains("http://localhost:3000\n"));
+    fn copy_has_no_em_dashes() {
+        let to = Email::parse("brand@example.com").unwrap();
+        for email in [
+            verify_email(&ctx(&to, None), "http://l/v"),
+            password_reset(&ctx(&to, None), "http://l/r"),
+        ] {
+            assert!(!email.text_body.contains('\u{2014}'));
+            assert!(!email.html_body.unwrap().contains('\u{2014}'));
+        }
     }
 }

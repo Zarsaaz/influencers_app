@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO users (id, role, email, password_hash, email_verified_at)\n        VALUES ($1, 'admin', $2::text::citext, $3, now())\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7494711a6a90e50951e8205c22ed09b8f30cd0365edd6e3f262d1a0635344134"
+}

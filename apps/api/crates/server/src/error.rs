@@ -60,7 +60,7 @@ impl Problem {
     pub fn for_status(status: StatusCode) -> Self {
         let (code, detail) = match status {
             StatusCode::BAD_REQUEST => ("bad_request", "The request could not be understood."),
-            StatusCode::UNAUTHORIZED => ("unauthorized", "You need to sign in to do that."),
+            StatusCode::UNAUTHORIZED => ("unauthenticated", "You need to sign in to do that."),
             StatusCode::FORBIDDEN => ("forbidden", "You are not allowed to do that."),
             StatusCode::NOT_FOUND => ("not_found", "There is nothing here."),
             StatusCode::METHOD_NOT_ALLOWED => (
@@ -115,6 +115,62 @@ impl IntoResponse for Problem {
     }
 }
 
+/// Specific reasons for a 403. Each has a stable `code`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Forbidden {
+    /// `forbidden`: the caller's role may not do this.
+    NotAllowed,
+    /// `email_unverified`: a brand must verify its email first.
+    EmailUnverified,
+    /// `account_suspended`: the account is suspended.
+    AccountSuspended,
+    /// `bad_origin`: a state-changing request without our `Origin` (CSRF defence).
+    BadOrigin,
+}
+
+impl Forbidden {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::NotAllowed => "forbidden",
+            Self::EmailUnverified => "email_unverified",
+            Self::AccountSuspended => "account_suspended",
+            Self::BadOrigin => "bad_origin",
+        }
+    }
+
+    pub const fn detail(self) -> &'static str {
+        match self {
+            Self::NotAllowed => "You are not allowed to do that.",
+            Self::EmailUnverified => "Verify your email address first. We sent you a link.",
+            Self::AccountSuspended => {
+                "This account is suspended. Contact support if you think this is a mistake."
+            }
+            Self::BadOrigin => "This request did not come from the DealPakki website.",
+        }
+    }
+}
+
+/// Specific reasons for a 409. Each has a stable `code`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Conflict {
+    /// `email_taken`: another account already uses this email.
+    EmailTaken,
+}
+
+impl Conflict {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::EmailTaken => "email_taken",
+        }
+    }
+
+    pub const fn detail(self) -> &'static str {
+        match self {
+            Self::EmailTaken => "An account with this email already exists. Try signing in.",
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     #[error(transparent)]
@@ -133,6 +189,19 @@ pub enum AppError {
     BadRequest(String),
     #[error("not found")]
     NotFound,
+    /// No valid session (401 `unauthenticated`).
+    #[error("authentication required")]
+    Unauthenticated,
+    /// Wrong email or password; same for unknown emails (401 `invalid_credentials`).
+    #[error("invalid credentials")]
+    InvalidCredentials,
+    /// An expired, used or unknown email token (400 `invalid_token`).
+    #[error("invalid email token")]
+    InvalidToken,
+    #[error("forbidden: {}", .0.code())]
+    Forbidden(Forbidden),
+    #[error("conflict: {}", .0.code())]
+    Conflict(Conflict),
     #[error("rate limited, retry after {retry_after_secs}s")]
     RateLimited { retry_after_secs: u64 },
     #[error("dependency unavailable: {0}")]
@@ -147,7 +216,12 @@ impl AppError {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::Validation(_) | Self::InvalidBody(_) => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::MalformedJson(_) | Self::BadRequest(_) => StatusCode::BAD_REQUEST,
+            Self::MalformedJson(_) | Self::BadRequest(_) | Self::InvalidToken => {
+                StatusCode::BAD_REQUEST
+            }
+            Self::Unauthenticated | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
+            Self::Forbidden(_) => StatusCode::FORBIDDEN,
+            Self::Conflict(_) => StatusCode::CONFLICT,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -179,6 +253,18 @@ impl AppError {
             Self::MalformedJson(detail) => Problem::new(status, "invalid_json", detail.clone()),
             Self::InvalidBody(detail) => Problem::new(status, "invalid_body", detail.clone()),
             Self::BadRequest(detail) => Problem::new(status, "bad_request", detail.clone()),
+            Self::InvalidCredentials => Problem::new(
+                status,
+                "invalid_credentials",
+                "That email and password don't match. Try again.",
+            ),
+            Self::InvalidToken => Problem::new(
+                status,
+                "invalid_token",
+                "This link is invalid or has expired. Request a new one.",
+            ),
+            Self::Forbidden(reason) => Problem::new(status, reason.code(), reason.detail()),
+            Self::Conflict(reason) => Problem::new(status, reason.code(), reason.detail()),
             // Server-side failures never leak internals; details go to the logs only.
             _ => Problem::for_status(status),
         }
@@ -250,6 +336,66 @@ mod tests {
         assert_eq!(body["code"], "internal_error");
         assert!(!body.to_string().contains("secret"));
         assert!(body.get("errors").is_none());
+    }
+
+    #[tokio::test]
+    async fn auth_errors_have_stable_codes() {
+        for (error, status, code) in [
+            (
+                AppError::Unauthenticated,
+                StatusCode::UNAUTHORIZED,
+                "unauthenticated",
+            ),
+            (
+                AppError::InvalidCredentials,
+                StatusCode::UNAUTHORIZED,
+                "invalid_credentials",
+            ),
+            (
+                AppError::InvalidToken,
+                StatusCode::BAD_REQUEST,
+                "invalid_token",
+            ),
+            (
+                AppError::Forbidden(Forbidden::NotAllowed),
+                StatusCode::FORBIDDEN,
+                "forbidden",
+            ),
+            (
+                AppError::Forbidden(Forbidden::EmailUnverified),
+                StatusCode::FORBIDDEN,
+                "email_unverified",
+            ),
+            (
+                AppError::Forbidden(Forbidden::AccountSuspended),
+                StatusCode::FORBIDDEN,
+                "account_suspended",
+            ),
+            (
+                AppError::Forbidden(Forbidden::BadOrigin),
+                StatusCode::FORBIDDEN,
+                "bad_origin",
+            ),
+            (
+                AppError::Conflict(Conflict::EmailTaken),
+                StatusCode::CONFLICT,
+                "email_taken",
+            ),
+        ] {
+            let (actual_status, headers, body) = render(error).await;
+            assert_eq!(actual_status, status, "{code}");
+            assert_eq!(headers[header::CONTENT_TYPE], PROBLEM_JSON);
+            assert_eq!(body["code"], code);
+            assert!(body["detail"].as_str().is_some_and(|d| !d.is_empty()));
+        }
+    }
+
+    #[test]
+    fn framework_401_uses_the_unauthenticated_code() {
+        assert_eq!(
+            Problem::for_status(StatusCode::UNAUTHORIZED).code,
+            "unauthenticated"
+        );
     }
 
     #[tokio::test]

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE users\n        SET password_hash = $2,\n            email_verified_at = CASE\n                WHEN $3 AND email IS NOT NULL THEN COALESCE(email_verified_at, now())\n                ELSE email_verified_at\n            END\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2fad15553942dc776281c8ea0a4b86b375a602af55a832dda22725538b91f206"
+}

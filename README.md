@@ -7,7 +7,7 @@ A marketplace for Pakistan's micro-creators (2k–50k followers) and the small b
 | Website | Next.js 16 · TypeScript · Tailwind CSS v4 · Motion (`apps/web`) |
 | API | Rust · Axum 0.8 · sqlx 0.9 (Postgres) · Redis (`apps/api`) |
 | Local services | Postgres 17 · Redis 7 · Mailpit (`infra/docker-compose.yml`) |
-| Plan | [`docs/PLAN.md`](docs/PLAN.md) (Roman Urdu) |
+| Plan | [`docs/PLAN.md`](docs/PLAN.md) (Roman Urdu) · v1 contract: [`docs/SPEC.md`](docs/SPEC.md) |
 
 ## Run it on your computer
 
@@ -45,7 +45,7 @@ Without Docker (Linux / cloud sessions), run `./scripts/cloud-services.sh` to st
 │   │       ├── components/
 │   │       │   ├── ui/          primitives: Box, buttons, Sticker, motion, confetti
 │   │       │   └── layout/      nav, footer, wordmark
-│   │       ├── features/        feature folders: landing/, waitlist/
+│   │       ├── features/        feature folders: landing/, auth/, …
 │   │       ├── i18n/            copy.ts — every string in English + Roman Urdu
 │   │       └── lib/             helpers: cn, fonts, site config, contrast
 │   └── api/                     Rust API (Cargo workspace)
@@ -58,6 +58,7 @@ Without Docker (Linux / cloud sessions), run `./scripts/cloud-services.sh` to st
 ├── infra/docker-compose.yml     Postgres, Redis, Mailpit for Docker Desktop
 ├── scripts/cloud-services.sh    same services natively (no Docker)
 ├── docs/PLAN.md                 product plan (Roman Urdu)
+├── docs/SPEC.md                 v1 contract: API, data model, flows
 ├── .claude/skills/              local-up · design-system · axum-conventions · security-checklist · impeccable
 └── .github/workflows/ci.yml     web + API checks on every push / PR
 ```

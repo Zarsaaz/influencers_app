@@ -1,6 +1,7 @@
+pub mod auth;
 pub mod health;
+pub mod me;
 pub mod meta;
-pub mod waitlist;
 
 use utoipa_axum::router::OpenApiRouter;
 
@@ -11,5 +12,6 @@ pub fn api(state: &AppState) -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(health::router())
         .merge(meta::router())
-        .merge(waitlist::router(state))
+        .merge(auth::router(state))
+        .merge(me::router())
 }

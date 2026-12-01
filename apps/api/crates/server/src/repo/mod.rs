@@ -1,4 +1,9 @@
 //! Database access. All SQL is compile-time checked with `sqlx::query!` macros
-//! (offline metadata lives in `backend/.sqlx`, refreshed with `cargo sqlx prepare --workspace`).
+//! (offline metadata lives in `apps/api/.sqlx`, refreshed with `cargo sqlx prepare --workspace`).
+//!
+//! Functions take `impl PgExecutor<'e>` so they work with a pool or inside a transaction.
 
-pub mod waitlist;
+pub mod audit;
+pub mod email_tokens;
+pub mod profiles;
+pub mod users;

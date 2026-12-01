@@ -1,0 +1,180 @@
+//! `server create-admin --email <e> --password <p>`: creates an admin account, or resets
+//! an existing admin's password (SPEC §1, §13). There is no public admin signup.
+
+use std::fmt;
+
+use domain::account::{parse_email, parse_new_password};
+use domain::{Role, ValidationErrors};
+use serde_json::json;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::auth::password;
+use crate::repo;
+
+/// What `create_admin` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreateAdminOutcome {
+    Created(Uuid),
+    /// The admin existed: password replaced, email verified, account active again.
+    Updated(Uuid),
+}
+
+impl CreateAdminOutcome {
+    pub const fn user_id(self) -> Uuid {
+        match self {
+            Self::Created(id) | Self::Updated(id) => id,
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CreateAdminError {
+    #[error("invalid input: {}", describe(.0))]
+    Invalid(#[from] ValidationErrors),
+    #[error("that email already belongs to a {0} account; admins need their own email")]
+    EmailInUse(Role),
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+    #[error(transparent)]
+    Internal(#[from] anyhow::Error),
+}
+
+fn describe(errors: &ValidationErrors) -> String {
+    errors
+        .iter()
+        .map(|e| format!("{}: {}", e.field, e.message))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// Creates (or resets) an admin with a verified email. Validates the email and the
+/// password rules first. Writes an `audit_log` entry either way.
+pub async fn create_admin(
+    db: &PgPool,
+    email: &str,
+    password: &str,
+) -> Result<CreateAdminOutcome, CreateAdminError> {
+    let mut errors = ValidationErrors::new();
+    let email = parse_email("email", email)
+        .map_err(|e| errors.merge(e))
+        .ok();
+    let password = parse_new_password("password", password)
+        .map_err(|e| errors.merge(e))
+        .ok();
+    let (Some(email), Some(password)) = (email, password) else {
+        return Err(errors.into());
+    };
+    let password_hash = password::hash(password).await?;
+
+    let mut tx = db.begin().await?;
+    let outcome = match repo::users::find_by_email_for_update(&mut *tx, email.as_str()).await? {
+        Some((id, role)) if role == Role::Admin.as_str() => {
+            repo::users::reset_admin(&mut *tx, id, &password_hash).await?;
+            CreateAdminOutcome::Updated(id)
+        }
+        Some((_, role)) => {
+            let role = role.parse().map_err(anyhow::Error::new)?;
+            return Err(CreateAdminError::EmailInUse(role));
+        }
+        None => {
+            let id = Uuid::now_v7();
+            repo::users::insert_admin(&mut *tx, id, email.as_str(), &password_hash).await?;
+            CreateAdminOutcome::Created(id)
+        }
+    };
+    let action = match outcome {
+        CreateAdminOutcome::Created(_) => "admin.create",
+        CreateAdminOutcome::Updated(_) => "admin.reset_password",
+    };
+    repo::audit::record(
+        &mut *tx,
+        None,
+        action,
+        Some(("user", outcome.user_id())),
+        &json!({"source": "cli"}),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(outcome)
+}
+
+/// Parsed `create-admin` arguments.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CreateAdminArgs {
+    pub email: String,
+    pub password: String,
+}
+
+impl fmt::Debug for CreateAdminArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CreateAdminArgs").finish_non_exhaustive()
+    }
+}
+
+pub const CREATE_ADMIN_USAGE: &str =
+    "usage: server create-admin --email <email> --password <password>";
+
+impl CreateAdminArgs {
+    /// Parses `--email <e> --password <p>` (also `--email=<e>`), in any order.
+    pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Self, String> {
+        let mut email = None;
+        let mut password = None;
+        let mut args = args.into_iter();
+        while let Some(arg) = args.next() {
+            let (flag, inline) = match arg.split_once('=') {
+                Some((flag, value)) => (flag.to_owned(), Some(value.to_owned())),
+                None => (arg, None),
+            };
+            let slot = match flag.as_str() {
+                "--email" => &mut email,
+                "--password" => &mut password,
+                other => return Err(format!("unknown argument `{other}`\n{CREATE_ADMIN_USAGE}")),
+            };
+            let value = inline
+                .or_else(|| args.next())
+                .ok_or_else(|| format!("{flag} needs a value\n{CREATE_ADMIN_USAGE}"))?;
+            *slot = Some(value);
+        }
+        match (email, password) {
+            (Some(email), Some(password)) => Ok(Self { email, password }),
+            _ => Err(CREATE_ADMIN_USAGE.to_owned()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(raw: &[&str]) -> Result<CreateAdminArgs, String> {
+        CreateAdminArgs::parse(raw.iter().map(|s| (*s).to_owned()))
+    }
+
+    #[test]
+    fn parses_flags_in_any_order() {
+        let parsed = args(&["--password", "p w", "--email", "a@b.pk"]).unwrap();
+        assert_eq!(parsed.email, "a@b.pk");
+        assert_eq!(parsed.password, "p w");
+        let parsed = args(&["--email=a@b.pk", "--password=x=y"]).unwrap();
+        assert_eq!(parsed.password, "x=y");
+    }
+
+    #[test]
+    fn reports_missing_or_unknown_flags() {
+        assert!(args(&[]).unwrap_err().contains("usage"));
+        assert!(args(&["--email", "a@b.pk"]).unwrap_err().contains("usage"));
+        assert!(args(&["--email"]).unwrap_err().contains("needs a value"));
+        assert!(
+            args(&["--role", "admin"])
+                .unwrap_err()
+                .contains("unknown argument")
+        );
+    }
+
+    #[test]
+    fn debug_output_hides_the_password() {
+        let parsed = args(&["--email", "a@b.pk", "--password", "hunter2-secret"]).unwrap();
+        assert!(!format!("{parsed:?}").contains("hunter2"));
+    }
+}

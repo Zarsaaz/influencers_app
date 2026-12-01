@@ -15,6 +15,7 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::task::TaskTracker;
 
+use crate::auth::SessionStore;
 use crate::config::{Config, DatabaseConfig, ProviderMode};
 use crate::rate_limit::RateLimiter;
 
@@ -27,6 +28,8 @@ pub struct AppStateInner {
     pub db: PgPool,
     pub redis: ConnectionManager,
     pub rate_limiter: RateLimiter,
+    /// Server-side sessions (Redis). Lookups fail closed.
+    pub sessions: SessionStore,
     pub mailer: Arc<dyn Mailer>,
     pub instagram: Arc<dyn InstagramProvider>,
     pub payments: Arc<dyn PaymentProvider>,
@@ -53,6 +56,7 @@ impl AppState {
         let payments = build_payments(&config)?;
         Ok(Self(Arc::new(AppStateInner {
             rate_limiter: RateLimiter::new(redis.clone()),
+            sessions: SessionStore::new(redis.clone()),
             config,
             db,
             redis,

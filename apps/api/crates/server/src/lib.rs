@@ -1,5 +1,7 @@
 //! HTTP API for the DealPakki platform.
 
+pub mod admin;
+pub mod auth;
 pub mod client_ip;
 pub mod config;
 pub mod emails;
@@ -24,6 +26,7 @@ use tokio::net::TcpListener;
 use utoipa::OpenApi as _;
 use utoipa_axum::router::OpenApiRouter;
 
+use crate::auth::csrf::AllowedOrigin;
 use crate::config::Config;
 use crate::error::AppError;
 use crate::state::AppState;
@@ -37,9 +40,14 @@ pub fn router(state: &AppState) -> anyhow::Result<Router> {
         .merge(routes::api(state))
         .split_for_parts();
     let docs = openapi::docs_router(&spec, state.config.app_env.is_development())?;
+    let csrf = AllowedOrigin(state.config.app_origin().into());
     let router = api
         .merge(docs)
         .fallback(|| async { AppError::NotFound })
+        .layer(axum::middleware::from_fn_with_state(
+            csrf,
+            auth::csrf::guard,
+        ))
         .with_state(state.clone());
     middleware::apply(router, &state.config)
 }
@@ -64,10 +72,8 @@ pub fn load_dotenv() -> Result<Option<PathBuf>, String> {
     Ok(None)
 }
 
-/// Connects to dependencies, runs migrations and serves until SIGINT/SIGTERM.
-pub async fn run(config: Config) -> anyhow::Result<()> {
-    let config = Arc::new(config);
-
+/// Connects to Postgres and applies migrations (unless `RUN_MIGRATIONS=false`).
+pub async fn connect_and_migrate(config: &Config) -> anyhow::Result<sqlx::PgPool> {
     let db = state::connect_postgres(&config.database).await?;
     if config.database.run_migrations {
         MIGRATOR
@@ -76,6 +82,14 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             .context("failed to apply database migrations")?;
         tracing::info!("database migrations applied");
     }
+    Ok(db)
+}
+
+/// Connects to dependencies, runs migrations and serves until SIGINT/SIGTERM.
+pub async fn run(config: Config) -> anyhow::Result<()> {
+    let config = Arc::new(config);
+
+    let db = connect_and_migrate(&config).await?;
 
     let redis = state::connect_redis(&config.redis_url)?;
     warn_if_redis_unreachable(&redis).await;
@@ -118,9 +132,11 @@ async fn warn_if_redis_unreachable(redis: &redis::aio::ConnectionManager) {
     match tokio::time::timeout(Duration::from_secs(3), ping).await {
         Ok(Ok(_)) => tracing::info!("redis reachable"),
         Ok(Err(error)) => {
-            tracing::warn!(%error, "redis unreachable at startup; rate limits will fail open");
+            tracing::warn!(%error, "redis unreachable at startup; sign-in and sessions answer 503 until it is back");
         }
-        Err(_) => tracing::warn!("redis did not answer at startup; rate limits will fail open"),
+        Err(_) => tracing::warn!(
+            "redis did not answer at startup; sign-in and sessions answer 503 until it is back"
+        ),
     }
 }
 

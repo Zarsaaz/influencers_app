@@ -28,7 +28,7 @@ For critique, polish, audit or new screens, also use the vendored **impeccable**
 | `components/ui/` | Primitives: `box.tsx`, `button.ts`, `sticker.tsx`, `motion.tsx`, `confetti.tsx` |
 | `components/layout/` | `site-nav.tsx`, `site-footer.tsx`, `wordmark.tsx` |
 | `components/providers.tsx` | Theme + language + MotionConfig |
-| `features/<feature>/` | Feature sections and their logic, e.g. `landing/`, `waitlist/` |
+| `features/<feature>/` | Feature sections and their logic, e.g. `landing/`, `auth/` |
 | `i18n/copy.ts` | Every user-facing string, `en` and `ur` (Roman Urdu) |
 | `lib/` | Framework-free helpers: `cn`, `fonts`, `site` config, `contrast` |
 

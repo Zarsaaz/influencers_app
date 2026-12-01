@@ -17,7 +17,7 @@ Cargo workspace, edition 2024, resolver 3.
 
 | Crate | Owns | Must not |
 |---|---|---|
-| `crates/domain` | Business types and rules: `Email`, `Role`, `Paisa` (money as `i64`), validation, input→validated types (e.g. `WaitlistSignup::validate() -> NewWaitlistEntry`) | Depend on axum, sqlx, tokio or any I/O |
+| `crates/domain` | Business types and rules: `Email`, `Role`, `Paisa` (money as `i64`), validation, input→validated types (e.g. `BrandSignup::validate() -> NewBrand`) | Depend on axum, sqlx, tokio or any I/O |
 | `crates/integrations` | Outside world behind traits: `Mailer` (SMTP + `InMemoryMailer`), `InstagramProvider`, `PaymentProvider`, each with a `Mock*` | Know about HTTP routes or the database |
 | `crates/server` | HTTP: config, telemetry, state, middleware, error mapping, extractors, rate limits, `repo/` (SQL), `routes/`, `emails.rs`, OpenAPI | Hold business rules that belong in `domain` |
 
@@ -69,7 +69,7 @@ Cargo workspace, edition 2024, resolver 3.
 
 ## Logging
 
-- Use `tracing` with structured fields: `tracing::info!(waitlist_id = %id, "...")`. No `println!`.
+- Use `tracing` with structured fields: `tracing::info!(deal_id = %id, "...")`. No `println!`.
 - Never log secrets, tokens, full emails or phone numbers.
 
 ## Money

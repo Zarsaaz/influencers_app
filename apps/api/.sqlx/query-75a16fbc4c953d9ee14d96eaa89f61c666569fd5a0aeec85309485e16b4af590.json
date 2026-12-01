@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE users\n        SET password_hash = $2,\n            email_verified_at = COALESCE(email_verified_at, now()),\n            status = 'active',\n            suspended_reason = NULL\n        WHERE id = $1 AND role = 'admin'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75a16fbc4c953d9ee14d96eaa89f61c666569fd5a0aeec85309485e16b4af590"
+}

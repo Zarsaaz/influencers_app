@@ -41,6 +41,12 @@ impl AppEnv {
         matches!(self, Self::Development)
     }
 
+    /// Whether cookies must carry `Secure`. Local development and tests run on plain
+    /// `http://localhost`, where browsers would drop a `Secure` cookie.
+    pub const fn secure_cookies(self) -> bool {
+        !matches!(self, Self::Development | Self::Test)
+    }
+
     /// Environments that serve real users and must never run on dev defaults.
     pub const fn is_deployed(self) -> bool {
         matches!(self, Self::Staging | Self::Production)
@@ -130,7 +136,8 @@ pub struct InstagramConfig {
 #[derive(Debug)]
 pub struct Config {
     pub app_env: AppEnv,
-    /// Public URL of the website; its origin is the only one allowed by CORS.
+    /// Public URL of the website. Its origin is the only one allowed by CORS and the
+    /// CSRF check, and email links point at it.
     pub app_base_url: Url,
     pub bind_addr: SocketAddr,
     pub database: DatabaseConfig,
@@ -150,6 +157,15 @@ impl Config {
     /// `scheme://host[:port]` of [`Self::app_base_url`], as browsers send it in `Origin`.
     pub fn app_origin(&self) -> String {
         self.app_base_url.origin().ascii_serialization()
+    }
+
+    /// Absolute website URL for `path_and_query` (e.g. `/verify-email?token=…`).
+    pub fn app_url(&self, path_and_query: &str) -> String {
+        format!(
+            "{}/{}",
+            self.app_base_url.as_str().trim_end_matches('/'),
+            path_and_query.trim_start_matches('/')
+        )
     }
 
     /// Loads configuration from the process environment.
@@ -485,6 +501,28 @@ mod tests {
         assert_eq!(config.smtp.security, SmtpSecurity::None);
         assert_eq!(config.instagram.app_id, None);
         assert_eq!(config.token_encryption_key.expose_secret().len(), 32);
+    }
+
+    #[test]
+    fn cookies_are_secure_outside_local_environments() {
+        assert!(!AppEnv::Development.secure_cookies());
+        assert!(!AppEnv::Test.secure_cookies());
+        assert!(AppEnv::Staging.secure_cookies());
+        assert!(AppEnv::Production.secure_cookies());
+    }
+
+    #[test]
+    fn app_url_joins_paths() {
+        let mut vars = base();
+        assert_eq!(
+            load(&vars).unwrap().app_url("/verify-email?token=abc"),
+            "http://localhost:3000/verify-email?token=abc"
+        );
+        vars.insert("APP_BASE_URL", "https://dealpakki.pk/".into());
+        assert_eq!(
+            load(&vars).unwrap().app_url("reset-password?token=abc"),
+            "https://dealpakki.pk/reset-password?token=abc"
+        );
     }
 
     #[test]

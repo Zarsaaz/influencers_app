@@ -4,8 +4,10 @@ use axum::Router;
 use axum::http::{HeaderValue, header};
 use axum::response::{Html, IntoResponse};
 use axum::routing::get;
-use utoipa::OpenApi;
+use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
+use utoipa::{Modify, OpenApi};
 
+use crate::auth::SESSION_COOKIE;
 use crate::error::{Problem, ProblemFieldError};
 use crate::state::AppState;
 
@@ -22,11 +24,30 @@ pub const DOCS_UI_PATH: &str = "/api/docs";
     tags(
         (name = "health", description = "Liveness and readiness probes"),
         (name = "meta", description = "Service metadata"),
-        (name = "waitlist", description = "Pre-launch waitlist"),
+        (name = "auth", description = "Brand signup, password sign-in, email verification and password reset"),
+        (name = "me", description = "The signed-in account"),
     ),
-    components(schemas(Problem, ProblemFieldError))
+    components(schemas(Problem, ProblemFieldError)),
+    modifiers(&SessionCookieAuth)
 )]
 pub struct ApiDoc;
+
+/// Documents the `dp_session` cookie as the `session` security scheme.
+struct SessionCookieAuth;
+
+impl Modify for SessionCookieAuth {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        let components = openapi.components.get_or_insert_with(Default::default);
+        components.add_security_scheme(
+            "session",
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::with_description(
+                SESSION_COOKIE,
+                "HttpOnly session cookie set by sign-in/signup. State-changing requests \
+                 must also send `Origin` (or `Referer`) matching the website.",
+            ))),
+        );
+    }
+}
 
 /// Serves the spec as JSON, plus an interactive reference UI when `interactive`.
 pub fn docs_router(

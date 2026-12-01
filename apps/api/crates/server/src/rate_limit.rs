@@ -2,9 +2,14 @@
 //!
 //! Each `(policy, subject)` pair gets a Redis counter that is incremented and given
 //! a TTL atomically by a small Lua script. When Redis is unreachable each policy
-//! chooses to fail *open* (allow, log a warning: right for low-risk public forms such
-//! as the waitlist, where availability matters more than strict limits) or *closed*
-//! (reject with 503: right for expensive or abuse-prone endpoints such as login).
+//! chooses to fail *open* (allow, log a warning: right for low-risk features such as
+//! chat, where availability matters more than strict limits) or *closed* (reject with
+//! 503: right for auth, payments and offers).
+//!
+//! Two ways to apply a policy:
+//! - per client IP, before the body is parsed: the [`guard`] middleware;
+//! - per account or email, inside a handler: [`RateLimiter::enforce`] with a subject
+//!   such as a user id or [`hashed_subject`] of an email.
 
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -13,6 +18,7 @@ use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use redis::aio::ConnectionManager;
+use sha2::{Digest as _, Sha256};
 
 use crate::client_ip;
 use crate::error::AppError;
@@ -53,13 +59,60 @@ pub struct RateLimitPolicy {
     pub on_backend_error: FailureMode,
 }
 
-/// `POST /api/v1/waitlist`: 5 requests per minute per client IP.
-pub const WAITLIST: RateLimitPolicy = RateLimitPolicy {
-    name: "waitlist",
-    max_requests: 5,
-    window: Duration::from_mins(1),
-    on_backend_error: FailureMode::Open,
+/// `POST /api/v1/auth/signin`: 10 per 15 minutes per client IP.
+pub const SIGNIN_IP: RateLimitPolicy = RateLimitPolicy {
+    name: "signin_ip",
+    max_requests: 10,
+    window: Duration::from_mins(15),
+    on_backend_error: FailureMode::Closed,
 };
+
+/// `POST /api/v1/auth/signin`: 5 per 15 minutes per email address.
+pub const SIGNIN_EMAIL: RateLimitPolicy = RateLimitPolicy {
+    name: "signin_email",
+    max_requests: 5,
+    window: Duration::from_mins(15),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/auth/brand/signup`: 5 per hour per client IP.
+pub const SIGNUP_IP: RateLimitPolicy = RateLimitPolicy {
+    name: "signup_ip",
+    max_requests: 5,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/auth/forgot-password`: 3 per hour per email address.
+pub const FORGOT_PASSWORD_EMAIL: RateLimitPolicy = RateLimitPolicy {
+    name: "forgot_password_email",
+    max_requests: 3,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/auth/resend-verification`: 3 per hour per user.
+pub const RESEND_VERIFICATION_USER: RateLimitPolicy = RateLimitPolicy {
+    name: "resend_verification_user",
+    max_requests: 3,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/me/password`: 5 per 15 minutes per user, so a stolen session can't be
+/// used to brute-force the current password (same budget as sign-in per email).
+pub const PASSWORD_CHANGE_USER: RateLimitPolicy = RateLimitPolicy {
+    name: "password_change_user",
+    max_requests: 5,
+    window: Duration::from_mins(15),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// Rate-limit subject for personal data such as an email address: its SHA-256 (hex),
+/// so Redis keys never contain the raw value.
+pub fn hashed_subject(value: &str) -> String {
+    hex::encode(Sha256::digest(value.as_bytes()))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
@@ -175,5 +228,43 @@ pub async fn guard(State(guard): State<Guard>, request: Request, next: Next) -> 
     match guard.limiter.enforce(guard.policy, &subject).await {
         Ok(()) => next.run(request).await,
         Err(error) => error.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hashed_subjects_hide_the_value() {
+        let subject = hashed_subject("brand@example.com");
+        assert_eq!(subject.len(), 64);
+        assert!(!subject.contains("brand"));
+        assert_eq!(subject, hashed_subject("brand@example.com"));
+        assert_ne!(subject, hashed_subject("other@example.com"));
+    }
+
+    #[test]
+    fn auth_policies_fail_closed_and_have_unique_names() {
+        let policies = [
+            SIGNIN_IP,
+            SIGNIN_EMAIL,
+            SIGNUP_IP,
+            FORGOT_PASSWORD_EMAIL,
+            RESEND_VERIFICATION_USER,
+            PASSWORD_CHANGE_USER,
+        ];
+        for policy in policies {
+            assert_eq!(
+                policy.on_backend_error,
+                FailureMode::Closed,
+                "{}",
+                policy.name
+            );
+        }
+        let mut names: Vec<_> = policies.iter().map(|p| p.name).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), policies.len());
     }
 }

@@ -1,17 +1,20 @@
-//! End-to-end tests of the HTTP API against the real router.
+//! Cross-cutting HTTP behaviour (health, docs, errors, headers, CORS) and the
+//! database schema invariants.
 
 mod common;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
-use common::{APP_ORIGIN, DEAD_REDIS_URL, spawn_app, spawn_app_with};
-use integrations::{InMemoryMailer, OutgoingEmail};
+use common::{
+    APP_ORIGIN, ApiRequest, DEAD_REDIS_URL, PASSWORD, PROBLEM_JSON, spawn_app, spawn_app_with,
+    unique_email,
+};
+use integrations::InMemoryMailer;
 use serde_json::json;
 use sqlx::PgPool;
+use uuid::Uuid;
 
-const PROBLEM_JSON: &str = "application/problem+json";
-
-// ---------------------------------------------------------------- health / meta
+// ---------------------------------------------------------------- health / meta / docs
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn health_live_is_ok(db: PgPool) {
@@ -65,285 +68,120 @@ async fn openapi_document_is_served(db: PgPool) {
         "/health/live",
         "/health/ready",
         "/api/v1/meta",
-        "/api/v1/waitlist",
+        "/api/v1/auth/brand/signup",
+        "/api/v1/auth/signin",
+        "/api/v1/auth/signout",
+        "/api/v1/auth/verify-email",
+        "/api/v1/auth/resend-verification",
+        "/api/v1/auth/forgot-password",
+        "/api/v1/auth/reset-password",
+        "/api/v1/me",
+        "/api/v1/me/password",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
+    assert!(doc["paths"].get("/api/v1/waitlist").is_none());
+    for schema in [
+        "Me",
+        "MeUser",
+        "BrandProfile",
+        "CreatorProfile",
+        "InstagramAccount",
+        "Wallet",
+        "Pass",
+        "Problem",
+    ] {
+        assert!(
+            doc["components"]["schemas"].get(schema).is_some(),
+            "missing schema {schema}"
+        );
+    }
+    let session = &doc["components"]["securitySchemes"]["session"];
+    assert_eq!(session["type"], "apiKey");
+    assert_eq!(session["in"], "cookie");
+    assert_eq!(session["name"], "dp_session");
+    let tags: Vec<&str> = doc["tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert_eq!(tags, ["health", "meta", "auth", "me"]);
     // The interactive UI is development-only.
     assert_eq!(app.get("/api/docs").await.status, StatusCode::NOT_FOUND);
 }
 
-// ---------------------------------------------------------------- waitlist
+// ---------------------------------------------------------------- request handling
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn waitlist_creator_signup_is_stored_and_confirmed(db: PgPool) {
+async fn malformed_json_is_problem_json(db: PgPool) {
     let app = spawn_app(db).await;
     let res = app
-        .join_waitlist(json!({
-            "email": "  Sana.Khan@Example.com ",
-            "role": "creator",
-            "instagram_handle": "@Sana.Styles",
-            "city": " Lahore "
-        }))
+        .call(ApiRequest::post("/api/v1/auth/signin").raw("application/json", "{\"email\": "))
         .await;
-    assert_eq!(res.status, StatusCode::ACCEPTED);
-    assert_eq!(res.json(), json!({"ok": true}));
+    res.assert_problem(StatusCode::BAD_REQUEST, "invalid_json");
 
-    let row: (
-        uuid::Uuid,
-        String,
-        String,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    ) = sqlx::query_as(
-        "SELECT id, email::text, role, instagram_handle, brand_name, city FROM waitlist_entries",
-    )
-    .fetch_one(&app.db)
-    .await
-    .unwrap();
-    assert_eq!(row.0.get_version_num(), 7, "ids are UUIDv7");
-    assert_eq!(row.1, "sana.khan@example.com");
-    assert_eq!(row.2, "creator");
-    assert_eq!(row.3.as_deref(), Some("sana.styles"));
-    assert_eq!(row.4, None);
-    assert_eq!(row.5.as_deref(), Some("Lahore"));
-
-    app.settle().await;
-    let sent = app.mailer.sent();
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].to.as_str(), "sana.khan@example.com");
-    assert!(sent[0].subject.contains("waitlist"));
-    assert!(sent[0].text_body.contains("@sana.styles"));
-    assert!(sent[0].text_body.contains("Assalam-o-Alaikum"));
-    assert!(sent[0].html_body.is_some());
+    let res = app
+        .call(ApiRequest::post("/api/v1/auth/signin").raw("application/json", "[1, 2, 3]"))
+        .await;
+    res.assert_problem(StatusCode::UNPROCESSABLE_ENTITY, "invalid_body");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn waitlist_brand_signup_is_stored(db: PgPool) {
+async fn requests_need_a_json_content_type(db: PgPool) {
     let app = spawn_app(db).await;
     let res = app
-        .join_waitlist(json!({"email": "team@chai.pk", "role": "brand", "brand_name": "Chai Co."}))
-        .await;
-    assert_eq!(res.status, StatusCode::ACCEPTED);
-    let brand: Option<String> = sqlx::query_scalar("SELECT brand_name FROM waitlist_entries")
-        .fetch_one(&app.db)
-        .await
-        .unwrap();
-    assert_eq!(brand.as_deref(), Some("Chai Co."));
-    app.settle().await;
-    assert_eq!(app.mailer.sent().len(), 1);
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn waitlist_duplicate_email_is_accepted_silently(db: PgPool) {
-    let app = spawn_app(db).await;
-    let first = app
-        .join_waitlist(
-            json!({"email": "ali@example.com", "role": "creator", "instagram_handle": "ali"}),
+        .call(
+            ApiRequest::post("/api/v1/auth/signin")
+                .raw("text/plain", r#"{"email":"a@b.co","password":"x"}"#),
         )
         .await;
-    assert_eq!(first.status, StatusCode::ACCEPTED);
-
-    // Same address, different case and role: same response, nothing changes.
-    let second = app
-        .join_waitlist(
-            json!({"email": "ALI@Example.com", "role": "brand", "brand_name": "Ali Brand"}),
-        )
-        .await;
-    assert_eq!(second.status, StatusCode::ACCEPTED);
-    assert_eq!(second.body, first.body);
-
-    assert_eq!(app.waitlist_count().await, 1);
-    let role: String = sqlx::query_scalar("SELECT role FROM waitlist_entries")
-        .fetch_one(&app.db)
-        .await
-        .unwrap();
-    assert_eq!(role, "creator");
-
-    app.settle().await;
-    assert_eq!(app.mailer.sent().len(), 1, "no second confirmation email");
+    res.assert_problem(StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn waitlist_validation_errors_are_problem_json(db: PgPool) {
+async fn oversized_bodies_are_rejected(db: PgPool) {
     let app = spawn_app(db).await;
-    let res = app
-        .join_waitlist(json!({"email": "not-an-email", "role": "creator", "city": "x".repeat(61)}))
-        .await;
-    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(res.header("content-type"), Some(PROBLEM_JSON));
-
-    let body = res.json();
-    assert_eq!(body["type"], "about:blank");
-    assert_eq!(body["status"], 422);
-    assert_eq!(body["code"], "validation_failed");
-    assert!(body["title"].is_string());
-    assert!(body["detail"].is_string());
-    let mut fields: Vec<&str> = body["errors"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| {
-            assert!(e["message"].is_string());
-            e["field"].as_str().unwrap()
-        })
-        .collect();
-    fields.sort_unstable();
-    assert_eq!(fields, ["city", "email", "instagram_handle"]);
-
-    assert_eq!(app.waitlist_count().await, 0);
-    app.settle().await;
-    assert_eq!(app.mailer.sent(), Vec::<OutgoingEmail>::new());
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn waitlist_rejects_unknown_roles_and_missing_fields(db: PgPool) {
-    let app = spawn_app(db).await;
-    let res = app.join_waitlist(json!({"role": "admin"})).await;
-    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
-    let body = res.json();
-    let errors = body["errors"].as_array().unwrap();
-    assert!(errors.iter().any(|e| e["field"] == "email"));
-    assert!(errors.iter().any(|e| e["field"] == "role"));
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn waitlist_malformed_json_is_problem_json(db: PgPool) {
-    let app = spawn_app(db).await;
-    let res = app.post_json("/api/v1/waitlist", "{\"email\": ").await;
-    assert_eq!(res.status, StatusCode::BAD_REQUEST);
-    assert_eq!(res.header("content-type"), Some(PROBLEM_JSON));
-    assert_eq!(res.json()["code"], "invalid_json");
-
-    let res = app.post_json("/api/v1/waitlist", "[1, 2, 3]").await;
-    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(res.header("content-type"), Some(PROBLEM_JSON));
-    assert_eq!(res.json()["code"], "invalid_body");
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn waitlist_requires_json_content_type(db: PgPool) {
-    let app = spawn_app(db).await;
-    let res = app
-        .send(
-            Request::post("/api/v1/waitlist")
-                .header(header::CONTENT_TYPE, "text/plain")
-                .body(Body::from(
-                    r#"{"email":"a@b.co","role":"brand","brand_name":"AB"}"#,
-                ))
-                .unwrap(),
-        )
-        .await;
-    assert_eq!(res.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
-    assert_eq!(res.header("content-type"), Some(PROBLEM_JSON));
-    assert_eq!(res.json()["code"], "unsupported_media_type");
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn waitlist_rejects_oversized_bodies(db: PgPool) {
-    let app = spawn_app(db).await;
-    let huge = json!({"email": "a@b.co", "role": "brand", "brand_name": "x".repeat(70 * 1024)});
-    let body = huge.to_string();
+    let body = json!({"email": unique_email("big"), "password": PASSWORD, "brand_name": "x".repeat(70 * 1024)})
+        .to_string();
 
     // Streaming body: rejected while the JSON extractor buffers it.
-    let res = app.post_json("/api/v1/waitlist", body.clone()).await;
-    assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE);
-    assert_eq!(res.header("content-type"), Some(PROBLEM_JSON));
-    assert_eq!(res.json()["code"], "payload_too_large");
+    let res = app
+        .call(ApiRequest::post("/api/v1/auth/brand/signup").raw("application/json", body.clone()))
+        .await;
+    res.assert_problem(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large");
 
     // Declared Content-Length: rejected up front by the body-limit layer.
     let res = app
-        .send(
-            Request::post("/api/v1/waitlist")
-                .header(header::CONTENT_TYPE, "application/json")
-                .header(header::CONTENT_LENGTH, body.len())
-                .body(Body::from(body))
-                .unwrap(),
+        .call(
+            ApiRequest::post("/api/v1/auth/brand/signup")
+                .raw("application/json", body.clone())
+                .header("content-length", &body.len().to_string()),
         )
         .await;
-    assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE);
-    assert_eq!(res.header("content-type"), Some(PROBLEM_JSON));
-    assert_eq!(res.json()["code"], "payload_too_large");
+    res.assert_problem(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large");
+    assert_eq!(app.count("SELECT count(*) FROM users").await, 0);
 }
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn waitlist_is_rate_limited_per_client_ip(db: PgPool) {
-    let app = spawn_app(db).await;
-    for i in 0..5 {
-        let res = app
-            .join_waitlist(json!({"email": format!("user{i}@example.com"), "role": "creator", "instagram_handle": format!("user{i}")}))
-            .await;
-        assert_eq!(res.status, StatusCode::ACCEPTED, "request {i}");
-    }
-
-    let res = app
-        .join_waitlist(
-            json!({"email": "user5@example.com", "role": "creator", "instagram_handle": "user5"}),
-        )
-        .await;
-    assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(res.header("content-type"), Some(PROBLEM_JSON));
-    assert_eq!(res.json()["code"], "rate_limited");
-    let retry_after: u64 = res.header("retry-after").unwrap().parse().unwrap();
-    assert!((1..=60).contains(&retry_after), "retry-after {retry_after}");
-
-    // Malformed requests count too, and are limited before the body is parsed.
-    assert_eq!(
-        app.post_json("/api/v1/waitlist", "garbage").await.status,
-        StatusCode::TOO_MANY_REQUESTS
-    );
-    assert_eq!(app.waitlist_count().await, 5);
-
-    // Another client is unaffected.
-    let other = spawn_app(app.db.clone()).await;
-    let res = other
-        .join_waitlist(
-            json!({"email": "other@example.com", "role": "brand", "brand_name": "Other"}),
-        )
-        .await;
-    assert_eq!(res.status, StatusCode::ACCEPTED);
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn waitlist_fails_open_when_redis_is_down(db: PgPool) {
-    let app = spawn_app_with(db, DEAD_REDIS_URL, InMemoryMailer::new()).await;
-    let res = app
-        .join_waitlist(json!({"email": "open@example.com", "role": "brand", "brand_name": "Open"}))
-        .await;
-    assert_eq!(res.status, StatusCode::ACCEPTED);
-    assert_eq!(app.waitlist_count().await, 1);
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn waitlist_mail_failure_does_not_fail_the_request(db: PgPool) {
-    let app = spawn_app_with(db, &common::redis_url(), InMemoryMailer::failing()).await;
-    let res = app
-        .join_waitlist(
-            json!({"email": "nomail@example.com", "role": "brand", "brand_name": "No Mail"}),
-        )
-        .await;
-    assert_eq!(res.status, StatusCode::ACCEPTED);
-    app.settle().await;
-    assert_eq!(app.waitlist_count().await, 1);
-}
-
-// ---------------------------------------------------------------- cross-cutting
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn unknown_routes_and_methods_are_problem_json(db: PgPool) {
     let app = spawn_app(db).await;
 
     let res = app.get("/api/v1/nope").await;
-    assert_eq!(res.status, StatusCode::NOT_FOUND);
-    assert_eq!(res.header("content-type"), Some(PROBLEM_JSON));
-    assert_eq!(res.json()["code"], "not_found");
+    res.assert_problem(StatusCode::NOT_FOUND, "not_found");
 
-    let res = app.get("/api/v1/waitlist").await;
-    assert_eq!(res.status, StatusCode::METHOD_NOT_ALLOWED);
-    assert_eq!(res.header("content-type"), Some(PROBLEM_JSON));
-    assert_eq!(res.json()["code"], "method_not_allowed");
+    let res = app.get("/api/v1/auth/signin").await;
+    res.assert_problem(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed");
     assert!(res.header("allow").unwrap().contains("POST"));
+
+    // The waitlist is gone.
+    let res = app
+        .post_json(
+            "/api/v1/waitlist",
+            &json!({"email": "a@b.co", "role": "brand"}),
+        )
+        .await;
+    res.assert_problem(StatusCode::NOT_FOUND, "not_found");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -352,10 +190,7 @@ async fn responses_carry_request_id_and_security_headers(db: PgPool) {
 
     let res = app.get("/api/v1/meta").await;
     let request_id = res.header("x-request-id").expect("generated request id");
-    assert_eq!(
-        uuid::Uuid::parse_str(request_id).unwrap().get_version_num(),
-        7
-    );
+    assert_eq!(Uuid::parse_str(request_id).unwrap().get_version_num(), 7);
     assert_eq!(res.header("x-content-type-options"), Some("nosniff"));
     assert_eq!(res.header("x-frame-options"), Some("DENY"));
     assert_eq!(res.header("referrer-policy"), Some("no-referrer"));
@@ -390,7 +225,7 @@ async fn cors_allows_only_the_app_origin(db: PgPool) {
     let preflight = |origin: &str| {
         Request::builder()
             .method(Method::OPTIONS)
-            .uri("/api/v1/waitlist")
+            .uri("/api/v1/auth/signin")
             .header(header::ORIGIN, origin)
             .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
             .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "content-type")
@@ -405,4 +240,323 @@ async fn cors_allows_only_the_app_origin(db: PgPool) {
 
     let res = app.send(preflight("https://evil.example")).await;
     assert_eq!(res.header("access-control-allow-origin"), None);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn problem_responses_use_problem_json(db: PgPool) {
+    let app = spawn_app(db).await;
+    let res = app.get("/api/v1/me").await;
+    res.assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");
+    let body = res.json();
+    assert_eq!(body["type"], "about:blank");
+    assert_eq!(body["status"], 401);
+    assert_eq!(body["title"], "Unauthorized");
+    assert!(body["detail"].is_string());
+    assert_eq!(res.header("content-type"), Some(PROBLEM_JSON));
+}
+
+// ---------------------------------------------------------------- schema invariants
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn every_table_has_timestamps_and_an_updated_at_trigger(db: PgPool) {
+    let missing: Vec<String> = sqlx::query_scalar(
+        r"
+        SELECT t.tablename::text
+        FROM pg_tables t
+        WHERE t.schemaname = 'public'
+          AND t.tablename <> '_sqlx_migrations'
+          AND (
+            NOT EXISTS (
+              SELECT 1 FROM information_schema.columns c
+              WHERE c.table_schema = 'public' AND c.table_name = t.tablename
+                AND c.column_name = 'created_at' AND c.data_type = 'timestamp with time zone'
+            )
+            OR NOT EXISTS (
+              SELECT 1 FROM information_schema.columns c
+              WHERE c.table_schema = 'public' AND c.table_name = t.tablename
+                AND c.column_name = 'updated_at' AND c.data_type = 'timestamp with time zone'
+            )
+            OR NOT EXISTS (
+              SELECT 1 FROM pg_trigger g
+              WHERE g.tgrelid = format('public.%I', t.tablename)::regclass
+                AND g.tgfoid = 'set_updated_at'::regproc
+            )
+          )
+        ",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(missing, Vec::<String>::new());
+
+    let tables: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_sqlx_migrations'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(tables, 20, "every v1 table exists and the waitlist is gone");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn every_foreign_key_is_indexed(db: PgPool) {
+    let unindexed: Vec<String> = sqlx::query_scalar(
+        r"
+        SELECT format('%s.%s', c.conrelid::regclass, a.attname)
+        FROM pg_constraint c
+        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        WHERE c.contype = 'f'
+          AND NOT EXISTS (
+            SELECT 1 FROM pg_index i
+            WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1] AND i.indpred IS NULL
+          )
+        ",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(unindexed, Vec::<String>::new());
+}
+
+async fn insert_user(
+    db: &PgPool,
+    role: &str,
+    password_hash: Option<&str>,
+) -> Result<Uuid, sqlx::Error> {
+    let id = Uuid::now_v7();
+    let email = (role != "creator").then(|| unique_email(role));
+    sqlx::query("INSERT INTO users (id, role, email, password_hash) VALUES ($1, $2, $3, $4)")
+        .bind(id)
+        .bind(role)
+        .bind(email)
+        .bind(password_hash)
+        .execute(db)
+        .await?;
+    Ok(id)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn credential_rules_depend_on_role(db: PgPool) {
+    assert!(insert_user(&db, "creator", None).await.is_ok());
+    assert!(insert_user(&db, "brand", Some("$argon2id$x")).await.is_ok());
+    assert!(insert_user(&db, "admin", Some("$argon2id$x")).await.is_ok());
+    // Creators never have a password; brands and admins always do.
+    assert!(
+        insert_user(&db, "creator", Some("$argon2id$x"))
+            .await
+            .is_err()
+    );
+    assert!(insert_user(&db, "brand", None).await.is_err());
+    assert!(insert_user(&db, "admin", None).await.is_err());
+    assert!(
+        insert_user(&db, "staff", Some("$argon2id$x"))
+            .await
+            .is_err()
+    );
+
+    // Emails are unique case-insensitively.
+    let email = unique_email("dup");
+    let insert = |email: String| {
+        sqlx::query(
+            "INSERT INTO users (id, role, email, password_hash) VALUES ($1, 'brand', $2, 'h')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(email)
+        .execute(&db)
+    };
+    assert!(insert(email.clone()).await.is_ok());
+    assert!(insert(email.to_uppercase()).await.is_err());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn deal_constraints_are_enforced(db: PgPool) {
+    let brand = insert_user(&db, "brand", Some("h")).await.unwrap();
+    let creator = insert_user(&db, "creator", None).await.unwrap();
+    let insert = |compensation: &'static str,
+                  amount: Option<i64>,
+                  product: Option<&'static str>,
+                  deadline: &'static str,
+                  payment_due: &'static str| {
+        let db = db.clone();
+        async move {
+            sqlx::query(
+                r#"
+                INSERT INTO deals (id, brand_id, creator_id, title, brief, deliverables,
+                                   compensation, amount_paisa, product_details, deadline,
+                                   payment_due, expires_at)
+                VALUES ($1, $2, $3, 'Eid reel', 'One reel about our chai', '[{"kind":"reel","count":1}]',
+                        $4, $5, $6, $7::date, $8::date, now() + interval '72 hours')
+                "#,
+            )
+            .bind(Uuid::now_v7())
+            .bind(brand)
+            .bind(creator)
+            .bind(compensation)
+            .bind(amount)
+            .bind(product)
+            .bind(deadline)
+            .bind(payment_due)
+            .execute(&db)
+            .await
+        }
+    };
+
+    // Money rules.
+    assert!(
+        insert("paid", None, None, "2027-01-10", "2027-01-20")
+            .await
+            .is_err()
+    );
+    assert!(
+        insert("paid", Some(0), None, "2027-01-10", "2027-01-20")
+            .await
+            .is_err()
+    );
+    assert!(
+        insert(
+            "barter",
+            Some(500_000),
+            Some("Gift box"),
+            "2027-01-10",
+            "2027-01-20"
+        )
+        .await
+        .is_err()
+    );
+    // Product details for barter and paid_plus_product.
+    assert!(
+        insert("barter", None, None, "2027-01-10", "2027-01-20")
+            .await
+            .is_err()
+    );
+    assert!(
+        insert(
+            "paid_plus_product",
+            Some(500_000),
+            Some("  "),
+            "2027-01-10",
+            "2027-01-20"
+        )
+        .await
+        .is_err()
+    );
+    // Payment is due on or after the deadline.
+    assert!(
+        insert("paid", Some(500_000), None, "2027-01-10", "2027-01-09")
+            .await
+            .is_err()
+    );
+
+    // One open offer per brand -> creator pair.
+    assert!(
+        insert("paid", Some(500_000), None, "2027-01-10", "2027-01-10")
+            .await
+            .is_ok()
+    );
+    assert!(
+        insert("barter", None, Some("Gift box"), "2027-01-10", "2027-01-20")
+            .await
+            .is_err()
+    );
+    sqlx::query("UPDATE deals SET status = 'accepted'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(
+        insert("barter", None, Some("Gift box"), "2027-01-10", "2027-01-20")
+            .await
+            .is_ok()
+    );
+    assert!(
+        insert(
+            "paid_plus_product",
+            Some(1),
+            Some("Kurta"),
+            "2027-01-10",
+            "2027-01-20"
+        )
+        .await
+        .is_err()
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn ledger_wallet_and_review_constraints(db: PgPool) {
+    let brand = insert_user(&db, "brand", Some("h")).await.unwrap();
+    sqlx::query("INSERT INTO wallets (user_id) VALUES ($1)")
+        .bind(brand)
+        .execute(&db)
+        .await
+        .unwrap();
+    // Balances never go negative.
+    assert!(
+        sqlx::query("UPDATE wallets SET sparks = -1 WHERE user_id = $1")
+            .bind(brand)
+            .execute(&db)
+            .await
+            .is_err()
+    );
+    // Holds are debits, purchases credits.
+    let ledger = |delta: i32, reason: &'static str| {
+        sqlx::query("INSERT INTO spark_ledger (id, user_id, delta, reason) VALUES ($1, $2, $3, $4)")
+            .bind(Uuid::now_v7())
+            .bind(brand)
+            .bind(delta)
+            .bind(reason)
+            .execute(&db)
+    };
+    assert!(ledger(5, "purchase").await.is_ok());
+    assert!(ledger(-1, "offer_hold").await.is_ok());
+    assert!(ledger(1, "offer_hold").await.is_err());
+    assert!(ledger(-5, "purchase").await.is_err());
+    assert!(ledger(-2, "admin_adjust").await.is_ok());
+    assert!(ledger(0, "admin_adjust").await.is_err());
+    assert!(ledger(1, "gift").await.is_err());
+
+    // The updated_at trigger moves the timestamp on UPDATE.
+    sqlx::query("UPDATE wallets SET sparks = 3 WHERE user_id = $1")
+        .bind(brand)
+        .execute(&db)
+        .await
+        .unwrap();
+    let (created, updated): (time::OffsetDateTime, time::OffsetDateTime) =
+        sqlx::query_as("SELECT created_at, updated_at FROM wallets WHERE user_id = $1")
+            .bind(brand)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert!(updated > created);
+
+    // Ratings are 1-5.
+    let creator = insert_user(&db, "creator", None).await.unwrap();
+    let deal = Uuid::now_v7();
+    sqlx::query(
+        r"
+        INSERT INTO deals (id, brand_id, creator_id, title, brief, deliverables, compensation,
+                           amount_paisa, deadline, payment_due, status, expires_at)
+        VALUES ($1, $2, $3, 'Eid reel', 'Brief', '[{}]', 'paid', 100, '2027-01-01', '2027-01-01',
+                'completed', now())
+        ",
+    )
+    .bind(deal)
+    .bind(brand)
+    .bind(creator)
+    .execute(&db)
+    .await
+    .unwrap();
+    let review = |rating: i16| {
+        sqlx::query(
+            "INSERT INTO reviews (id, deal_id, reviewer_id, reviewee_id, rating) VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(deal)
+        .bind(brand)
+        .bind(creator)
+        .bind(rating)
+        .execute(&db)
+    };
+    assert!(review(0).await.is_err());
+    assert!(review(6).await.is_err());
+    assert!(review(5).await.is_ok());
+    assert!(review(4).await.is_err(), "one review per side per deal");
 }
