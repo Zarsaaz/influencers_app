@@ -475,7 +475,44 @@ Claude reminds, but does not block on these:
 3. **Domain + hosting** (VPS) and an **SMTP provider**.
 4. **Confirm the Sparks prices** (§6).
 
-## 17. Out of scope for v1 (later)
+## 17. Platform owner console (C10)
+
+A private, read-only console for the platform owner, separate from the moderation admins of §1/C8. Built before C9, so C9's security review and e2e tests cover it.
+
+**Identity (env only, no database row)**
+- `PLATFORM_ADMIN_EMAIL_HASH`: hex SHA-256 of the normalized (trimmed, lowercased) email.
+- `PLATFORM_ADMIN_PASSWORD_HASH`: argon2id PHC string of the password (≥ 14 chars, same common-password rules).
+- `cargo run -p server -- platform-admin-hash --email … --password …` prints both env lines. The owner runs it for their own Gmail and puts the output in the production secret manager.
+- `.env.example` carries dev-only hashes for `owner@demo.pk` / `DealPakki-owner-1`. In staging/production, startup refuses those dev hashes. If the vars are unset, the console is disabled (every console route 404s).
+
+**Sign-in and session**
+- Page `/owner/signin` → `POST /api/v1/platform/signin {email, password}`: constant-time email-hash compare, argon2 verify (dummy verify on a wrong email), generic 401 `invalid_credentials`. Rate limits (fail closed): 5 / 15 min per IP and 20 / hour overall.
+- Separate cookie `dp_owner` (HttpOnly; Secure when deployed; `SameSite=Strict`; Path=/), Redis `owner_sess:{sha256}` with 30-min idle and 12-h absolute expiry. It is independent of `dp_session`, so a user session can never reach the console. `POST /api/v1/platform/signout`.
+- Every `/api/v1/platform/*` route requires the owner session (401 otherwise), responds `Cache-Control: no-store`, and is CSRF-checked like the rest of the API. Each sign-in (success or failure) writes `audit_log`.
+
+**Dashboard (`/owner`, its own minimal layout, read-only)**
+1. **Overview:** users (total, by role, new today/7d/30d, verified, suspended), daily active users, revenue (today/7d/30d/all-time), offers sent and accept rate, deals by status, Sparks issued vs spent, live API health.
+2. **Money:** daily revenue chart (paid orders by Asia/Karachi date), revenue by product and by method, failed-order rate, latest orders, active passes.
+3. **Users:** signups per day by role, latest signups.
+4. **Traffic:** page views and unique visitors per hour/day (7/30 days), top pages, API requests per hour, 4xx/5xx rate, p95 latency, top endpoints, rate-limited requests.
+5. **Activity:** a feed of recent events (signups, offers, accepts, payments, admin actions) from `audit_log` plus the domain tables, filterable by kind.
+6. **Logs:** recent WARN/ERROR application logs with request id, filter by level, text search.
+7. **System:** DB/Redis health, background job last runs and results, version and uptime.
+
+**Traffic collection, cheap by design (the server must never slow down because of analytics)**
+- **API requests:** a middleware updates in-memory atomic counters per minute × route template (the matched path, never raw URLs) × status class, plus latency buckets. A background task flushes them to Redis every 60 s in one pipelined batch. The request path does **no** Redis or DB call for analytics.
+- **Page views:** the web app sends **one** `navigator.sendBeacon` per page navigation to `POST /api/v1/t {path}`, with the route pattern only (no query string, no PII). It is skipped for prefetches and bots, and deduplicated client-side: the same path in the same tab within 30 min is not sent again. The endpoint writes nothing to Postgres: one Redis pipeline (`HINCRBY` page counter + `PFADD` into a daily HyperLogLog), rate limited 60/min per IP (over the limit, events are silently dropped), and returns 204.
+- **Visitor identity:** HMAC(daily rotating salt, IP + User-Agent). Raw IPs are never stored. Signed-in users also go into a daily-active HyperLogLog by user id.
+- **Rollups:** an hourly job (advisory lock) moves Redis minute counters and daily HLL counts into Postgres (`traffic_hourly`, `traffic_daily`). Redis minute keys expire after 48 h. Hourly rows are kept 13 months.
+- **Dashboard reads** come only from rollups and cheap aggregate queries, cached in Redis for 60 s. The dashboard refreshes at most every 60 s, and only while its tab is visible.
+
+**Logs:** a tracing layer copies WARN and ERROR events (level, target, message, request id, fields with secrets redacted) into a bounded in-process queue. A background task batch-inserts them into `app_logs` every few seconds (dropping, never blocking, when the queue is full). A daily job deletes rows older than 7 days. Job runs are recorded in `job_runs`.
+
+**New tables (migration in C10):** `traffic_hourly(hour, kind api|page, key, status_class null, count, latency_ms_sum, latency_buckets)`, `traffic_daily(day, kind visitors|dau|page_views, count)`, `app_logs(id, at, level, target, message, request_id, fields jsonb)`, `job_runs(id, job, started_at, finished_at, ok, report jsonb)`.
+
+**API (`/api/v1/platform`, owner only):** `POST signin`, `POST signout`, `GET me`, `GET overview`, `GET money?range`, `GET users?range`, `GET traffic?range&granularity`, `GET activity?kind&page`, `GET logs?level&q&page`, `GET system`. Public: `POST /api/v1/t` (page-view beacon).
+
+## 18. Out of scope for v1 (later)
 
 - Escrow (holding deal money; needs SBP licensing advice)
 - Native mobile apps
