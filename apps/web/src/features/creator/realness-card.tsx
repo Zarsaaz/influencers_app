@@ -165,7 +165,7 @@ function FactorRow({ factor }: { factor: RealnessFactor }) {
 }
 
 /** Helps, neutral or hurts: shape and colour together, so it never relies on colour alone. */
-function ToneIcon({ tone }: { tone: RealnessReason["tone"] }) {
+export function ToneIcon({ tone }: { tone: RealnessReason["tone"] }) {
   const cls = "mt-0.5 size-[18px] shrink-0";
   if (tone === "positive") return <CircleCheck className={cn(cls, "text-accent-text")} aria-hidden />;
   if (tone === "negative") return <TriangleAlert className={cn(cls, "text-danger")} aria-hidden />;

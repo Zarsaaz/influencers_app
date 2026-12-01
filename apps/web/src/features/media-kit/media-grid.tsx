@@ -17,6 +17,12 @@ const TYPE_ICON: Record<string, LucideIcon> = {
 // Solid fills for tiles whose thumbnail is missing or broken (ink icon on top, AA in both themes).
 const FILLS = ["bg-lilac", "bg-chai", "bg-pink", "bg-volt", "bg-cream"];
 
+/** The caption as alt text: one line, at most ~120 characters (empty when the post has none). */
+function shortCaption(caption: string | null): string {
+  const text = caption?.replace(/\s+/g, " ").trim() ?? "";
+  return text.length > 120 ? `${text.slice(0, 117).trimEnd()}…` : text;
+}
+
 /** Recent posts as square tiles linking to Instagram. Broken thumbnails become solid tiles. */
 export function MediaGrid({ media }: { media: IgMedia[] }) {
   const t = useCopy().mediaKit;
@@ -26,7 +32,7 @@ export function MediaGrid({ media }: { media: IgMedia[] }) {
   return (
     <ul className="grid grid-cols-2 gap-3 @md:grid-cols-3 @3xl:grid-cols-4">
       {media.map((m, i) => (
-        <MediaTile key={m.permalink} media={m} fill={FILLS[i % FILLS.length] ?? "bg-lilac"} />
+        <MediaTile key={m.id} media={m} fill={FILLS[i % FILLS.length] ?? "bg-lilac"} />
       ))}
     </ul>
   );
@@ -46,12 +52,16 @@ function MediaTile({ media, fill }: { media: IgMedia; fill: string }) {
     if (img && img.complete && img.naturalWidth === 0) setFailed(true);
   }, []);
 
+  const caption = shortCaption(media.caption);
   const label = [
     t.openPost,
+    caption,
     typeLabel,
     fmt(t.likes, { n: formatCount(media.like_count) }),
     fmt(t.comments, { n: formatCount(media.comments_count) }),
-  ].join(", ");
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <li>
@@ -71,7 +81,7 @@ function MediaTile({ media, fill }: { media: IgMedia; fill: string }) {
           <img
             ref={ref}
             src={media.thumbnail_url ?? undefined}
-            alt=""
+            alt={caption}
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"

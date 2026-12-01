@@ -193,6 +193,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/creators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find creators (brands only).
+         * @description Lists active, onboarded creators matching every given filter. `min_er` and
+         *     `min_realness` need an active Brand Pass. With `sort=realness` (the default) an
+         *     active Creator Pass adds 10 to the sort key only (`boosted`).
+         */
+        get: operations["list_creators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/creators/{username}": {
         parameters: {
             query?: never;
@@ -271,6 +293,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/brand-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit the brand profile. */
+        patch: operations["update_brand_profile"];
         trace?: never;
     };
     "/api/v1/me/creator-profile": {
@@ -400,7 +439,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Niches, cities, products and deliverable kinds.
+         * Niches, cities, industries, products and deliverable kinds.
          * @description Public and cacheable. Keys are stable; labels are English and Roman Urdu.
          */
         get: operations["get_options"];
@@ -477,6 +516,41 @@ export interface components {
             verified_at: string | null;
             website: string | null;
         };
+        /**
+         * @description Fields to change; omitted fields stay as they are. `null` (or a blank string)
+         *     clears an optional field; `brand_name` can't be cleared.
+         */
+        BrandProfileUpdate: {
+            /** @description Up to 1000 characters; line breaks are kept. */
+            about?: string | null;
+            /**
+             * @description 2-80 characters; whitespace is collapsed.
+             * @example Noor Threads
+             */
+            brand_name?: string | null;
+            /**
+             * @description A city key from `GET /options`.
+             * @example lahore
+             */
+            city?: string | null;
+            /**
+             * @description An industry key from `GET /options`.
+             * @example fashion
+             */
+            industry?: string | null;
+            /**
+             * @description `@` optional; 1-30 letters, digits, dots or underscores. Stored lowercase
+             *     without the `@`.
+             * @example @noor.threads
+             */
+            instagram_handle?: string | null;
+            /**
+             * @description An `http(s)` address, at most 200 characters. A bare domain (`chai.pk`) gets
+             *     `https://`.
+             * @example https://noorthreads.example
+             */
+            website?: string | null;
+        };
         BrandSignupRequest: {
             /**
              * @description 2-80 characters; whitespace is collapsed.
@@ -495,6 +569,28 @@ export interface components {
              */
             password: string;
         };
+        /** @description One Real-ness reason on a card. */
+        CardReason: {
+            key: components["schemas"]["ReasonKey"];
+            /** @description English sentence; translate by `key`. */
+            text: string;
+            tone: components["schemas"]["Tone"];
+            /**
+             * Format: double
+             * @description The number the reason is about (as in the full Real-ness breakdown), for
+             *     translated templates; `null` when there is none.
+             */
+            value: number | null;
+        };
+        /** @description A post thumbnail on a card. */
+        CardThumbnail: {
+            /**
+             * @description Instagram's media id (stable; use it as a key).
+             * @example 17841400000000001
+             */
+            id: string;
+            thumbnail_url: string;
+        };
         ChangePasswordRequest: {
             /** Format: password */
             current_password: string;
@@ -506,10 +602,57 @@ export interface components {
         };
         /** @enum {string} */
         CheckStatus: "ok" | "error";
+        /** @description A creator in discovery results. */
+        CreatorCard: {
+            band: components["schemas"]["Band"] | null;
+            /** @description Ranked higher by an active Creator Pass (only with `sort=realness`). */
+            boosted: boolean;
+            /**
+             * @description City key from `GET /options`.
+             * @example lahore
+             */
+            city: string;
+            /** @example Sana Khan */
+            display_name: string;
+            /**
+             * Format: double
+             * @description Percentage, e.g. `4.25`.
+             */
+            engagement_rate: number | null;
+            /** Format: int32 */
+            followers_count: number;
+            /**
+             * @description Niche key from `GET /options`.
+             * @example fashion
+             */
+            niche: string;
+            /** @description Only accepts paid offers. */
+            paid_only: boolean;
+            profile_picture_url: string | null;
+            rates: components["schemas"]["CreatorRates"];
+            /**
+             * Format: int32
+             * @description Real-ness estimate 0-100 (never includes the Creator Pass boost).
+             */
+            realness: number | null;
+            /** @description Up to 3 newest posts with a thumbnail, newest first. */
+            recent_thumbnails: components["schemas"]["CardThumbnail"][];
+            /** @description Up to 2 Real-ness reasons, most serious first. */
+            top_reasons: components["schemas"]["CardReason"][];
+            /** @example sana.styles */
+            username: string;
+        };
         /** @description A recent Instagram post. */
         CreatorMedia: {
+            /** @description The post caption (alt text); may be `null`. */
+            caption: string | null;
             /** Format: int32 */
             comments_count: number;
+            /**
+             * @description Instagram's media id (stable; use it as a key).
+             * @example 17841400000000001
+             */
+            id: string;
             /** Format: int32 */
             like_count: number;
             media_type: components["schemas"]["IgMediaType"];
@@ -781,9 +924,72 @@ export interface components {
         Options: {
             cities: components["schemas"]["OptionItem"][];
             deliverable_kinds: components["schemas"]["OptionItem"][];
+            /** @description What a brand sells (brand profile). */
+            industries: components["schemas"]["OptionItem"][];
             niches: components["schemas"]["OptionItem"][];
             /** @description Prices still need the owner's confirmation (SPEC §6). */
             products: components["schemas"]["Product"][];
+        };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_CreatorCard: {
+            items: {
+                band: components["schemas"]["Band"] | null;
+                /** @description Ranked higher by an active Creator Pass (only with `sort=realness`). */
+                boosted: boolean;
+                /**
+                 * @description City key from `GET /options`.
+                 * @example lahore
+                 */
+                city: string;
+                /** @example Sana Khan */
+                display_name: string;
+                /**
+                 * Format: double
+                 * @description Percentage, e.g. `4.25`.
+                 */
+                engagement_rate: number | null;
+                /** Format: int32 */
+                followers_count: number;
+                /**
+                 * @description Niche key from `GET /options`.
+                 * @example fashion
+                 */
+                niche: string;
+                /** @description Only accepts paid offers. */
+                paid_only: boolean;
+                profile_picture_url: string | null;
+                rates: components["schemas"]["CreatorRates"];
+                /**
+                 * Format: int32
+                 * @description Real-ness estimate 0-100 (never includes the Creator Pass boost).
+                 */
+                realness: number | null;
+                /** @description Up to 3 newest posts with a thumbnail, newest first. */
+                recent_thumbnails: components["schemas"]["CardThumbnail"][];
+                /** @description Up to 2 Real-ness reasons, most serious first. */
+                top_reasons: components["schemas"]["CardReason"][];
+                /** @example sana.styles */
+                username: string;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
         };
         Pass: {
             /** Format: date-time */
@@ -1541,6 +1747,117 @@ export interface operations {
             };
         };
     };
+    list_creators: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Niche key from `GET /options`.
+                 * @example fashion
+                 */
+                niche?: string;
+                /**
+                 * @description City key from `GET /options`.
+                 * @example lahore
+                 */
+                city?: string;
+                /** @example 5000 */
+                min_followers?: number;
+                /**
+                 * @description At least `min_followers`.
+                 * @example 50000
+                 */
+                max_followers?: number;
+                /**
+                 * @description Minimum engagement rate in percent. Needs an active Brand Pass (else 403
+                 *     `pass_required`).
+                 * @example 3.5
+                 */
+                min_er?: number;
+                /**
+                 * @description Minimum Real-ness score. Needs an active Brand Pass (else 403 `pass_required`).
+                 * @example 70
+                 */
+                min_realness?: number;
+                /**
+                 * @description `true`: only creators who take paid offers only; `false`: only creators open to
+                 *     barter.
+                 */
+                paid_only?: boolean;
+                /**
+                 * @description Part of the username or display name (case-insensitive; a leading `@` is
+                 *     ignored).
+                 * @example sana
+                 */
+                q?: string;
+                /** @description Defaults to `realness`. Ties are broken by account, so paging is stable. */
+                sort?: "realness" | "followers" | "er" | "newest";
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of creators */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_CreatorCard"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a brand), `pass_required` (Brand Pass filter without an active Brand Pass) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid filter; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_creator: {
         parameters: {
             query?: never;
@@ -1700,6 +2017,84 @@ export interface operations {
             };
             /** @description `account_suspended` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_brand_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandProfileUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a brand), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed; see `errors` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

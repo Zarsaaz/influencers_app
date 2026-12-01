@@ -33,3 +33,22 @@ export type CreatorProfileInput = JsonBody<paths["/api/v1/me/creator-profile"]["
 
 /** `GET /api/v1/creators/{username}`: the public media kit (`rates` only for signed-in brands). */
 export type PublicCreator = JsonBody<paths["/api/v1/creators/{username}"]["get"]["responses"][200]>;
+
+/** The brand's own profile (`Me.brand_profile`); `verified_at` is set by an admin (badge). */
+export type BrandProfile = components["schemas"]["BrandProfile"];
+/** `PATCH /api/v1/me/brand-profile` body. Omitted = unchanged, `null` (or blank) = cleared. */
+export type BrandProfileInput = JsonBody<paths["/api/v1/me/brand-profile"]["patch"]["requestBody"]>;
+
+/** A currently active pass in `Me.passes`. */
+export type Pass = Me["passes"][number];
+/** Something a user can buy (`GET /options` products), prices in paisa. */
+export type Product = Options["products"][number];
+
+/** `GET /api/v1/creators` (brands only): one `Page<CreatorCard>` of discovery results. */
+export type CreatorPage = JsonBody<paths["/api/v1/creators"]["get"]["responses"][200]>;
+export type CreatorCard = CreatorPage["items"][number];
+export type CreatorCardReason = CreatorCard["top_reasons"][number];
+/** Real-ness band: `high` ≥ 75, `medium` 50 to 74, `low` < 50. */
+export type RealnessBand = NonNullable<CreatorCard["band"]>;
+/** Query string of `GET /api/v1/creators` (filters, sort and paging). */
+export type DiscoverQuery = NonNullable<paths["/api/v1/creators"]["get"]["parameters"]["query"]>;

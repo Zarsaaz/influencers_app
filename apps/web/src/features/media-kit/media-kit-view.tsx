@@ -11,6 +11,7 @@ import { instagramUrl } from "@/features/creator/instagram-card";
 import { keyLabel } from "@/features/creator/labels";
 import { RealnessCard } from "@/features/creator/realness-card";
 import type { Options, PublicCreator } from "@/lib/api/types";
+import { cn } from "@/lib/cn";
 import { signinUrl } from "@/lib/auth/routes";
 import { formatPkr } from "@/lib/money";
 import { formatCount, formatPercent } from "@/lib/numbers";
@@ -22,15 +23,20 @@ export type Viewer = "guest" | "brand" | "creator" | "own" | "admin";
 /**
  * Public media kit (`/c/[username]`): the page a creator shares and a brand decides from.
  * Header, live stats, Real-ness with reasons, rates (brands only) and recent posts.
+ * `layout="app"` renders it inside the signed-in shell (`/brand/creators/[username]`): no page
+ * padding, and the shell page adds its own sticky "Send offer" bar. Columns follow the space the
+ * kit gets (a container query), so it never squeezes next to the sidebar.
  */
 export function MediaKitView({
   creator,
   viewer,
   options,
+  layout = "public",
 }: {
   creator: PublicCreator;
   viewer: Viewer;
   options: Options | null;
+  layout?: "public" | "app";
 }) {
   const { t: all, lang } = usePrefs();
   const t = all.mediaKit;
@@ -40,7 +46,7 @@ export function MediaKitView({
   const showRates = viewer === "brand" || viewer === "guest";
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-24 pt-24 md:px-8 md:pt-32">
+    <div className={cn("@container/kit", layout === "public" && "mx-auto max-w-6xl px-4 pb-24 pt-24 md:px-8 md:pt-32")}>
       {viewer === "own" && (
         <div className="mb-6 flex flex-col gap-3 rounded-3xl border-2 border-ink bg-lilac p-5 text-ink sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -96,7 +102,7 @@ export function MediaKitView({
               <p className="mt-5 max-w-[60ch] whitespace-pre-line leading-relaxed text-muted">{creator.bio}</p>
             )}
           </div>
-          {viewer === "brand" && (
+          {viewer === "brand" && layout === "public" && (
             <Link href={offerHref} className={buttonClasses("volt", "md", "shrink-0 self-start")}>
               <Send className="size-[18px]" aria-hidden /> {t.sendOffer}
             </Link>
@@ -104,9 +110,9 @@ export function MediaKitView({
         </div>
       </header>
 
-      <div className="mt-6 flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <div className="contents lg:flex lg:flex-col lg:gap-6">
-          <section className="box order-1 rounded-3xl p-5 md:p-6 lg:order-none" aria-labelledby="kit-stats">
+      <div className="mt-6 flex flex-col gap-6 @4xl/kit:grid @4xl/kit:grid-cols-[minmax(0,1fr)_22rem] @4xl/kit:items-start">
+        <div className="contents @4xl/kit:flex @4xl/kit:flex-col @4xl/kit:gap-6">
+          <section className="box order-1 rounded-3xl p-5 md:p-6 @4xl/kit:order-none" aria-labelledby="kit-stats">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="kit-stats" className="font-display text-lg font-bold tracking-tight">
                 {t.statsTitle}
@@ -122,7 +128,7 @@ export function MediaKitView({
             </dl>
           </section>
 
-          <section className="box @container order-4 rounded-3xl p-5 md:p-6 lg:order-none" aria-labelledby="kit-media">
+          <section className="box @container order-4 rounded-3xl p-5 md:p-6 @4xl/kit:order-none" aria-labelledby="kit-media">
             <h2 id="kit-media" className="mb-4 font-display text-lg font-bold tracking-tight">
               {t.mediaTitle}
             </h2>
@@ -130,9 +136,9 @@ export function MediaKitView({
           </section>
         </div>
 
-        <div className="contents lg:flex lg:flex-col lg:gap-6">
+        <div className="contents @4xl/kit:flex @4xl/kit:flex-col @4xl/kit:gap-6">
           {showRates && (
-            <div className="order-2 lg:order-none">
+            <div className="order-2 @4xl/kit:order-none">
               {viewer === "brand" ? (
                 <Rates creator={creator} offerHref={offerHref} />
               ) : (
@@ -142,7 +148,7 @@ export function MediaKitView({
           )}
           <RealnessCard
             audience="public"
-            className="order-3 lg:order-none"
+            className="order-3 @4xl/kit:order-none"
             score={creator.realness}
             breakdown={creator.realness_breakdown}
           />

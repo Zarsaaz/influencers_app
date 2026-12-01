@@ -58,3 +58,16 @@ export function formatRelative(iso: string, units: RelativeUnits, now = Date.now
   if (hours < 24) return units.hours.replace("{n}", String(hours));
   return units.days.replace("{n}", String(Math.floor(hours / 24)));
 }
+
+const KARACHI_DATE = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "Asia/Karachi",
+});
+
+/** A timestamp as its Asia/Karachi calendar day: "2026-12-31T20:00:00Z" → "1 Jan 2027". Same on server and client. */
+export function formatKarachiDate(iso: string): string {
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? "" : KARACHI_DATE.format(at);
+}

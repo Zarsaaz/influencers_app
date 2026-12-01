@@ -81,11 +81,12 @@ export function TextField({ label, icon, error, hint, revealable, className, typ
   );
 }
 
-/** Shared frame for single-line controls (input, select): border, focus ring, error colour. */
+/** Shared frame for single-line controls (input, select): border, focus ring, error colour, disabled. */
 const frameClass = (error?: string) =>
   cn(
     "flex h-12 items-center gap-3 rounded-2xl border-2 bg-bg px-4 transition-[border-color,box-shadow] duration-150",
     "focus-within:border-fg focus-within:shadow-[3px_3px_0_0_var(--focus)]",
+    "has-[:disabled]:cursor-not-allowed has-[:disabled]:border-dashed has-[:disabled]:bg-surface-2",
     error ? "border-danger" : "border-line",
   );
 
@@ -137,7 +138,7 @@ export function SelectField({ label, icon, error, hint, placeholder, options, cl
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(id, error, hint)}
-          className="h-full min-w-0 flex-1 cursor-pointer appearance-none bg-transparent pr-11 text-base outline-none focus-visible:outline-none [&>option]:bg-surface [&>option]:text-fg"
+          className="h-full min-w-0 flex-1 cursor-pointer appearance-none bg-transparent pr-11 text-base outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:text-muted [&>option]:bg-surface [&>option]:text-fg"
           {...props}
         >
           {placeholder && (

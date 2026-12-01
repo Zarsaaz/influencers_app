@@ -33,8 +33,9 @@ export function factorLabel(factor: RealnessFactor, t: RealnessCopy): string {
 /**
  * Reason sentence: our translation of its `key` with `{value}` filled in, else the API's English text.
  * Growth jumps read as whole percents, everything else with one decimal (as the API words them).
+ * Works for the full breakdown and for the slimmer reasons on discovery cards (same fields).
  */
-export function reasonText(reason: RealnessReason, t: RealnessCopy): string {
+export function reasonText(reason: Pick<RealnessReason, "key" | "text" | "value">, t: RealnessCopy): string {
   const template = t.reasons[reason.key];
   if (!template) return reason.text;
   const digits = reason.key.startsWith("growth") ? 0 : 1;

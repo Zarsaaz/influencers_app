@@ -49,7 +49,9 @@ const MEDIA: IgMedia[] = (
     ["VIDEO", null, 2210, 97],
   ] as const
 ).map(([media_type, thumbnail_url, like_count, comments_count], i) => ({
+  id: `demo-${i}`,
   permalink: `https://www.instagram.com/p/demo${i}/`,
+  caption: null,
   media_type,
   thumbnail_url,
   like_count,

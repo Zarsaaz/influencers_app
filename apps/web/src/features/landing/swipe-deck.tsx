@@ -2,7 +2,6 @@
 
 import {
   Banknote,
-  Check,
   Coffee,
   Droplets,
   Footprints,
@@ -14,12 +13,13 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { useCopy } from "@/components/providers";
 import { Confetti } from "@/components/ui/confetti";
 import { RollingNumber } from "@/components/ui/motion";
 import { Sticker } from "@/components/ui/sticker";
+import { SwipeCard, swipeButtonClasses, type SwipeDir } from "@/components/ui/swipe";
 import { cn } from "@/lib/cn";
 
 type Creator = {
@@ -46,7 +46,6 @@ const CREATORS: Creator[] = [
 
 type Card = { uid: number; creator: Creator };
 const STARTING_SPARKS = 5;
-const THRESHOLD = 110;
 
 function compact(n: number) {
   if (n < 1000) return String(n);
@@ -58,12 +57,12 @@ export function SwipeDeck() {
   const t = useCopy().deck;
   const nextUid = useRef(CREATORS.length);
   const [cards, setCards] = useState<Card[]>(() => CREATORS.map((creator, uid) => ({ uid, creator })));
-  const [exitDir, setExitDir] = useState<1 | -1>(1);
+  const [exitDir, setExitDir] = useState<SwipeDir>(1);
   const [sparks, setSparks] = useState(STARTING_SPARKS);
   const [burst, setBurst] = useState(0);
   const [toast, setToast] = useState(0);
 
-  const swipe = useCallback((dir: 1 | -1) => {
+  const swipe = useCallback((dir: SwipeDir) => {
     setExitDir(dir);
     setCards((prev) => {
       const [top, ...rest] = prev;
@@ -115,7 +114,7 @@ export function SwipeDeck() {
           type="button"
           onClick={() => swipe(-1)}
           aria-label={t.skip}
-          className="grid size-14 place-items-center rounded-full border-2 border-ink bg-cream text-ink shadow-[3px_3px_0_0_var(--pop-shadow)] transition-transform hover:-rotate-12 active:scale-95"
+          className={swipeButtonClasses("skip")}
         >
           <X className="size-6" strokeWidth={3} />
         </button>
@@ -123,7 +122,7 @@ export function SwipeDeck() {
           type="button"
           onClick={() => swipe(1)}
           aria-label={t.send}
-          className="grid size-16 place-items-center rounded-full border-2 border-ink bg-volt text-ink shadow-[4px_4px_0_0_var(--pink)] transition-transform hover:rotate-12 active:scale-95 light:shadow-[4px_4px_0_0_var(--ink)]"
+          className={swipeButtonClasses("send")}
         >
           <Heart className="size-7 fill-ink" strokeWidth={2.5} />
         </button>
@@ -158,49 +157,14 @@ function DeckCard({
 }: {
   card: Card;
   depth: number;
-  onSwipe: (dir: 1 | -1) => void;
+  onSwipe: (dir: SwipeDir) => void;
   labels: ReturnType<typeof useCopy>["deck"];
 }) {
   const c = card.creator;
   const Icon = c.icon;
-  const isTop = depth === 0;
-  const x = useMotionValue(0);
-  const rotate = useTransform(x, [-260, 260], [-16, 16]);
-  const yesOpacity = useTransform(x, [20, THRESHOLD], [0, 1]);
-  const noOpacity = useTransform(x, [-THRESHOLD, -20], [1, 0]);
-
-  function onDragEnd(_: unknown, info: PanInfo) {
-    if (info.offset.x > THRESHOLD || info.velocity.x > 650) onSwipe(1);
-    else if (info.offset.x < -THRESHOLD || info.velocity.x < -650) onSwipe(-1);
-  }
 
   return (
-    <motion.article
-      aria-hidden={!isTop}
-      className={cn(
-        "absolute inset-0 overflow-hidden rounded-[30px] border-2 border-ink bg-surface",
-        "shadow-[8px_8px_0_0_var(--pop-shadow)]",
-        isTop ? "cursor-grab active:cursor-grabbing" : "pointer-events-none",
-      )}
-      style={{ x, rotate: isTop ? rotate : undefined, zIndex: 10 - depth }}
-      drag={isTop ? "x" : false}
-      dragConstraints={{ left: 0, right: 0 }}
-      dragElastic={0.9}
-      onDragEnd={onDragEnd}
-      initial={{ scale: 0.9, y: 40 }}
-      animate={{ scale: 1 - depth * 0.05, y: depth * 18, rotate: isTop ? undefined : depth % 2 ? 3 : -3 }}
-      variants={{
-        // `dir` arrives via AnimatePresence's `custom`, so the card leaves the way it was swiped
-        exit: (dir: 1 | -1) => ({
-          x: dir * 520,
-          rotate: dir * 24,
-          opacity: 0,
-          transition: { duration: 0.42, ease: [0.3, 0.7, 0.4, 1] },
-        }),
-      }}
-      exit="exit"
-      transition={{ type: "spring", stiffness: 260, damping: 28 }}
-    >
+    <SwipeCard depth={depth} onSwipe={onSwipe} yes={labels.yes} no={labels.no}>
       {/* Solid header with the niche icon */}
       <div className={cn("relative h-[44%] border-b-2 border-ink text-ink", c.fill)}>
         <span className="absolute inset-0 grid place-items-center">
@@ -248,25 +212,7 @@ function DeckCard({
           </div>
         </div>
       </div>
-
-      {/* Swipe stamps */}
-      {isTop && (
-        <>
-          <motion.span
-            style={{ opacity: yesOpacity }}
-            className="pointer-events-none absolute left-5 top-[30%] inline-flex -rotate-12 items-center gap-1.5 rounded-xl border-4 border-ink bg-volt px-3 py-1 font-display text-2xl font-black tracking-tight text-ink"
-          >
-            {labels.yes} <Check className="size-6" strokeWidth={4} />
-          </motion.span>
-          <motion.span
-            style={{ opacity: noOpacity }}
-            className="pointer-events-none absolute right-5 top-[30%] rotate-12 rounded-xl border-4 border-ink bg-pink px-3 py-1 font-display text-2xl font-black tracking-tight text-ink"
-          >
-            {labels.no}
-          </motion.span>
-        </>
-      )}
-    </motion.article>
+    </SwipeCard>
   );
 }
 

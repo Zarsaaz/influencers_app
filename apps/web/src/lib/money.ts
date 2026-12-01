@@ -46,3 +46,14 @@ export function previewRupees(input: string): string | null {
   const parsed = parseRupees(input);
   return parsed.ok && parsed.rupees !== null ? formatPkr(rupeesToPaisa(parsed.rupees)) : null;
 }
+
+/** Short PKR for tight spots (deck stats): 500000 → "Rs 5k", 750000 → "Rs 7.5k", 50000 → "Rs 500". */
+export function formatPkrCompact(paisa: number): string {
+  const rupees = Math.floor(paisa / PAISA_PER_RUPEE);
+  if (rupees < 1000) return `Rs ${rupees.toLocaleString("en-PK")}`;
+  if (rupees < 1_000_000) {
+    const k = rupees / 1000;
+    return `Rs ${k < 10 ? Math.floor(k * 10) / 10 : Math.round(k)}k`;
+  }
+  return `Rs ${Math.floor(rupees / 100_000) / 10}M`;
+}

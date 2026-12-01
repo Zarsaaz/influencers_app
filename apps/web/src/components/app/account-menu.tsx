@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle, LogOut, Settings } from "lucide-react";
+import { LoaderCircle, LogOut, Settings, Store } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -111,6 +111,14 @@ export function AccountMenu({ me }: { me: Me }) {
           </div>
 
           <ul className="mt-2 space-y-0.5 border-t-[length:var(--box-border)] border-line pt-2">
+            {me.user.role === "brand" && (
+              <li>
+                <Link href="/brand/profile" className={rowClass}>
+                  <Store className="size-[18px] text-muted" aria-hidden />
+                  {t.brandProfile}
+                </Link>
+              </li>
+            )}
             <li>
               <Link href="/settings" className={rowClass}>
                 <Settings className="size-[18px] text-muted" aria-hidden />

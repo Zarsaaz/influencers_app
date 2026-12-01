@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { roleHome, SESSION_COOKIE, signinUrl } from "@/lib/auth/routes";
 import type { paths } from "./schema";
-import type { Me, Options, PublicCreator, Role } from "./types";
+import type { CreatorPage, DiscoverQuery, Me, Options, PublicCreator, Role } from "./types";
 
 /** Server-side client: talks to the API directly (never through the public origin). */
 const API_INTERNAL_URL = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
@@ -112,3 +112,31 @@ export const fetchPublicCreator = cache(async (username: string): Promise<Public
     return { status: "unavailable", httpStatus: 0 };
   }
 });
+
+export type CreatorsResult =
+  | { status: "ok"; page: CreatorPage }
+  /** 403 `pass_required`: a Brand Pass filter without an active pass. */
+  | { status: "pass-required" }
+  | { status: "unavailable"; httpStatus: number };
+
+/**
+ * `GET /creators` for the signed-in brand (cookie forwarded), so discovery and the dashboard render
+ * their first results on the server. Anything but a page or `pass_required` reads as "unavailable";
+ * the client query then retries and shows its own error state.
+ */
+export async function fetchCreators(query: DiscoverQuery): Promise<CreatorsResult> {
+  try {
+    const { data, error, response } = await serverApi.GET("/api/v1/creators", {
+      params: { query },
+      headers: await sessionHeaders(),
+      cache: "no-store",
+    });
+    if (response.status === 403 && (error as { code?: unknown } | undefined)?.code === "pass_required") {
+      return { status: "pass-required" };
+    }
+    if (!response.ok || !data) return { status: "unavailable", httpStatus: response.status };
+    return { status: "ok", page: data };
+  } catch {
+    return { status: "unavailable", httpStatus: 0 };
+  }
+}

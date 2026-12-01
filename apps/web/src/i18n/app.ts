@@ -3,6 +3,7 @@
  * `appEn` is the source of truth for the shape; `appUr` (Roman Urdu) must match it.
  * Placeholders like {name} are filled with `fmt()` from `@/i18n/format`.
  */
+import { brandEn, brandUr } from "./brand";
 import { creatorEn, creatorUr } from "./creator";
 
 export const appEn = {
@@ -35,6 +36,8 @@ export const appEn = {
     forbidden: "You're not allowed to do that.",
     email_unverified: "Verify your email first.",
     not_found: "We couldn't find that.",
+    pass_required: "This needs an active Brand Pass.",
+    insufficient_sparks: "You're out of Sparks. Buy a pack to send more offers.",
   } as Record<string, string> & { generic: string },
   field: {
     required: "This field is required.",
@@ -148,6 +151,7 @@ export const appEn = {
     notifications: "Notifications",
     account: "Account menu",
     settings: "Settings",
+    brandProfile: "Brand profile",
     signOut: "Sign out",
     signingOut: "Signing out…",
     theme: "Theme",
@@ -175,20 +179,6 @@ export const appEn = {
     orders: "Orders",
   },
   pages: {
-    brand: {
-      title: "Hi, {name}.",
-      sub: "Your offers, deals and Sparks in one place.",
-      sparksTitle: "Sparks",
-      sparksBody: "1 Spark sends one offer. No reply in 72 hours? You get it back.",
-      buy: "Buy Sparks",
-      offersTitle: "Offers waiting for a reply",
-      offersEmptyTitle: "No offers out yet.",
-      offersEmptyBody: "Find creators by niche, city and Real-ness, then send your first offer.",
-      offersEmptyCta: "Discover creators",
-      verifyNote: "Verify your email before you send your first offer.",
-      dealsTitle: "Active deals",
-      dealsEmpty: "Deals show up here once a creator accepts your offer.",
-    },
     admin: {
       title: "Overview",
       sub: "Platform health at a glance.",
@@ -241,6 +231,7 @@ export const appEn = {
     home: "Go to homepage",
   },
   ...creatorEn,
+  ...brandEn,
 };
 
 export type AppCopy = typeof appEn;
@@ -274,6 +265,8 @@ export const appUr: AppCopy = {
     forbidden: "Aap yeh nahi kar sakte.",
     email_unverified: "Pehle apni email verify karo.",
     not_found: "Yeh cheez nahi mili.",
+    pass_required: "Is ke liye active Brand Pass chahiye.",
+    insufficient_sparks: "Sparks khatam ho gaye. Mazeed offers ke liye pack khareedo.",
   },
   field: {
     required: "Yeh field zaroori hai.",
@@ -387,6 +380,7 @@ export const appUr: AppCopy = {
     notifications: "Notifications",
     account: "Account menu",
     settings: "Settings",
+    brandProfile: "Brand profile",
     signOut: "Sign out",
     signingOut: "Sign out ho raha hai…",
     theme: "Theme",
@@ -415,20 +409,6 @@ export const appUr: AppCopy = {
     orders: "Orders",
   },
   pages: {
-    brand: {
-      title: "Salam, {name}.",
-      sub: "Aap ke offers, deals aur Sparks, sab ek jagah.",
-      sparksTitle: "Sparks",
-      sparksBody: "1 Spark se ek offer jata hai. 72 ghante mein jawab nahi aaya? Spark wapas.",
-      buy: "Sparks khareedo",
-      offersTitle: "Jawab ke intezar mein offers",
-      offersEmptyTitle: "Abhi koi offer nahi bheja.",
-      offersEmptyBody: "Niche, shehar aur Real-ness se creators dhoondo, phir apna pehla offer bhejo.",
-      offersEmptyCta: "Creators dhoondo",
-      verifyNote: "Pehla offer bhejne se pehle apni email verify karo.",
-      dealsTitle: "Chalti deals",
-      dealsEmpty: "Jab creator aap ka offer accept karega, deal yahan nazar aayegi.",
-    },
     admin: {
       title: "Overview",
       sub: "Platform ka haal ek nazar mein.",
@@ -481,4 +461,5 @@ export const appUr: AppCopy = {
     home: "Homepage par jao",
   },
   ...creatorUr,
+  ...brandUr,
 };
