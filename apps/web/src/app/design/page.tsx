@@ -67,15 +67,15 @@ export default function DesignPage() {
       <Block title="Logo" sub="A price tag (the deal) carrying a check (pakki). Tilted like a sticker, hard shadow in pink on dark and ink on light.">
         <div className="grid gap-4 md:grid-cols-2">
           {(["dark", "light"] as const).map((theme) => (
-            <div key={theme} data-theme={theme} className="box flex flex-col gap-8 bg-bg p-8 text-fg">
-              <div className="flex items-end gap-6">
+            <div key={theme} data-theme={theme} className="box flex min-w-0 flex-col gap-8 bg-bg p-6 text-fg sm:p-8">
+              <div className="flex flex-wrap items-end gap-4 sm:gap-6">
                 {[16, 24, 32, 48, 96].map((s) => (
-                  <span key={s} style={{ width: s, height: s }}>
+                  <span key={s} className="shrink-0" style={{ width: s, height: s }}>
                     <LogoMark className="size-full" title={`Logo at ${s}px`} />
                   </span>
                 ))}
               </div>
-              <span className="text-5xl">
+              <span className="text-4xl sm:text-5xl">
                 <Logo />
               </span>
               <span className="text-xl">
