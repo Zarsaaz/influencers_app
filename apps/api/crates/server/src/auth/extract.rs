@@ -147,6 +147,26 @@ impl FromRequestParts<AppState> for VerifiedBrand {
     }
 }
 
+/// The signed-in account if there is a valid session, else `None`. Never fails: for
+/// public endpoints that show more to some viewers (an unavailable session store
+/// or a suspended account just means "anonymous").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MaybeAuthUser(pub Option<AuthUser>);
+
+impl FromRequestParts<AppState> for MaybeAuthUser {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        if cookie_token(&parts.headers).is_none() {
+            return Ok(Self(None));
+        }
+        Ok(Self(AuthUser::from_request_parts(parts, state).await.ok()))
+    }
+}
+
 /// The raw `dp_session` cookie value, if any. Never fails.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct SessionCookie(pub Option<String>);

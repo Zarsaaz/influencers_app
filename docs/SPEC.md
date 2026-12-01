@@ -55,6 +55,8 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   | Forgot password | 3 / hour per email |
   | Resend verification | 3 / hour per user |
   | Password change | 5 / 15 min per user |
+  | Instagram start | 30 / 10 min per IP |
+  | Add creator email (`POST /me/email`) | 5 / hour per user |
   | Chat | 30 / min per user |
   | Offer creation | 20 / hour per brand |
   | Instagram refresh | 1 / 10 min per user |
@@ -266,8 +268,13 @@ Prices are in paisa. **The owner still has to confirm them.**
   - Post verification: the submitted permalink must match one of the creator's recent media.
   - Config: `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_REDIRECT_URI`, `INSTAGRAM_GRAPH_VERSION`.
   - Test with `wiremock`.
-- **OAuth `state`:** 32 random bytes in Redis for 10 minutes, single use, and carries `next`.
-- **Token storage:** AES-256-GCM with `TOKEN_ENCRYPTION_KEY`, a random 96-bit nonce per value, stored as `nonce || ciphertext`.
+- **OAuth `state`:** 32 random bytes in Redis for 10 minutes, single use, and carries `next`. **Refinement (C2):** the state is also set in a `dp_ig_state` cookie (HttpOnly, Lax, `Path=/api/v1/auth/instagram`, 10 min); the callback requires both to match, which blocks login CSRF.
+- **Callback errors** redirect to `/signin?error=` with `ig_state`, `ig_denied` (the user cancelled on Instagram), `ig_failed`, `ig_personal_account` or `account_suspended`. Signing in with Instagram ends any previous session; Instagram is never linked to a brand or admin.
+- **Token storage:** AES-256-GCM with `TOKEN_ENCRYPTION_KEY`, a random 96-bit nonce per value, stored as `nonce || ciphertext`. The user id is bound as associated data, so a ciphertext copied to another row does not decrypt.
+- **Sync resilience:** if fetching media fails, login still succeeds; the profile and snapshot update and the problem is stored in `sync_error`. When snapshots have gaps, a follower jump is spread over the missing days before the growth factor scores it.
+- **Config:** `INSTAGRAM_REDIRECT_URI` defaults to `{APP_BASE_URL}/api/v1/auth/instagram/callback`. Live mode requires the app id and secret, and an https redirect URI in deployed environments.
+- **Mock safety:** a mock provider (Instagram or payments) in staging/production stops startup unless `ALLOW_MOCK_PROVIDERS=true`; even then, dev pages stay 404 in deployed environments, and the callback refuses mock codes without the flag.
+- **Profile updates (`PATCH /me/creator-profile`):** send `null` to clear `bio`; `niche` and `city` cannot be cleared; once onboarded, the profile must stay complete (else 422).
 
 ## 9. API
 

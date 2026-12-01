@@ -264,3 +264,29 @@ pub async fn reset_admin<'e>(
     .await
     .map(drop)
 }
+
+/// Gives a creator `email`. The address stays verified only if it is unchanged.
+/// Returns `false` (and changes nothing) if another account already uses it.
+pub async fn set_creator_email<'e>(
+    db: impl PgExecutor<'e>,
+    id: Uuid,
+    email: &str,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query!(
+        r#"
+        UPDATE users
+        SET email_verified_at = CASE WHEN email = $2::text::citext THEN email_verified_at END,
+            email = $2::text::citext
+        WHERE id = $1 AND role = 'creator'
+        "#,
+        id,
+        email,
+    )
+    .execute(db)
+    .await;
+    match result {
+        Ok(_) => Ok(true),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(false),
+        Err(e) => Err(e),
+    }
+}

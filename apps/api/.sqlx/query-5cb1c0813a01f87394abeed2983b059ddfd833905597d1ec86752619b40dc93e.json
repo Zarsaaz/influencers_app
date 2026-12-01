@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE creator_profiles SET\n            display_name = $2, niche = $3, city = $4, bio = $5,\n            rate_reel_paisa = $6, rate_story_paisa = $7, rate_post_paisa = $8,\n            paid_only = $9, onboarded_at = $10\n        WHERE user_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5cb1c0813a01f87394abeed2983b059ddfd833905597d1ec86752619b40dc93e"
+}

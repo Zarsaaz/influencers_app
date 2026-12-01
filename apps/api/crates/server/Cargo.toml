@@ -7,11 +7,12 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+aes-gcm.workspace = true
 anyhow.workspace = true
 argon2.workspace = true
 axum.workspace = true
 base64.workspace = true
-domain.workspace = true
+domain = { workspace = true, features = ["openapi"] }
 dotenvy.workspace = true
 getrandom.workspace = true
 hex.workspace = true
@@ -36,6 +37,7 @@ utoipa-axum.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
 http-body-util.workspace = true
 
 [lints]

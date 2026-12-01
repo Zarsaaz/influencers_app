@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT username::text AS \"username!\", name, account_type, profile_picture_url,\n               followers_count, follows_count, media_count, last_synced_at\n        FROM instagram_accounts\n        WHERE user_id = $1\n        ",
+  "query": "\n        SELECT username::text AS \"username!\", name, account_type, profile_picture_url,\n               followers_count, follows_count, media_count, last_synced_at, sync_error\n        FROM instagram_accounts\n        WHERE user_id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -85,6 +85,17 @@
             "name": "last_synced_at"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "sync_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "sync_error"
+          }
+        }
       }
     ],
     "parameters": {
@@ -100,8 +111,9 @@
       false,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "f4b64f8e27563ad4f49e23cf2ef620b6662d7bd2855d6ee0b186e00d902781f5"
+  "hash": "c95a7ce612f4688bdb953ad13b6024df90ec2703b576bb53e007f8652cf9e4ea"
 }

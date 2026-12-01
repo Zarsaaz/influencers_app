@@ -16,6 +16,36 @@ pub fn has_control_chars(value: &str) -> bool {
 /// User-facing message for [`has_control_chars`] failures.
 pub const CONTROL_CHARS_MESSAGE: &str = "Contains characters that aren't allowed.";
 
+/// Normalizes a multi-line field (`bio`, `brief`, `body`): line endings become `\n`,
+/// whitespace inside each line is collapsed, at most one blank line is kept between
+/// paragraphs and the whole value is trimmed. Blank input becomes `None`.
+///
+/// Rejects control characters other than line breaks and tabs (tabs become spaces).
+pub fn normalize_multi_line(raw: &str) -> Result<Option<String>, String> {
+    if raw
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+    {
+        return Err(CONTROL_CHARS_MESSAGE.to_owned());
+    }
+    let unified = raw.replace("\r\n", "\n").replace('\r', "\n");
+    let mut out = String::with_capacity(unified.len());
+    let mut blank_run = 0_usize;
+    for line in unified.split('\n') {
+        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if line.is_empty() {
+            blank_run += 1;
+            continue;
+        }
+        if !out.is_empty() {
+            out.push_str(if blank_run > 0 { "\n\n" } else { "\n" });
+        }
+        out.push_str(&line);
+        blank_run = 0;
+    }
+    Ok((!out.is_empty()).then_some(out))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -27,6 +57,19 @@ mod tests {
             Some("Chai Co.".to_owned())
         );
         assert_eq!(normalize_single_line(" \n\t "), None);
+    }
+
+    #[test]
+    fn multi_line_keeps_paragraphs() {
+        assert_eq!(
+            normalize_multi_line("  One  two \r\n three\n\n\n\nfour\t five  \n"),
+            Ok(Some("One two\nthree\n\nfour five".to_owned()))
+        );
+        assert_eq!(normalize_multi_line(" \n\r\n "), Ok(None));
+        assert_eq!(
+            normalize_multi_line("a\u{0}b"),
+            Err(CONTROL_CHARS_MESSAGE.to_owned())
+        );
     }
 
     #[test]

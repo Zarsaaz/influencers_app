@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH media AS (DELETE FROM ig_media WHERE user_id = $1),\n             snapshots AS (DELETE FROM ig_snapshots WHERE user_id = $1)\n        DELETE FROM instagram_accounts WHERE user_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c689520ef0267955dace5e32306d2f38536fd1470dac3d27ade8eec1a59a3fd4"
+}

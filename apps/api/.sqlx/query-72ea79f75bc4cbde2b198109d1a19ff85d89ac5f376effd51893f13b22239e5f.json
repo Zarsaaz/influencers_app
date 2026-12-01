@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT permalink, thumbnail_url, media_type, like_count, comments_count, posted_at\n        FROM ig_media\n        WHERE user_id = $1\n        ORDER BY posted_at DESC\n        LIMIT $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "permalink",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "permalink"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "thumbnail_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "thumbnail_url"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "media_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "media_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "like_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "like_count"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "comments_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "comments_count"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "posted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "posted_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "72ea79f75bc4cbde2b198109d1a19ff85d89ac5f376effd51893f13b22239e5f"
+}

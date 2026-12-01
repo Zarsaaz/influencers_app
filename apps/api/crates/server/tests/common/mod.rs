@@ -17,13 +17,17 @@ use axum::body::{Body, Bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::BodyExt as _;
-use integrations::{InMemoryMailer, OutgoingEmail};
+use integrations::instagram::{MOCK_PERSONAS, MockLogin};
+use integrations::{
+    InMemoryMailer, InstagramProvider, MockInstagramProvider, MockPaymentProvider, OutgoingEmail,
+};
 use secrecy::SecretString;
 use serde_json::{Value, json};
 use server::config::Config;
 use server::state::AppState;
 use sqlx::PgPool;
 use tower::ServiceExt as _;
+use url::Url;
 use uuid::Uuid;
 
 pub const APP_ORIGIN: &str = "http://localhost:3000";
@@ -43,7 +47,12 @@ pub fn unique_email(tag: &str) -> String {
 }
 
 pub fn test_config(redis_url: &str) -> Config {
-    let vars: HashMap<&str, String> = HashMap::from([
+    test_config_with(redis_url, &[])
+}
+
+/// [`test_config`] with some variables replaced or added.
+pub fn test_config_with(redis_url: &str, overrides: &[(&'static str, &str)]) -> Config {
+    let mut vars: HashMap<&str, String> = HashMap::from([
         ("APP_ENV", "test".to_owned()),
         ("APP_BASE_URL", APP_ORIGIN.to_owned()),
         ("API_BIND_ADDR", "127.0.0.1:0".to_owned()),
@@ -63,7 +72,23 @@ pub fn test_config(redis_url: &str) -> Config {
             "ZGV2LW9ubHktZGV2LW9ubHktZGV2LW9ubHktMzJieXQ=".to_owned(),
         ),
     ]);
+    for (key, value) in overrides {
+        vars.insert(key, (*value).to_owned());
+    }
     Config::from_lookup(|key| vars.get(key).cloned()).expect("test config is valid")
+}
+
+/// A config for a deployed environment (real-looking key, optional extra variables).
+pub fn deployed_config(env: &str, overrides: &[(&'static str, &str)]) -> Config {
+    let mut all = vec![
+        ("APP_ENV", env),
+        (
+            "TOKEN_ENCRYPTION_KEY",
+            "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80=",
+        ),
+    ];
+    all.extend_from_slice(overrides);
+    test_config_with(&redis_url(), &all)
 }
 
 pub struct TestApp {
@@ -218,12 +243,62 @@ pub async fn spawn_app(db: PgPool) -> TestApp {
     spawn_app_with(db, &redis_url(), InMemoryMailer::new()).await
 }
 
+// Async like `spawn_app`, so call sites read the same.
+#[allow(clippy::unused_async)]
 pub async fn spawn_app_with(db: PgPool, redis_url: &str, mailer: InMemoryMailer) -> TestApp {
-    let config = Arc::new(test_config(redis_url));
+    let config = test_config(redis_url);
     let redis = server::state::connect_redis(&SecretString::from(redis_url))
         .expect("redis connection manager");
-    let state =
-        AppState::new(config, db.clone(), redis, Arc::new(mailer.clone())).expect("app state");
+    let state = AppState::new(
+        Arc::new(config),
+        db.clone(),
+        redis,
+        Arc::new(mailer.clone()),
+    )
+    .expect("app state");
+    app_from_state(state, db, mailer)
+}
+
+/// An app with `config` (providers chosen by the config, startup checks included).
+// Async like `spawn_app`, so call sites read the same.
+#[allow(clippy::unused_async)]
+pub async fn spawn_app_with_config(db: PgPool, config: Config) -> TestApp {
+    let mailer = InMemoryMailer::new();
+    let redis = server::state::connect_redis(&SecretString::from(redis_url()))
+        .expect("redis connection manager");
+    let state = AppState::new(
+        Arc::new(config),
+        db.clone(),
+        redis,
+        Arc::new(mailer.clone()),
+    )
+    .expect("app state");
+    app_from_state(state, db, mailer)
+}
+
+/// An app with `config` and an explicit Instagram provider (no startup checks).
+// Async like `spawn_app`, so call sites read the same.
+#[allow(clippy::unused_async)]
+pub async fn spawn_app_with_instagram(
+    db: PgPool,
+    config: Config,
+    instagram: Arc<dyn InstagramProvider>,
+) -> TestApp {
+    let mailer = InMemoryMailer::new();
+    let redis = server::state::connect_redis(&SecretString::from(redis_url()))
+        .expect("redis connection manager");
+    let state = AppState::with_providers(
+        Arc::new(config),
+        db.clone(),
+        redis,
+        Arc::new(mailer.clone()),
+        instagram,
+        Arc::new(MockPaymentProvider),
+    );
+    app_from_state(state, db, mailer)
+}
+
+fn app_from_state(state: AppState, db: PgPool, mailer: InMemoryMailer) -> TestApp {
     let router = server::router(&state).expect("router");
     TestApp {
         router,
@@ -232,6 +307,14 @@ pub async fn spawn_app_with(db: PgPool, redis_url: &str, mailer: InMemoryMailer)
         db,
         client_ip: random_ip(),
     }
+}
+
+/// The mock provider as the app builds it for [`test_config`].
+pub fn mock_instagram() -> Arc<dyn InstagramProvider> {
+    Arc::new(MockInstagramProvider::new(
+        Url::parse(&format!("{APP_ORIGIN}/api/v1/dev/instagram/authorize")).expect("url"),
+        Url::parse(&format!("{APP_ORIGIN}/api/v1/auth/instagram/callback")).expect("url"),
+    ))
 }
 
 fn random_ip() -> IpAddr {
@@ -357,6 +440,147 @@ impl TestApp {
             .fetch_one(&self.db)
             .await
             .expect("count query")
+    }
+}
+
+/// A creator signed in through the mock Instagram flow.
+#[derive(Debug, Clone)]
+pub struct Creator {
+    pub user_id: Uuid,
+    pub username: String,
+    pub token: String,
+}
+
+/// `GET /auth/instagram/start` → the state token and its binding cookie value.
+#[derive(Debug, Clone)]
+pub struct IgStart {
+    pub state: String,
+    pub location: String,
+}
+
+impl TestApp {
+    /// Starts Instagram sign-in; asserts the redirect and returns the state.
+    pub async fn ig_start(&self, next: Option<&str>) -> IgStart {
+        let uri = match next {
+            Some(next) => format!(
+                "/api/v1/auth/instagram/start?{}",
+                url::form_urlencoded::Serializer::new(String::new())
+                    .append_pair("next", next)
+                    .finish()
+            ),
+            None => "/api/v1/auth/instagram/start".to_owned(),
+        };
+        let res = self.get(&uri).await;
+        assert_eq!(
+            res.status,
+            StatusCode::FOUND,
+            "{}",
+            String::from_utf8_lossy(&res.body)
+        );
+        let location = res.header("location").expect("location").to_owned();
+        let state = Url::parse(&location)
+            .expect("absolute authorize URL")
+            .query_pairs()
+            .find(|(k, _)| k == "state")
+            .map(|(_, v)| v.into_owned())
+            .expect("state in the authorize URL");
+        let cookie = res
+            .headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .find(|v| v.starts_with("dp_ig_state="))
+            .expect("state cookie");
+        assert!(
+            cookie.starts_with(&format!("dp_ig_state={state};")),
+            "{cookie}"
+        );
+        IgStart { state, location }
+    }
+
+    /// Calls the callback with `pairs` as the query and (optionally) the state cookie
+    /// and a session cookie.
+    pub async fn ig_callback(
+        &self,
+        pairs: &[(&str, &str)],
+        state_cookie: Option<&str>,
+        session: Option<&str>,
+    ) -> TestResponse {
+        let mut query = url::form_urlencoded::Serializer::new(String::new());
+        for (key, value) in pairs {
+            query.append_pair(key, value);
+        }
+        let mut request = ApiRequest::get(&format!(
+            "/api/v1/auth/instagram/callback?{}",
+            query.finish()
+        ));
+        if let Some(state) = state_cookie {
+            request = request.header("cookie", &format!("dp_ig_state={state}"));
+        }
+        if let Some(token) = session {
+            request = request.cookie(token);
+        }
+        self.call(request).await
+    }
+
+    /// The full mock flow for `login` (start → consent → callback).
+    pub async fn ig_login(&self, login: &MockLogin, next: Option<&str>) -> TestResponse {
+        let start = self.ig_start(next).await;
+        let code = login.code();
+        self.ig_callback(
+            &[("code", &code), ("state", &start.state)],
+            Some(&start.state),
+            None,
+        )
+        .await
+    }
+
+    /// Signs in a new creator as the demo persona at `index`; asserts success.
+    pub async fn creator(&self, index: usize) -> Creator {
+        let login = MOCK_PERSONAS[index].login();
+        let res = self.ig_login(&login, None).await;
+        assert_eq!(
+            res.status,
+            StatusCode::FOUND,
+            "{}",
+            String::from_utf8_lossy(&res.body)
+        );
+        let token = res
+            .session_token()
+            .unwrap_or_else(|| panic!("no session; redirected to {:?}", res.header("location")));
+        let me = self.me(&token).await.json();
+        Creator {
+            user_id: me["user"]["id"]
+                .as_str()
+                .and_then(|id| id.parse().ok())
+                .expect("user id"),
+            username: login.username,
+            token,
+        }
+    }
+
+    /// A creator who finished onboarding (fashion, Lahore, a reel rate, paid only).
+    pub async fn onboarded_creator(&self, index: usize) -> Creator {
+        let creator = self.creator(index).await;
+        let res = self
+            .call(
+                ApiRequest::new(Method::PATCH, "/api/v1/me/creator-profile")
+                    .cookie(&creator.token)
+                    .json(&json!({
+                        "niche": "fashion",
+                        "city": "lahore",
+                        "rate_reel_paisa": 1_500_000,
+                        "paid_only": true
+                    })),
+            )
+            .await;
+        assert_eq!(
+            res.status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&res.body)
+        );
+        creator
     }
 }
 

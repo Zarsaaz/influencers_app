@@ -1,5 +1,5 @@
 //! `/api/v1/auth/*`: brand signup, password sign-in/out, email verification and
-//! password reset (SPEC §2, §9). Instagram sign-in for creators comes in a later phase.
+//! password reset (SPEC §2, §9). Creator sign-in with Instagram is in `instagram.rs`.
 
 use axum::extract::State;
 use axum::http::header::SET_COOKIE;
@@ -45,7 +45,7 @@ pub fn router(state: &AppState) -> OpenApiRouter<AppState> {
 }
 
 /// Applies a per-client-IP limit to every route in `router`.
-fn per_ip(
+pub(crate) fn per_ip(
     state: &AppState,
     policy: &'static RateLimitPolicy,
     router: OpenApiRouter<AppState>,
@@ -492,7 +492,7 @@ pub async fn reset_password(
 // ---------------------------------------------------------------- helpers
 
 /// Replaces the user's unused tokens for `purpose` with `token`.
-async fn issue_email_token(
+pub(crate) async fn issue_email_token(
     conn: &mut PgConnection,
     user_id: Uuid,
     purpose: EmailTokenPurpose,

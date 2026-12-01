@@ -80,6 +80,31 @@ pub fn verify_email(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail {
     .render(ctx, link)
 }
 
+/// "Confirm your email" for a creator who added an address (Instagram sign-in has none).
+pub fn verify_creator_email(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail {
+    let product = ctx.product;
+    Layout {
+        subject: format!("Confirm your email for {product}"),
+        heading_en: "Confirm your email",
+        body_en: vec![
+            format!("You added this email to your {product} creator account. Confirm it so we can tell you about new offers and deal updates."),
+        ],
+        button_en: "Confirm email",
+        note_en: "This link works for 24 hours. If you didn't add this email, just ignore this message.",
+        heading_ur: "Apna email confirm karein",
+        body_ur: vec![
+            format!("Aap ne yeh email apne {product} creator account mein add kiya hai. Isay confirm kar lein taake hum aap ko naye offers aur deals ki updates bhej sakein."),
+        ],
+        button_ur: "Email confirm karein",
+        note_ur: "Yeh link 24 ghante tak chalega. Agar yeh email aap ne add nahi kiya, to is message ko ignore kar dein.",
+        footer: format!(
+            "You got this email because this address was added to a creator account at {}.",
+            ctx.site
+        ),
+    }
+    .render(ctx, link)
+}
+
 /// "Reset your password": link to `{APP_BASE_URL}/reset-password?token=…` (valid 1h).
 pub fn password_reset(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail {
     let product = ctx.product;
@@ -208,7 +233,8 @@ impl Layout {
     }
 }
 
-fn escape_html(raw: &str) -> String {
+/// Escapes `& < > " '` for HTML text and attribute values.
+pub fn escape_html(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for ch in raw.chars() {
         match ch {
@@ -286,6 +312,7 @@ mod tests {
         let to = Email::parse("brand@example.com").unwrap();
         for email in [
             verify_email(&ctx(&to, None), "http://l/v"),
+            verify_creator_email(&ctx(&to, None), "http://l/v"),
             password_reset(&ctx(&to, None), "http://l/r"),
         ] {
             assert!(!email.text_body.contains('\u{2014}'));

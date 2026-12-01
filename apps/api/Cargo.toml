@@ -13,6 +13,7 @@ publish = false
 domain = { path = "crates/domain" }
 integrations = { path = "crates/integrations" }
 
+aes-gcm = { version = "0.10.3", default-features = false, features = ["aes", "alloc"] }
 anyhow = "1.0.105"
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "getrandom", "password-hash"] }
 async-trait = "0.1.92"
@@ -26,6 +27,8 @@ http-body-util = "0.1.5"
 lettre = { version = "0.11.24", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
 redis = { version = "1.8.3", default-features = false, features = ["aio", "connection-manager", "script", "tokio-comp"] }
 regex = "1.13.2"
+# rustls with ring + webpki roots (same TLS stack as lettre and sqlx; no OpenSSL, no aws-lc).
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls", "json"] }
 secrecy = "0.10.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -43,6 +46,7 @@ url = "2.5.9"
 utoipa = { version = "6.0.0", features = ["time", "uuid"] }
 utoipa-axum = "0.3.0"
 uuid = { version = "1.29.3", features = ["serde", "v7", "v4"] }
+wiremock = "0.6.5"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

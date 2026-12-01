@@ -77,6 +77,16 @@ async fn openapi_document_is_served(db: PgPool) {
         "/api/v1/auth/reset-password",
         "/api/v1/me",
         "/api/v1/me/password",
+        "/api/v1/auth/instagram/start",
+        "/api/v1/auth/instagram/callback",
+        "/api/v1/me/creator-profile",
+        "/api/v1/me/email",
+        "/api/v1/me/instagram/refresh",
+        "/api/v1/me/creator-stats",
+        "/api/v1/options",
+        "/api/v1/creators/{username}",
+        "/api/v1/dev/instagram/authorize",
+        "/api/v1/dev/jobs/{job}/run",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -85,7 +95,14 @@ async fn openapi_document_is_served(db: PgPool) {
         "Me",
         "MeUser",
         "BrandProfile",
+        "MyCreatorProfile",
         "CreatorProfile",
+        "CreatorStats",
+        "Realness",
+        "ReasonKey",
+        "Options",
+        "Product",
+        "JobReport",
         "InstagramAccount",
         "Wallet",
         "Pass",
@@ -106,7 +123,25 @@ async fn openapi_document_is_served(db: PgPool) {
         .iter()
         .filter_map(|t| t["name"].as_str())
         .collect();
-    assert_eq!(tags, ["health", "meta", "auth", "me"]);
+    assert_eq!(
+        tags,
+        [
+            "health",
+            "meta",
+            "auth",
+            "me",
+            "instagram",
+            "creators",
+            "options",
+            "dev"
+        ]
+    );
+    // Real-ness reason keys are an enum the web app can translate exhaustively.
+    let keys = doc["components"]["schemas"]["ReasonKey"]["enum"]
+        .as_array()
+        .expect("ReasonKey enum");
+    assert_eq!(keys.len(), domain::realness::ReasonKey::ALL.len());
+    assert!(keys.contains(&serde_json::json!("engagement_suspicious")));
     // The interactive UI is development-only.
     assert_eq!(app.get("/api/docs").await.status, StatusCode::NOT_FOUND);
 }

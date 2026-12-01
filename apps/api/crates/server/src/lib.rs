@@ -4,9 +4,12 @@ pub mod admin;
 pub mod auth;
 pub mod client_ip;
 pub mod config;
+pub mod crypto;
 pub mod emails;
 pub mod error;
 pub mod extract;
+pub mod instagram;
+pub mod jobs;
 pub mod middleware;
 pub mod openapi;
 pub mod rate_limit;
@@ -97,6 +100,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let mailer = state::smtp_mailer(&config)?;
     let state = AppState::new(Arc::clone(&config), db.clone(), redis, mailer)?;
     let app = router(&state)?;
+    let jobs = jobs::spawn(&state);
 
     let listener = TcpListener::bind(config.bind_addr)
         .await
@@ -116,6 +120,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     .await
     .context("server error")?;
 
+    jobs.cancel();
     tracing::info!("waiting for background tasks");
     if !state.drain_background_tasks(Duration::from_secs(10)).await {
         tracing::warn!("background tasks still running at shutdown; abandoning them");

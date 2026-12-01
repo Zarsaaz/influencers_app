@@ -1,0 +1,222 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT u.id AS user_id, i.username::text AS \"username!\", c.display_name, c.niche,\n               c.city, c.bio, i.profile_picture_url, i.followers_count, i.follows_count,\n               i.media_count, c.engagement_rate::float8 AS \"engagement_rate?\", c.realness,\n               c.realness_breakdown, c.paid_only, c.rate_reel_paisa, c.rate_story_paisa,\n               c.rate_post_paisa, u.created_at AS member_since\n        FROM instagram_accounts i\n        JOIN users u ON u.id = i.user_id\n        JOIN creator_profiles c ON c.user_id = u.id\n        WHERE i.username = $1::text::citext\n          AND u.role = 'creator'\n          AND u.status = 'active'\n          AND u.deleted_at IS NULL\n          AND c.onboarded_at IS NOT NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "niche",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "niche"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "bio",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "bio"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "profile_picture_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "profile_picture_url"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "followers_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "followers_count"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "follows_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "follows_count"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "media_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "media_count"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "engagement_rate?",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "realness",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "realness"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "realness_breakdown",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "realness_breakdown"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "paid_only",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "paid_only"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "rate_reel_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_reel_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "rate_story_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_story_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "rate_post_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_post_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "member_since",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      null,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "9b41be0e01d9b7b5bad8d3db3223fd292f9a92968aebde409758852570bea271"
+}

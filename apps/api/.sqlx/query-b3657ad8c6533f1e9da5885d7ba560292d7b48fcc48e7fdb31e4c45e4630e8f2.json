@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT taken_on, followers_count, engagement_rate::float8 AS \"engagement_rate?\", realness\n        FROM ig_snapshots\n        WHERE user_id = $1 AND taken_on >= $2\n        ORDER BY taken_on\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "taken_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "ig_snapshots",
+            "name": "taken_on"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "followers_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ig_snapshots",
+            "name": "followers_count"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "engagement_rate?",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "realness",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "ig_snapshots",
+            "name": "realness"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "b3657ad8c6533f1e9da5885d7ba560292d7b48fcc48e7fdb31e4c45e4630e8f2"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users (id, role, last_login_at) VALUES ($1, 'creator', now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6c8c2672ae02e1413ba2d23203e5b75be2382b2ff38f1adeda2a2c5c05da2a45"
+}

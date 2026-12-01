@@ -104,9 +104,9 @@ pub async fn brand_profile<'e>(
     .await
 }
 
-/// Rates are integer paisa.
+/// The signed-in creator's own profile. Rates are integer paisa.
 #[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CreatorProfile {
+pub struct MyCreatorProfile {
     pub display_name: String,
     #[schema(required = true)]
     pub niche: Option<String>,
@@ -136,9 +136,9 @@ pub struct CreatorProfile {
 pub async fn creator_profile<'e>(
     db: impl PgExecutor<'e>,
     user_id: Uuid,
-) -> Result<Option<CreatorProfile>, sqlx::Error> {
+) -> Result<Option<MyCreatorProfile>, sqlx::Error> {
     sqlx::query_as!(
-        CreatorProfile,
+        MyCreatorProfile,
         r#"
         SELECT display_name, niche, city, bio, rate_reel_paisa, rate_story_paisa,
                rate_post_paisa, paid_only, onboarded_at, realness,
@@ -168,6 +168,10 @@ pub struct InstagramAccount {
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(required = true, value_type = Option<String>, format = DateTime)]
     pub last_synced_at: Option<OffsetDateTime>,
+    /// Why the last sync failed (e.g. access expired: sign in with Instagram again);
+    /// `null` after a successful sync.
+    #[schema(required = true)]
+    pub sync_error: Option<String>,
 }
 
 pub async fn instagram_account<'e>(
@@ -178,7 +182,7 @@ pub async fn instagram_account<'e>(
         InstagramAccount,
         r#"
         SELECT username::text AS "username!", name, account_type, profile_picture_url,
-               followers_count, follows_count, media_count, last_synced_at
+               followers_count, follows_count, media_count, last_synced_at, sync_error
         FROM instagram_accounts
         WHERE user_id = $1
         "#,

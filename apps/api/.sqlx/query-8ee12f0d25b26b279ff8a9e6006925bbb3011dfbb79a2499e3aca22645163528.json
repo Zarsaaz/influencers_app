@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT i.user_id\n        FROM instagram_accounts i\n        JOIN users u ON u.id = i.user_id\n        WHERE (i.last_synced_at IS NULL OR i.last_synced_at < $1)\n          AND i.access_token_enc IS NOT NULL\n          AND u.role = 'creator' AND u.status = 'active' AND u.deleted_at IS NULL\n        ORDER BY i.last_synced_at NULLS FIRST\n        LIMIT $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8ee12f0d25b26b279ff8a9e6006925bbb3011dfbb79a2499e3aca22645163528"
+}

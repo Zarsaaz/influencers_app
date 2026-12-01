@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE instagram_accounts SET\n            username = $2::text::citext,\n            name = $3,\n            account_type = $4,\n            profile_picture_url = $5,\n            biography = $6,\n            followers_count = $7,\n            follows_count = $8,\n            media_count = $9\n        WHERE user_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5a8aae7fb5d2ce12812c7785c349c150778bd716ab232e6b66eb16425f067ca"
+}

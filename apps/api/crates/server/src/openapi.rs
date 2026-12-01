@@ -26,6 +26,10 @@ pub const DOCS_UI_PATH: &str = "/api/docs";
         (name = "meta", description = "Service metadata"),
         (name = "auth", description = "Brand signup, password sign-in, email verification and password reset"),
         (name = "me", description = "The signed-in account"),
+        (name = "instagram", description = "Creator sign-in with Instagram (OAuth redirects)"),
+        (name = "creators", description = "Public creator profiles"),
+        (name = "options", description = "Niches, cities, products and deliverable kinds"),
+        (name = "dev", description = "Development-only tools (404 in staging and production)"),
     ),
     components(schemas(Problem, ProblemFieldError)),
     modifiers(&SessionCookieAuth)

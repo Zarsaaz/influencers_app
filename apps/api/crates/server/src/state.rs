@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use anyhow::{Context as _, bail};
 use integrations::{
-    InstagramProvider, Mailer, MockInstagramProvider, MockPaymentProvider, PaymentProvider,
-    SmtpMailer, SmtpSettings,
+    InstagramProvider, LiveInstagramConfig, LiveInstagramProvider, Mailer, MockInstagramProvider,
+    MockPaymentProvider, PaymentProvider, SmtpMailer, SmtpSettings,
 };
 use redis::aio::{ConnectionManager, ConnectionManagerConfig};
 use secrecy::{ExposeSecret, SecretString};
@@ -16,7 +16,9 @@ use sqlx::postgres::PgPoolOptions;
 use tokio_util::task::TaskTracker;
 
 use crate::auth::SessionStore;
+use crate::auth::oauth_state::OAuthStateStore;
 use crate::config::{Config, DatabaseConfig, ProviderMode};
+use crate::crypto::TokenCipher;
 use crate::rate_limit::RateLimiter;
 
 /// Cheap-to-clone handle to everything request handlers need.
@@ -30,6 +32,10 @@ pub struct AppStateInner {
     pub rate_limiter: RateLimiter,
     /// Server-side sessions (Redis). Lookups fail closed.
     pub sessions: SessionStore,
+    /// Single-use Instagram OAuth `state` values (Redis).
+    pub oauth_states: OAuthStateStore,
+    /// Encrypts provider access tokens at rest.
+    pub token_cipher: TokenCipher,
     pub mailer: Arc<dyn Mailer>,
     pub instagram: Arc<dyn InstagramProvider>,
     pub payments: Arc<dyn PaymentProvider>,
@@ -46,6 +52,8 @@ impl Deref for AppState {
 }
 
 impl AppState {
+    /// Builds the state with the providers chosen by `config`. Fails when a mock
+    /// provider is configured in staging/production without `ALLOW_MOCK_PROVIDERS`.
     pub fn new(
         config: Arc<Config>,
         db: PgPool,
@@ -54,9 +62,26 @@ impl AppState {
     ) -> anyhow::Result<Self> {
         let instagram = build_instagram(&config)?;
         let payments = build_payments(&config)?;
-        Ok(Self(Arc::new(AppStateInner {
+        Ok(Self::with_providers(
+            config, db, redis, mailer, instagram, payments,
+        ))
+    }
+
+    /// Builds the state around explicit providers, without the startup checks (tests
+    /// inject failing or mock providers this way).
+    pub fn with_providers(
+        config: Arc<Config>,
+        db: PgPool,
+        redis: ConnectionManager,
+        mailer: Arc<dyn Mailer>,
+        instagram: Arc<dyn InstagramProvider>,
+        payments: Arc<dyn PaymentProvider>,
+    ) -> Self {
+        Self(Arc::new(AppStateInner {
             rate_limiter: RateLimiter::new(redis.clone()),
             sessions: SessionStore::new(redis.clone()),
+            oauth_states: OAuthStateStore::new(redis.clone()),
+            token_cipher: TokenCipher::new(config.token_encryption_key.expose_secret()),
             config,
             db,
             redis,
@@ -64,7 +89,7 @@ impl AppState {
             instagram,
             payments,
             background: TaskTracker::new(),
-        })))
+        }))
     }
 
     /// Waits (up to `timeout`) for background tasks to finish. Returns `false` on timeout.
@@ -122,24 +147,62 @@ pub fn smtp_mailer(config: &Config) -> anyhow::Result<Arc<dyn Mailer>> {
     Ok(Arc::new(mailer))
 }
 
+/// Refuses a mock provider in staging/production unless `ALLOW_MOCK_PROVIDERS=true`:
+/// the mock Instagram signs anyone in as any creator, the mock gateway "pays" for free.
+fn ensure_mock_allowed(config: &Config, variable: &str) -> anyhow::Result<()> {
+    if !config.mock_providers_allowed() {
+        bail!(
+            "{variable}=mock is not allowed in {}; configure the live provider, or set \
+             ALLOW_MOCK_PROVIDERS=true for a demo deployment",
+            config.app_env
+        );
+    }
+    if config.app_env.is_deployed() {
+        tracing::warn!("{variable}=mock in a deployed environment (ALLOW_MOCK_PROVIDERS=true)");
+    }
+    Ok(())
+}
+
+/// Path of the mock consent page (served only with the mock provider outside
+/// staging/production).
+pub const MOCK_INSTAGRAM_AUTHORIZE_PATH: &str = "/api/v1/dev/instagram/authorize";
+
 fn build_instagram(config: &Config) -> anyhow::Result<Arc<dyn InstagramProvider>> {
-    match config.instagram.provider {
+    let ig = &config.instagram;
+    match ig.provider {
         ProviderMode::Mock => {
-            if config.app_env.is_deployed() {
-                tracing::warn!("INSTAGRAM_PROVIDER=mock in a deployed environment");
-            }
-            Ok(Arc::new(MockInstagramProvider))
+            ensure_mock_allowed(config, "INSTAGRAM_PROVIDER")?;
+            let page = url::Url::parse(&config.app_url(MOCK_INSTAGRAM_AUTHORIZE_PATH))
+                .context("APP_BASE_URL does not form a valid mock authorize URL")?;
+            Ok(Arc::new(MockInstagramProvider::new(
+                page,
+                ig.redirect_uri.clone(),
+            )))
         }
-        ProviderMode::Live => bail!("INSTAGRAM_PROVIDER=live is not implemented yet; use mock"),
+        ProviderMode::Live => {
+            // Config validation already requires these in live mode.
+            let (Some(app_id), Some(app_secret)) = (ig.app_id.clone(), ig.app_secret.clone())
+            else {
+                bail!("INSTAGRAM_PROVIDER=live needs INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET");
+            };
+            let live = LiveInstagramConfig::new(
+                app_id,
+                app_secret,
+                ig.redirect_uri.clone(),
+                ig.graph_version.clone(),
+            )
+            .context("invalid Instagram configuration")?;
+            Ok(Arc::new(
+                LiveInstagramProvider::new(live).context("could not build the Instagram client")?,
+            ))
+        }
     }
 }
 
 fn build_payments(config: &Config) -> anyhow::Result<Arc<dyn PaymentProvider>> {
     match config.payment_provider {
         ProviderMode::Mock => {
-            if config.app_env.is_deployed() {
-                tracing::warn!("PAYMENT_PROVIDER=mock in a deployed environment");
-            }
+            ensure_mock_allowed(config, "PAYMENT_PROVIDER")?;
             Ok(Arc::new(MockPaymentProvider))
         }
         ProviderMode::Live => bail!("PAYMENT_PROVIDER=live is not implemented yet; use mock"),

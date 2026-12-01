@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE instagram_accounts SET access_token_enc = $2, token_expires_at = $3 WHERE user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "062e9d39337e8338520bc0b24d14e2597a8cfaf23dd9c337fb587d3f06e9e08b"
+}

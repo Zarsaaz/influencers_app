@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE creator_profiles\n        SET realness = $2, realness_breakdown = $3, engagement_rate = $4::float8\n        WHERE user_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Jsonb",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5b4630ed9a74223dc4e7e462d4e5a562a714fcd727fde19b2f207971f75bd849"
+}

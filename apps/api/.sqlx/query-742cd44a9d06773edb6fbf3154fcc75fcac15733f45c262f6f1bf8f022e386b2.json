@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO instagram_accounts (\n            user_id, ig_user_id, username, name, account_type, profile_picture_url, biography,\n            followers_count, follows_count, media_count, access_token_enc, token_expires_at\n        )\n        VALUES ($1, $2, $3::text::citext, $4, $5, $6, $7, $8, $9, $10, $11, $12)\n        ON CONFLICT (user_id) DO UPDATE SET\n            ig_user_id = EXCLUDED.ig_user_id,\n            username = EXCLUDED.username,\n            name = EXCLUDED.name,\n            account_type = EXCLUDED.account_type,\n            profile_picture_url = EXCLUDED.profile_picture_url,\n            biography = EXCLUDED.biography,\n            followers_count = EXCLUDED.followers_count,\n            follows_count = EXCLUDED.follows_count,\n            media_count = EXCLUDED.media_count,\n            access_token_enc = EXCLUDED.access_token_enc,\n            token_expires_at = EXCLUDED.token_expires_at\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "742cd44a9d06773edb6fbf3154fcc75fcac15733f45c262f6f1bf8f022e386b2"
+}

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT taken_on, followers_count\n        FROM ig_snapshots\n        WHERE user_id = $1 AND taken_on >= $2\n        ORDER BY taken_on\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "taken_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "ig_snapshots",
+            "name": "taken_on"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "followers_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ig_snapshots",
+            "name": "followers_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "945fee1fe619983262f4e2cd785f63ecd01ef1029f953fe40ccb00f4b2209c15"
+}

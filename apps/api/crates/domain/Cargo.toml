@@ -6,13 +6,19 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Derives `utoipa::ToSchema` on the types the API serializes as-is (Real-ness, options).
+openapi = ["dep:utoipa"]
+
 [dependencies]
 garde.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 time.workspace = true
+utoipa = { workspace = true, optional = true }
 
 [dev-dependencies]
+serde_json.workspace = true
 time = { workspace = true, features = ["macros"] }
 
 [lints]

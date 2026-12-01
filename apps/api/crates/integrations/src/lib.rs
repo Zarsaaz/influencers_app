@@ -11,7 +11,10 @@ pub mod mail;
 pub mod payments;
 
 pub use error::ProviderError;
-pub use instagram::{InstagramProvider, MockInstagramProvider};
+pub use instagram::{
+    AccountType, InstagramMedia, InstagramProfile, InstagramProvider, InstagramToken,
+    LiveInstagramConfig, LiveInstagramProvider, MediaType, MockInstagramProvider,
+};
 pub use mail::{
     InMemoryMailer, MailError, Mailer, OutgoingEmail, SmtpMailer, SmtpSecurity, SmtpSettings,
 };

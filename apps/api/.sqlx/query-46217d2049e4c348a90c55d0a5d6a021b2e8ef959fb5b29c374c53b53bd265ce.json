@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO ig_media (id, user_id, permalink, media_type, thumbnail_url, caption,\n                              posted_at, like_count, comments_count, fetched_at)\n        SELECT m.id, $1, m.permalink, m.media_type, m.thumbnail_url, m.caption,\n               m.posted_at, m.like_count, m.comments_count, now()\n        FROM UNNEST($2::text[], $3::text[], $4::text[], $5::text[], $6::text[],\n                    $7::timestamptz[], $8::int4[], $9::int4[])\n             AS m(id, permalink, media_type, thumbnail_url, caption, posted_at, like_count, comments_count)\n        ON CONFLICT (id) DO UPDATE SET\n            permalink = EXCLUDED.permalink,\n            media_type = EXCLUDED.media_type,\n            thumbnail_url = EXCLUDED.thumbnail_url,\n            caption = EXCLUDED.caption,\n            posted_at = EXCLUDED.posted_at,\n            like_count = EXCLUDED.like_count,\n            comments_count = EXCLUDED.comments_count,\n            fetched_at = now()\n        WHERE ig_media.user_id = EXCLUDED.user_id\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TimestamptzArray",
+        "Int4Array",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "46217d2049e4c348a90c55d0a5d6a021b2e8ef959fb5b29c374c53b53bd265ce"
+}

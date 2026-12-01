@@ -153,20 +153,23 @@ impl Forbidden {
 /// Specific reasons for a 409. Each has a stable `code`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Conflict {
-    /// `email_taken`: another account already uses this email.
+    /// `email_taken`: another account already uses this email (signup).
     EmailTaken,
+    /// `email_taken`: a creator adds an email that another account owns.
+    EmailInUse,
 }
 
 impl Conflict {
     pub const fn code(self) -> &'static str {
         match self {
-            Self::EmailTaken => "email_taken",
+            Self::EmailTaken | Self::EmailInUse => "email_taken",
         }
     }
 
     pub const fn detail(self) -> &'static str {
         match self {
             Self::EmailTaken => "An account with this email already exists. Try signing in.",
+            Self::EmailInUse => "Another account already uses this email. Try a different one.",
         }
     }
 }

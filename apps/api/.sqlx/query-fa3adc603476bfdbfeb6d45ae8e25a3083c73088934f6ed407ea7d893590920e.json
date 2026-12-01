@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT realness_breakdown FROM creator_profiles WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "realness_breakdown",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "realness_breakdown"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "fa3adc603476bfdbfeb6d45ae8e25a3083c73088934f6ed407ea7d893590920e"
+}

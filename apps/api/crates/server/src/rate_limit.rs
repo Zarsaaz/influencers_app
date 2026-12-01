@@ -108,6 +108,31 @@ pub const PASSWORD_CHANGE_USER: RateLimitPolicy = RateLimitPolicy {
     on_backend_error: FailureMode::Closed,
 };
 
+/// `GET /api/v1/auth/instagram/start`: 30 per 10 minutes per client IP (each start
+/// stores an OAuth state in Redis).
+pub const INSTAGRAM_START_IP: RateLimitPolicy = RateLimitPolicy {
+    name: "instagram_start_ip",
+    max_requests: 30,
+    window: Duration::from_mins(10),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/me/instagram/refresh`: 1 per 10 minutes per user (SPEC §2).
+pub const INSTAGRAM_REFRESH_USER: RateLimitPolicy = RateLimitPolicy {
+    name: "instagram_refresh_user",
+    max_requests: 1,
+    window: Duration::from_mins(10),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/me/email`: 5 per hour per user (each one sends a verification email).
+pub const EMAIL_CHANGE_USER: RateLimitPolicy = RateLimitPolicy {
+    name: "email_change_user",
+    max_requests: 5,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
 /// Rate-limit subject for personal data such as an email address: its SHA-256 (hex),
 /// so Redis keys never contain the raw value.
 pub fn hashed_subject(value: &str) -> String {
@@ -253,6 +278,9 @@ mod tests {
             FORGOT_PASSWORD_EMAIL,
             RESEND_VERIFICATION_USER,
             PASSWORD_CHANGE_USER,
+            INSTAGRAM_START_IP,
+            INSTAGRAM_REFRESH_USER,
+            EMAIL_CHANGE_USER,
         ];
         for policy in policies {
             assert_eq!(

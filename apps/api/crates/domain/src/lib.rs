@@ -4,9 +4,15 @@
 //! can be unit-tested in isolation and reused by every delivery mechanism.
 
 pub mod account;
+pub mod calendar;
+pub mod catalog;
+pub mod creator;
 pub mod email;
 pub mod money;
 pub mod password;
+pub mod patch;
+pub mod realness;
+pub mod redirect;
 pub mod role;
 pub mod text;
 pub mod token;

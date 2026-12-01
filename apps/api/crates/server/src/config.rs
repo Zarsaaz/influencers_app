@@ -130,7 +130,17 @@ pub struct InstagramConfig {
     pub provider: ProviderMode,
     pub app_id: Option<String>,
     pub app_secret: Option<SecretString>,
+    /// OAuth callback registered with Meta. Default:
+    /// `{APP_BASE_URL}/api/v1/auth/instagram/callback`.
+    pub redirect_uri: Url,
+    /// Graph API version for profile/media calls, e.g. `v23.0`.
+    pub graph_version: String,
 }
+
+/// Path of the Instagram OAuth callback (relative to `APP_BASE_URL`).
+pub const INSTAGRAM_CALLBACK_PATH: &str = "/api/v1/auth/instagram/callback";
+/// Default `INSTAGRAM_GRAPH_VERSION`.
+pub const DEFAULT_GRAPH_VERSION: &str = "v23.0";
 
 /// Fully validated application configuration.
 #[derive(Debug)]
@@ -149,6 +159,10 @@ pub struct Config {
     pub token_encryption_key: SecretBox<[u8; TOKEN_KEY_LEN]>,
     /// Trust the nearest `X-Forwarded-For` hop as the client IP.
     pub trust_proxy: bool,
+    /// `ALLOW_MOCK_PROVIDERS`: lets staging/production run the mock Instagram and
+    /// payment providers (demo deployments only). Off by default: mock providers let
+    /// anyone sign in as any creator or "pay" without paying.
+    pub allow_mock_providers: bool,
     pub request_timeout: Duration,
     pub body_limit_bytes: usize,
 }
@@ -157,6 +171,12 @@ impl Config {
     /// `scheme://host[:port]` of [`Self::app_base_url`], as browsers send it in `Origin`.
     pub fn app_origin(&self) -> String {
         self.app_base_url.origin().ascii_serialization()
+    }
+
+    /// Whether mock providers may run: always outside staging/production, there only
+    /// with `ALLOW_MOCK_PROVIDERS=true`.
+    pub fn mock_providers_allowed(&self) -> bool {
+        !self.app_env.is_deployed() || self.allow_mock_providers
     }
 
     /// Absolute website URL for `path_and_query` (e.g. `/verify-email?token=…`).
@@ -221,10 +241,11 @@ impl Config {
                 .ok()
         });
 
-        let instagram = env.instagram();
+        let instagram = env.instagram(app_env, app_base_url.as_ref());
         let payment_provider = env.parse_or("PAYMENT_PROVIDER", ProviderMode::Mock);
         let token_encryption_key = env.token_key(app_env);
         let trust_proxy = env.bool_or("TRUST_PROXY", false);
+        let allow_mock_providers = env.bool_or("ALLOW_MOCK_PROVIDERS", false);
 
         match (
             app_base_url,
@@ -239,6 +260,7 @@ impl Config {
             payment_provider,
             token_encryption_key,
             trust_proxy,
+            allow_mock_providers,
         ) {
             (
                 Some(app_base_url),
@@ -253,6 +275,7 @@ impl Config {
                 Some(payment_provider),
                 Some(token_encryption_key),
                 Some(trust_proxy),
+                Some(allow_mock_providers),
             ) if env.errors.is_empty() => Ok(Self {
                 app_env,
                 app_base_url,
@@ -269,6 +292,7 @@ impl Config {
                 payment_provider,
                 token_encryption_key,
                 trust_proxy,
+                allow_mock_providers,
                 request_timeout: Duration::from_secs(15),
                 body_limit_bytes: 64 * 1024,
             }),
@@ -394,12 +418,61 @@ impl Reader<'_> {
         })
     }
 
-    fn instagram(&mut self) -> Option<InstagramConfig> {
-        let provider = self.parse_or("INSTAGRAM_PROVIDER", ProviderMode::Mock)?;
+    fn instagram(
+        &mut self,
+        app_env: AppEnv,
+        app_base_url: Option<&Url>,
+    ) -> Option<InstagramConfig> {
+        let provider = self.parse_or("INSTAGRAM_PROVIDER", ProviderMode::Mock);
         let app_id = self.optional("INSTAGRAM_APP_ID");
         let app_secret = self
             .optional("INSTAGRAM_APP_SECRET")
             .map(SecretString::from);
+        let redirect_uri = match self.optional("INSTAGRAM_REDIRECT_URI") {
+            Some(raw) => match Url::parse(&raw) {
+                Ok(url) if matches!(url.scheme(), "http" | "https") && url.host().is_some() => {
+                    Some(url)
+                }
+                _ => {
+                    self.error("INSTAGRAM_REDIRECT_URI", "must be an absolute http(s) URL");
+                    None
+                }
+            },
+            // APP_BASE_URL problems are reported on their own.
+            None => app_base_url.and_then(|base| {
+                Url::parse(&format!(
+                    "{}{INSTAGRAM_CALLBACK_PATH}",
+                    base.as_str().trim_end_matches('/')
+                ))
+                .ok()
+            }),
+        };
+        // Meta only accepts https redirect URIs for real apps.
+        if let (Some(url), Some(ProviderMode::Live)) = (&redirect_uri, provider)
+            && app_env.is_deployed()
+            && url.scheme() != "https"
+        {
+            self.error(
+                "INSTAGRAM_REDIRECT_URI",
+                "must use https outside development",
+            );
+        }
+        let graph_version = self
+            .optional("INSTAGRAM_GRAPH_VERSION")
+            .unwrap_or_else(|| DEFAULT_GRAPH_VERSION.to_owned());
+        let valid_version = graph_version
+            .strip_prefix('v')
+            .and_then(|rest| rest.split_once('.'))
+            .is_some_and(|(major, minor)| {
+                !major.is_empty()
+                    && !minor.is_empty()
+                    && major.bytes().all(|b| b.is_ascii_digit())
+                    && minor.bytes().all(|b| b.is_ascii_digit())
+            });
+        if !valid_version {
+            self.error("INSTAGRAM_GRAPH_VERSION", "must look like `v23.0`");
+        }
+        let provider = provider?;
         if provider == ProviderMode::Live {
             if app_id.is_none() {
                 self.error(
@@ -418,6 +491,8 @@ impl Reader<'_> {
             provider,
             app_id,
             app_secret,
+            redirect_uri: redirect_uri?,
+            graph_version,
         })
     }
 
@@ -570,12 +645,93 @@ mod tests {
     }
 
     #[test]
+    fn mock_providers_need_an_opt_in_when_deployed() {
+        let mut vars = base();
+        let config = load(&vars).unwrap();
+        assert!(!config.allow_mock_providers);
+        assert!(
+            config.mock_providers_allowed(),
+            "always fine in development"
+        );
+
+        vars.insert("APP_ENV", "production".into());
+        vars.insert(
+            "TOKEN_ENCRYPTION_KEY",
+            "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80=".into(),
+        );
+        assert!(!load(&vars).unwrap().mock_providers_allowed());
+        vars.insert("ALLOW_MOCK_PROVIDERS", "true".into());
+        assert!(load(&vars).unwrap().mock_providers_allowed());
+        vars.insert("ALLOW_MOCK_PROVIDERS", "sometimes".into());
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(err.contains("ALLOW_MOCK_PROVIDERS"), "{err}");
+    }
+
+    #[test]
     fn live_instagram_requires_credentials() {
         let mut vars = base();
         vars.insert("INSTAGRAM_PROVIDER", "live".into());
         let err = load(&vars).unwrap_err().to_string();
         assert!(err.contains("INSTAGRAM_APP_ID is required"), "{err}");
         assert!(err.contains("INSTAGRAM_APP_SECRET is required"), "{err}");
+
+        vars.insert("INSTAGRAM_APP_ID", "1234".into());
+        vars.insert("INSTAGRAM_APP_SECRET", "hunter2-ig".into());
+        let config = load(&vars).unwrap();
+        assert_eq!(config.instagram.provider, ProviderMode::Live);
+        assert!(!format!("{config:?}").contains("hunter2-ig"));
+    }
+
+    #[test]
+    fn instagram_redirect_uri_and_graph_version() {
+        let mut vars = base();
+        let config = load(&vars).unwrap();
+        assert_eq!(
+            config.instagram.redirect_uri.as_str(),
+            "http://localhost:3000/api/v1/auth/instagram/callback"
+        );
+        assert_eq!(config.instagram.graph_version, "v23.0");
+
+        vars.insert("APP_BASE_URL", "https://dealpakki.pk/".into());
+        let config = load(&vars).unwrap();
+        assert_eq!(
+            config.instagram.redirect_uri.as_str(),
+            "https://dealpakki.pk/api/v1/auth/instagram/callback"
+        );
+
+        vars.insert(
+            "INSTAGRAM_REDIRECT_URI",
+            "https://api.dealpakki.pk/ig/cb".into(),
+        );
+        vars.insert("INSTAGRAM_GRAPH_VERSION", "v24.0".into());
+        let config = load(&vars).unwrap();
+        assert_eq!(
+            config.instagram.redirect_uri.as_str(),
+            "https://api.dealpakki.pk/ig/cb"
+        );
+        assert_eq!(config.instagram.graph_version, "v24.0");
+
+        vars.insert("INSTAGRAM_REDIRECT_URI", "/relative".into());
+        vars.insert("INSTAGRAM_GRAPH_VERSION", "23".into());
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(err.contains("INSTAGRAM_REDIRECT_URI"), "{err}");
+        assert!(err.contains("INSTAGRAM_GRAPH_VERSION"), "{err}");
+
+        // Live Instagram in a deployed environment needs https.
+        let mut vars = base();
+        vars.insert("APP_ENV", "production".into());
+        vars.insert("INSTAGRAM_PROVIDER", "live".into());
+        vars.insert("INSTAGRAM_APP_ID", "1234".into());
+        vars.insert("INSTAGRAM_APP_SECRET", "s".into());
+        vars.insert(
+            "TOKEN_ENCRYPTION_KEY",
+            "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80=".into(),
+        );
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(
+            err.contains("INSTAGRAM_REDIRECT_URI must use https"),
+            "{err}"
+        );
     }
 
     #[test]

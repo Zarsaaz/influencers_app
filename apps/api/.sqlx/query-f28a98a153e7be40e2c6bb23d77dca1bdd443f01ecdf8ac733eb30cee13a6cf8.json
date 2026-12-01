@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE users\n        SET email_verified_at = CASE WHEN email = $2::text::citext THEN email_verified_at END,\n            email = $2::text::citext\n        WHERE id = $1 AND role = 'creator'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f28a98a153e7be40e2c6bb23d77dca1bdd443f01ecdf8ac733eb30cee13a6cf8"
+}

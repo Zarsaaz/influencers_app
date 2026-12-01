@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT like_count, comments_count, posted_at\n        FROM ig_media\n        WHERE user_id = $1\n        ORDER BY posted_at DESC\n        LIMIT 50\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "like_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "like_count"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "comments_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "comments_count"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "posted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "posted_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6cf1ba9cf3872118ded27c1faad41c78928846cfa17bef2004819317246c015e"
+}

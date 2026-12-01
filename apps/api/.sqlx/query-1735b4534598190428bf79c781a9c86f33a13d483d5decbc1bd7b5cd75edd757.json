@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT display_name, niche, city, bio, rate_reel_paisa, rate_story_paisa,\n               rate_post_paisa, paid_only, onboarded_at\n        FROM creator_profiles\n        WHERE user_id = $1\n        FOR UPDATE\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "niche",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "niche"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "bio",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "bio"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "rate_reel_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_reel_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "rate_story_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_story_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "rate_post_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_post_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "paid_only",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "paid_only"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "onboarded_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "onboarded_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "1735b4534598190428bf79c781a9c86f33a13d483d5decbc1bd7b5cd75edd757"
+}

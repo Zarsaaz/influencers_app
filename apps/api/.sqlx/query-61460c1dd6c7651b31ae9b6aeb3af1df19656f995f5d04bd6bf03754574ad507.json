@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE instagram_accounts\n        SET username = left('_' || regexp_replace(ig_user_id, '[^A-Za-z0-9]', '', 'g'), 30)::citext\n        WHERE username = $1::text::citext AND ig_user_id <> $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "61460c1dd6c7651b31ae9b6aeb3af1df19656f995f5d04bd6bf03754574ad507"
+}
