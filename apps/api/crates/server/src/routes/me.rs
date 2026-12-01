@@ -36,7 +36,7 @@ use crate::routes::creators::{CreatorMedia, RECENT_MEDIA_LIMIT, parse_breakdown}
 use crate::state::AppState;
 
 /// A background refresh never runs longer than this.
-const REFRESH_TIMEOUT: Duration = Duration::from_secs(60);
+const REFRESH_TIMEOUT: Duration = Duration::from_mins(1);
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()

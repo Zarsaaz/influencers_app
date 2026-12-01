@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 use crate::state::AppState;
 
 /// Wait after startup before the first run of each job.
-const FIRST_RUN_DELAY: Duration = Duration::from_secs(60);
+const FIRST_RUN_DELAY: Duration = Duration::from_mins(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Job {
