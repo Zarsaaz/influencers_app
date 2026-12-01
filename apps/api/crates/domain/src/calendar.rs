@@ -14,6 +14,18 @@ pub fn karachi_date(at: OffsetDateTime) -> Date {
     at.to_offset(KARACHI).date()
 }
 
+/// `5 Jan 2027`: the Asia/Karachi date at `at`, for emails and notifications.
+pub fn display_karachi_date(at: OffsetDateTime) -> String {
+    let date = karachi_date(at);
+    let month = date.month().to_string();
+    format!(
+        "{} {} {}",
+        date.day(),
+        month.get(..3).unwrap_or(&month),
+        date.year()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use time::macros::{date, datetime};
@@ -31,5 +43,17 @@ mod tests {
             date!(2026 - 12 - 02)
         );
         assert_eq!(KARACHI.whole_hours(), 5);
+    }
+
+    #[test]
+    fn display_dates_are_karachi_dates() {
+        assert_eq!(
+            display_karachi_date(datetime!(2027-01-04 19:30 UTC)),
+            "5 Jan 2027"
+        );
+        assert_eq!(
+            display_karachi_date(datetime!(2026-12-02 10:00 UTC)),
+            "2 Dec 2026"
+        );
     }
 }

@@ -8,6 +8,8 @@ pub mod brands;
 pub mod creators;
 pub mod email_tokens;
 pub mod instagram;
+pub mod notifications;
+pub mod orders;
 pub mod passes;
 pub mod profiles;
 pub mod seed;

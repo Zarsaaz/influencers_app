@@ -137,6 +137,25 @@ pub struct InstagramConfig {
     pub graph_version: String,
 }
 
+/// JazzCash merchant settings (`PAYMENT_PROVIDER=live`).
+#[derive(Debug, Clone)]
+pub struct JazzCashSettings {
+    pub merchant_id: String,
+    pub password: SecretString,
+    pub integrity_salt: SecretString,
+    /// Page Redirection form URL. Default: the sandbox.
+    pub endpoint: Url,
+}
+
+#[derive(Debug, Clone)]
+pub struct PaymentsConfig {
+    /// `mock`: the local mock checkout for every method. `live`: JazzCash for
+    /// `jazzcash`; easypaisa and card answer 503 `provider_unavailable`.
+    pub provider: ProviderMode,
+    /// Set (and required) when `provider` is `live`.
+    pub jazzcash: Option<JazzCashSettings>,
+}
+
 /// Path of the Instagram OAuth callback (relative to `APP_BASE_URL`).
 pub const INSTAGRAM_CALLBACK_PATH: &str = "/api/v1/auth/instagram/callback";
 /// Default `INSTAGRAM_GRAPH_VERSION`.
@@ -155,7 +174,7 @@ pub struct Config {
     pub smtp: SmtpConfig,
     pub email_from: Sender,
     pub instagram: InstagramConfig,
-    pub payment_provider: ProviderMode,
+    pub payments: PaymentsConfig,
     pub token_encryption_key: SecretBox<[u8; TOKEN_KEY_LEN]>,
     /// Trust the nearest `X-Forwarded-For` hop as the client IP.
     pub trust_proxy: bool,
@@ -242,7 +261,7 @@ impl Config {
         });
 
         let instagram = env.instagram(app_env, app_base_url.as_ref());
-        let payment_provider = env.parse_or("PAYMENT_PROVIDER", ProviderMode::Mock);
+        let payments = env.payments();
         let token_encryption_key = env.token_key(app_env);
         let trust_proxy = env.bool_or("TRUST_PROXY", false);
         let allow_mock_providers = env.bool_or("ALLOW_MOCK_PROVIDERS", false);
@@ -257,7 +276,7 @@ impl Config {
             smtp,
             email_from,
             instagram,
-            payment_provider,
+            payments,
             token_encryption_key,
             trust_proxy,
             allow_mock_providers,
@@ -272,7 +291,7 @@ impl Config {
                 Some(smtp),
                 Some(email_from),
                 Some(instagram),
-                Some(payment_provider),
+                Some(payments),
                 Some(token_encryption_key),
                 Some(trust_proxy),
                 Some(allow_mock_providers),
@@ -289,7 +308,7 @@ impl Config {
                 smtp,
                 email_from,
                 instagram,
-                payment_provider,
+                payments,
                 token_encryption_key,
                 trust_proxy,
                 allow_mock_providers,
@@ -493,6 +512,49 @@ impl Reader<'_> {
             app_secret,
             redirect_uri: redirect_uri?,
             graph_version,
+        })
+    }
+
+    fn payments(&mut self) -> Option<PaymentsConfig> {
+        let provider = self.parse_or("PAYMENT_PROVIDER", ProviderMode::Mock)?;
+        if provider == ProviderMode::Mock {
+            return Some(PaymentsConfig {
+                provider,
+                jazzcash: None,
+            });
+        }
+        let merchant_id = self.optional("JAZZCASH_MERCHANT_ID");
+        let password = self.optional("JAZZCASH_PASSWORD").map(SecretString::from);
+        let integrity_salt = self
+            .optional("JAZZCASH_INTEGRITY_SALT")
+            .map(SecretString::from);
+        let endpoint = match self.optional("JAZZCASH_ENDPOINT") {
+            None => Url::parse(integrations::payments::jazzcash::SANDBOX_ENDPOINT).ok(),
+            Some(raw) => match Url::parse(&raw) {
+                Ok(url) if url.scheme() == "https" && url.host().is_some() => Some(url),
+                _ => {
+                    self.error("JAZZCASH_ENDPOINT", "must be an absolute https URL");
+                    None
+                }
+            },
+        };
+        for (key, missing) in [
+            ("JAZZCASH_MERCHANT_ID", merchant_id.is_none()),
+            ("JAZZCASH_PASSWORD", password.is_none()),
+            ("JAZZCASH_INTEGRITY_SALT", integrity_salt.is_none()),
+        ] {
+            if missing {
+                self.error(key, "is required when PAYMENT_PROVIDER=live");
+            }
+        }
+        Some(PaymentsConfig {
+            provider,
+            jazzcash: Some(JazzCashSettings {
+                merchant_id: merchant_id?,
+                password: password?,
+                integrity_salt: integrity_salt?,
+                endpoint: endpoint?,
+            }),
         })
     }
 
@@ -731,6 +793,56 @@ mod tests {
         assert!(
             err.contains("INSTAGRAM_REDIRECT_URI must use https"),
             "{err}"
+        );
+    }
+
+    #[test]
+    fn payments_default_to_mock() {
+        let mut vars = base();
+        vars.insert("JAZZCASH_MERCHANT_ID", "MC1".into());
+        let config = load(&vars).unwrap();
+        assert_eq!(config.payments.provider, ProviderMode::Mock);
+        assert!(config.payments.jazzcash.is_none(), "unused in mock mode");
+    }
+
+    #[test]
+    fn live_payments_require_jazzcash_credentials() {
+        let mut vars = base();
+        vars.insert("PAYMENT_PROVIDER", "live".into());
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(err.contains("JAZZCASH_MERCHANT_ID is required"), "{err}");
+        assert!(err.contains("JAZZCASH_PASSWORD is required"), "{err}");
+        assert!(err.contains("JAZZCASH_INTEGRITY_SALT is required"), "{err}");
+
+        vars.insert("JAZZCASH_MERCHANT_ID", "MC12345".into());
+        vars.insert("JAZZCASH_PASSWORD", "hunter2-jc".into());
+        vars.insert("JAZZCASH_INTEGRITY_SALT", "salty-jc".into());
+        let config = load(&vars).unwrap();
+        let jazzcash = config.payments.jazzcash.as_ref().unwrap();
+        assert_eq!(config.payments.provider, ProviderMode::Live);
+        assert_eq!(jazzcash.merchant_id, "MC12345");
+        assert_eq!(
+            jazzcash.endpoint.as_str(),
+            integrations::payments::jazzcash::SANDBOX_ENDPOINT
+        );
+        let debug = format!("{config:?}");
+        assert!(!debug.contains("hunter2-jc") && !debug.contains("salty-jc"));
+
+        vars.insert("JAZZCASH_ENDPOINT", "http://insecure.example/form".into());
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(
+            err.contains("JAZZCASH_ENDPOINT must be an absolute https URL"),
+            "{err}"
+        );
+        vars.insert(
+            "JAZZCASH_ENDPOINT",
+            "https://payments.jazzcash.com.pk/CustomerPortal/transactionmanagement/merchantform/"
+                .into(),
+        );
+        let config = load(&vars).unwrap();
+        assert_eq!(
+            config.payments.jazzcash.unwrap().endpoint.host_str(),
+            Some("payments.jazzcash.com.pk")
         );
     }
 

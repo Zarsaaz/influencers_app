@@ -89,6 +89,20 @@ impl TokenCipher {
     }
 }
 
+/// A purpose-specific 32-byte key derived from the master key: HMAC-SHA256 with the
+/// master key over `label`. Different labels give independent keys, so a key handed to
+/// one feature (e.g. the mock checkout signatures) reveals nothing about the others.
+pub fn derive_key(master: &[u8; TOKEN_KEY_LEN], label: &str) -> [u8; 32] {
+    use hmac::{Hmac, Mac as _};
+    let mut mac = <Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(master)
+        .unwrap_or_else(|_| unreachable!("HMAC accepts any key length"));
+    mac.update(label.as_bytes());
+    mac.finalize().into_bytes().into()
+}
+
+/// Label of the key that signs mock checkout forms.
+pub const MOCK_PAYMENTS_KEY_LABEL: &str = "dealpakki/mock-payments/v1";
+
 /// Associated data for a user's Instagram access token.
 pub fn instagram_token_aad(user_id: uuid::Uuid) -> Vec<u8> {
     let mut aad = b"instagram_token:".to_vec();
@@ -154,6 +168,19 @@ mod tests {
             .map(|_| c.encrypt(&secret("same"), b"aad").unwrap()[..NONCE_LEN].to_vec())
             .collect();
         assert_eq!(nonces.len(), 200);
+    }
+
+    #[test]
+    fn derived_keys_are_per_label_and_per_master() {
+        let master = [7_u8; TOKEN_KEY_LEN];
+        let a = derive_key(&master, MOCK_PAYMENTS_KEY_LABEL);
+        assert_eq!(a, derive_key(&master, MOCK_PAYMENTS_KEY_LABEL));
+        assert_ne!(a, derive_key(&master, "something-else"));
+        assert_ne!(
+            a,
+            derive_key(&[8_u8; TOKEN_KEY_LEN], MOCK_PAYMENTS_KEY_LABEL)
+        );
+        assert_ne!(a, master);
     }
 
     #[test]

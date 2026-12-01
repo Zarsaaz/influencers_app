@@ -29,6 +29,8 @@ pub const DOCS_UI_PATH: &str = "/api/docs";
         (name = "instagram", description = "Creator sign-in with Instagram (OAuth redirects)"),
         (name = "creators", description = "Creator discovery (brands) and public creator profiles"),
         (name = "options", description = "Niches, cities, industries, products and deliverable kinds"),
+        (name = "billing", description = "Sparks, passes, checkout, orders and the Sparks ledger"),
+        (name = "payments", description = "Payment provider returns (posted by the buyer's browser; verified server-side)"),
         (name = "dev", description = "Development-only tools (404 in staging and production)"),
     ),
     components(schemas(Problem, ProblemFieldError)),

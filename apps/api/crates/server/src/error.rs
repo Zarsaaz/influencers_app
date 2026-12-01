@@ -213,6 +213,9 @@ pub enum AppError {
     RateLimited { retry_after_secs: u64 },
     #[error("dependency unavailable: {0}")]
     Unavailable(&'static str),
+    /// The chosen payment method has no provider yet (503 `provider_unavailable`).
+    #[error("payment provider unavailable")]
+    ProviderUnavailable,
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
     #[error("internal error: {0:#}")]
@@ -233,7 +236,7 @@ impl AppError {
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
-            Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unavailable(_) | Self::ProviderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -272,6 +275,11 @@ impl AppError {
             ),
             Self::Forbidden(reason) => Problem::new(status, reason.code(), reason.detail()),
             Self::Conflict(reason) => Problem::new(status, reason.code(), reason.detail()),
+            Self::ProviderUnavailable => Problem::new(
+                status,
+                "provider_unavailable",
+                "This payment method is not available yet. Please choose another one.",
+            ),
             // Server-side failures never leak internals; details go to the logs only.
             _ => Problem::for_status(status),
         }
@@ -281,7 +289,8 @@ impl AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let status = self.status();
-        if status.is_server_error() {
+        // An unavailable payment method is an expected answer, not a failure.
+        if status.is_server_error() && !matches!(self, Self::ProviderUnavailable) {
             // Logged inside the request span, so the entry carries the request id.
             tracing::error!(error = %self, error.debug = ?self, "request failed");
         }
@@ -398,6 +407,11 @@ mod tests {
                 AppError::Conflict(Conflict::EmailTaken),
                 StatusCode::CONFLICT,
                 "email_taken",
+            ),
+            (
+                AppError::ProviderUnavailable,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "provider_unavailable",
             ),
         ] {
             let (actual_status, headers, body) = render(error).await;

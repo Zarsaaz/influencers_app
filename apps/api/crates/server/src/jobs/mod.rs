@@ -5,6 +5,7 @@
 //! and the dev endpoint `POST /api/v1/dev/jobs/{job}/run` call [`run`] directly.
 
 pub mod instagram_sync;
+pub mod pass_reminders;
 
 use std::time::Duration;
 
@@ -24,14 +25,17 @@ const FIRST_RUN_DELAY: Duration = Duration::from_mins(1);
 pub enum Job {
     /// Every 6h: re-sync accounts not synced for 24h (tokens, snapshot, Real-ness).
     InstagramSync,
+    /// Daily: remind owners of passes that end within 3 days (email + notification).
+    PassReminders,
 }
 
 impl Job {
-    pub const ALL: [Self; 1] = [Self::InstagramSync];
+    pub const ALL: [Self; 2] = [Self::InstagramSync, Self::PassReminders];
 
     pub const fn name(self) -> &'static str {
         match self {
             Self::InstagramSync => "instagram_sync",
+            Self::PassReminders => "pass_reminders",
         }
     }
 
@@ -43,12 +47,14 @@ impl Job {
     pub const fn lock_key(self) -> i64 {
         match self {
             Self::InstagramSync => 0x6470_0003,
+            Self::PassReminders => 0x6470_0004,
         }
     }
 
     pub const fn interval(self) -> Duration {
         match self {
             Self::InstagramSync => Duration::from_hours(6),
+            Self::PassReminders => Duration::from_hours(24),
         }
     }
 }
@@ -140,6 +146,7 @@ async fn run_unlocked(
     report.ran = true;
     match job {
         Job::InstagramSync => instagram_sync::run(state, &mut report).await?,
+        Job::PassReminders => pass_reminders::run(state, &mut report).await?,
     }
     report.finished_at = OffsetDateTime::now_utc();
     Ok(report)
@@ -196,5 +203,7 @@ mod tests {
         keys.dedup();
         assert_eq!(keys.len(), Job::ALL.len());
         assert_eq!(Job::InstagramSync.interval(), Duration::from_hours(6));
+        assert_eq!(Job::PassReminders.interval(), Duration::from_hours(24));
+        assert_eq!(Job::from_name("pass_reminders"), Some(Job::PassReminders));
     }
 }

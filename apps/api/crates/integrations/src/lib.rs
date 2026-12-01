@@ -18,4 +18,8 @@ pub use instagram::{
 pub use mail::{
     InMemoryMailer, MailError, Mailer, OutgoingEmail, SmtpMailer, SmtpSecurity, SmtpSettings,
 };
-pub use payments::{MockPaymentProvider, PaymentProvider};
+pub use payments::{
+    CallbackRequest, CheckoutAction, HttpMethod, JazzCashConfig, JazzCashProvider,
+    MockPaymentProvider, Order, Outcome, OutcomeStatus, PaymentError, PaymentProvider,
+    ProviderName, UnavailablePaymentProvider,
+};

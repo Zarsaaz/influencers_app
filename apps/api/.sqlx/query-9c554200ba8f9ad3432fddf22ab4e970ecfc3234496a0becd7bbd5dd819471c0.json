@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE orders\n        SET status = 'paid', paid_at = now(), provider_txn_id = $2, failure_reason = NULL\n        WHERE id = $1\n        RETURNING paid_at AS \"paid_at!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "paid_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "paid_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "9c554200ba8f9ad3432fddf22ab4e970ecfc3234496a0becd7bbd5dd819471c0"
+}

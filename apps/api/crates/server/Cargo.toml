@@ -16,6 +16,7 @@ domain = { workspace = true, features = ["openapi"] }
 dotenvy.workspace = true
 getrandom.workspace = true
 hex.workspace = true
+hmac.workspace = true
 integrations.workspace = true
 redis.workspace = true
 secrecy.workspace = true

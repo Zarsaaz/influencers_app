@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO payment_events (id, provider, order_id, payload, signature_ok)\n        VALUES ($1, $2, (SELECT id FROM orders WHERE id = $3), $4, $5)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Jsonb",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a344ca2ec42fdb1a77473dde573809ea8854b09c222507cab59904bb1f39cf69"
+}

@@ -5,9 +5,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, bail};
+use domain::billing::PaymentMethod;
+use integrations::payments::jazzcash;
 use integrations::{
-    InstagramProvider, LiveInstagramConfig, LiveInstagramProvider, Mailer, MockInstagramProvider,
-    MockPaymentProvider, PaymentProvider, SmtpMailer, SmtpSettings,
+    InstagramProvider, JazzCashConfig, JazzCashProvider, LiveInstagramConfig,
+    LiveInstagramProvider, Mailer, MockInstagramProvider, MockPaymentProvider, PaymentProvider,
+    ProviderName, SmtpMailer, SmtpSettings, UnavailablePaymentProvider,
 };
 use redis::aio::{ConnectionManager, ConnectionManagerConfig};
 use secrecy::{ExposeSecret, SecretString};
@@ -18,7 +21,7 @@ use tokio_util::task::TaskTracker;
 use crate::auth::SessionStore;
 use crate::auth::oauth_state::OAuthStateStore;
 use crate::config::{Config, DatabaseConfig, ProviderMode};
-use crate::crypto::TokenCipher;
+use crate::crypto::{self, TokenCipher};
 use crate::rate_limit::RateLimiter;
 
 /// Cheap-to-clone handle to everything request handlers need.
@@ -38,7 +41,7 @@ pub struct AppStateInner {
     pub token_cipher: TokenCipher,
     pub mailer: Arc<dyn Mailer>,
     pub instagram: Arc<dyn InstagramProvider>,
-    pub payments: Arc<dyn PaymentProvider>,
+    pub payments: PaymentProviders,
     /// Fire-and-forget work (e.g. emails) that graceful shutdown waits for.
     pub background: TaskTracker,
 }
@@ -75,7 +78,7 @@ impl AppState {
         redis: ConnectionManager,
         mailer: Arc<dyn Mailer>,
         instagram: Arc<dyn InstagramProvider>,
-        payments: Arc<dyn PaymentProvider>,
+        payments: PaymentProviders,
     ) -> Self {
         Self(Arc::new(AppStateInner {
             rate_limiter: RateLimiter::new(redis.clone()),
@@ -199,12 +202,110 @@ fn build_instagram(config: &Config) -> anyhow::Result<Arc<dyn InstagramProvider>
     }
 }
 
-fn build_payments(config: &Config) -> anyhow::Result<Arc<dyn PaymentProvider>> {
-    match config.payment_provider {
+/// Path of the mock checkout page (the order id is appended). Served only with
+/// `PAYMENT_PROVIDER=mock` outside staging/production.
+pub const MOCK_PAYMENTS_PATH: &str = "/api/v1/dev/payments";
+
+/// The payment providers, chosen by `PAYMENT_PROVIDER` (SPEC §7):
+/// - `mock`: the mock checkout for every method;
+/// - `live`: JazzCash for `jazzcash`; easypaisa and card are
+///   [`UnavailablePaymentProvider`] slots (503 `provider_unavailable`).
+#[derive(Clone)]
+pub struct PaymentProviders {
+    mock: Option<Arc<MockPaymentProvider>>,
+    jazzcash: Option<Arc<dyn PaymentProvider>>,
+}
+
+impl PaymentProviders {
+    /// Mock mode: every method goes to `mock`.
+    pub fn mock(mock: MockPaymentProvider) -> Self {
+        Self {
+            mock: Some(Arc::new(mock)),
+            jazzcash: None,
+        }
+    }
+
+    /// Live mode with this JazzCash provider.
+    pub fn live(jazzcash: Arc<dyn PaymentProvider>) -> Self {
+        Self {
+            mock: None,
+            jazzcash: Some(jazzcash),
+        }
+    }
+
+    /// The provider that handles `method`.
+    pub fn for_method(&self, method: PaymentMethod) -> Arc<dyn PaymentProvider> {
+        if let Some(mock) = &self.mock {
+            return mock.clone();
+        }
+        match (method, &self.jazzcash) {
+            (PaymentMethod::JazzCash, Some(jazzcash)) => jazzcash.clone(),
+            (PaymentMethod::JazzCash, None) => {
+                Arc::new(UnavailablePaymentProvider(ProviderName::JazzCash))
+            }
+            (PaymentMethod::Easypaisa, _) => {
+                Arc::new(UnavailablePaymentProvider(ProviderName::Easypaisa))
+            }
+            (PaymentMethod::Card, _) => Arc::new(UnavailablePaymentProvider(ProviderName::Card)),
+        }
+    }
+
+    /// The mock checkout (signs and verifies the mock page's form), in mock mode only.
+    pub fn mock_checkout(&self) -> Option<&MockPaymentProvider> {
+        self.mock.as_deref()
+    }
+
+    /// The JazzCash provider, in live mode only.
+    pub fn jazzcash(&self) -> Option<&Arc<dyn PaymentProvider>> {
+        self.jazzcash.as_ref()
+    }
+}
+
+/// The mock checkout as configured: pages under `{APP_BASE_URL}/api/v1/dev/payments/`,
+/// forms signed with a key derived from `TOKEN_ENCRYPTION_KEY`.
+pub fn mock_payment_provider(config: &Config) -> anyhow::Result<MockPaymentProvider> {
+    let page = url::Url::parse(&config.app_url(MOCK_PAYMENTS_PATH))
+        .context("APP_BASE_URL does not form a valid mock checkout URL")?;
+    let key = crypto::derive_key(
+        config.token_encryption_key.expose_secret(),
+        crypto::MOCK_PAYMENTS_KEY_LABEL,
+    );
+    Ok(MockPaymentProvider::new(&page, key))
+}
+
+fn build_payments(config: &Config) -> anyhow::Result<PaymentProviders> {
+    match config.payments.provider {
         ProviderMode::Mock => {
             ensure_mock_allowed(config, "PAYMENT_PROVIDER")?;
-            Ok(Arc::new(MockPaymentProvider))
+            Ok(PaymentProviders::mock(mock_payment_provider(config)?))
         }
-        ProviderMode::Live => bail!("PAYMENT_PROVIDER=live is not implemented yet; use mock"),
+        ProviderMode::Live => {
+            // Config validation already requires the credentials in live mode.
+            let Some(settings) = config.payments.jazzcash.clone() else {
+                bail!(
+                    "PAYMENT_PROVIDER=live needs JAZZCASH_MERCHANT_ID, JAZZCASH_PASSWORD and \
+                     JAZZCASH_INTEGRITY_SALT"
+                );
+            };
+            if config.app_env.is_deployed()
+                && settings
+                    .endpoint
+                    .host_str()
+                    .is_some_and(|host| host.contains("sandbox"))
+            {
+                tracing::warn!("JAZZCASH_ENDPOINT points at the JazzCash sandbox");
+            }
+            let return_url = url::Url::parse(&config.app_url(jazzcash::RETURN_PATH))
+                .context("APP_BASE_URL does not form a valid JazzCash return URL")?;
+            Ok(PaymentProviders::live(Arc::new(JazzCashProvider::new(
+                JazzCashConfig {
+                    merchant_id: settings.merchant_id,
+                    password: settings.password,
+                    integrity_salt: settings.integrity_salt,
+                    endpoint: settings.endpoint,
+                    return_url,
+                },
+            ))))
+        }
     }
 }

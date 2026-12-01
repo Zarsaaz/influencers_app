@@ -18,13 +18,11 @@ use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::BodyExt as _;
 use integrations::instagram::{MOCK_PERSONAS, MockLogin};
-use integrations::{
-    InMemoryMailer, InstagramProvider, MockInstagramProvider, MockPaymentProvider, OutgoingEmail,
-};
+use integrations::{InMemoryMailer, InstagramProvider, MockInstagramProvider, OutgoingEmail};
 use secrecy::SecretString;
 use serde_json::{Value, json};
 use server::config::Config;
-use server::state::AppState;
+use server::state::{AppState, PaymentProviders};
 use sqlx::PgPool;
 use tower::ServiceExt as _;
 use url::Url;
@@ -287,13 +285,16 @@ pub async fn spawn_app_with_instagram(
     let mailer = InMemoryMailer::new();
     let redis = server::state::connect_redis(&SecretString::from(redis_url()))
         .expect("redis connection manager");
+    let payments = PaymentProviders::mock(
+        server::state::mock_payment_provider(&config).expect("mock payment provider"),
+    );
     let state = AppState::with_providers(
         Arc::new(config),
         db.clone(),
         redis,
         Arc::new(mailer.clone()),
         instagram,
-        Arc::new(MockPaymentProvider),
+        payments,
     );
     app_from_state(state, db, mailer)
 }
@@ -593,4 +594,160 @@ pub fn token_in(text: &str, path: &str) -> Option<String> {
         .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
         .collect();
     (token.len() == 43).then_some(token)
+}
+
+// ---------------------------------------------------------------- billing helpers
+
+/// JazzCash test credentials (live payment mode in tests).
+pub const JAZZCASH_MERCHANT_ID: &str = "MC12345";
+pub const JAZZCASH_SALT: &str = "test-integrity-salt";
+
+/// A test config with `PAYMENT_PROVIDER=live` and JazzCash test credentials.
+pub fn live_payments_config() -> Config {
+    test_config_with(
+        &redis_url(),
+        &[
+            ("PAYMENT_PROVIDER", "live"),
+            ("JAZZCASH_MERCHANT_ID", JAZZCASH_MERCHANT_ID),
+            ("JAZZCASH_PASSWORD", "test-password"),
+            ("JAZZCASH_INTEGRITY_SALT", JAZZCASH_SALT),
+        ],
+    )
+}
+
+impl TestApp {
+    /// A brand with a verified email.
+    pub async fn verified_brand(&self, tag: &str) -> SignedIn {
+        let brand = self.signup(tag).await;
+        sqlx::query("UPDATE users SET email_verified_at = now() WHERE id = $1")
+            .bind(brand.user_id)
+            .execute(&self.db)
+            .await
+            .expect("verify brand");
+        brand
+    }
+
+    /// A signed-in admin.
+    pub async fn admin(&self) -> SignedIn {
+        let email = unique_email("admin");
+        let created = server::admin::create_admin(&self.db, &email, PASSWORD)
+            .await
+            .expect("admin");
+        let user_id = match created {
+            server::admin::CreateAdminOutcome::Created(id)
+            | server::admin::CreateAdminOutcome::Updated(id) => id,
+        };
+        let res = self.signin(&email, PASSWORD).await;
+        assert_eq!(
+            res.status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&res.body)
+        );
+        SignedIn {
+            user_id,
+            email,
+            password: PASSWORD.to_owned(),
+            token: res.session_token().expect("session cookie"),
+        }
+    }
+
+    /// `POST /billing/checkout`.
+    pub async fn checkout(&self, token: &str, product: &str, method: &str) -> TestResponse {
+        self.call(
+            ApiRequest::post("/api/v1/billing/checkout")
+                .cookie(token)
+                .json(&json!({"product": product, "method": method})),
+        )
+        .await
+    }
+
+    /// Starts a checkout that must succeed; returns `(order_id, action)`.
+    pub async fn start_checkout(&self, token: &str, product: &str) -> (Uuid, Value) {
+        let res = self.checkout(token, product, "jazzcash").await;
+        assert_eq!(
+            res.status,
+            StatusCode::CREATED,
+            "{}",
+            String::from_utf8_lossy(&res.body)
+        );
+        let body = res.json();
+        let order_id = body["order_id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .expect("order id");
+        (order_id, body["action"].clone())
+    }
+
+    /// Posts the mock checkout form for `order_id` (as the mock page renders it, with
+    /// `result` and optional field overrides).
+    pub async fn mock_complete(
+        &self,
+        order_id: Uuid,
+        result: &str,
+        overrides: &[(&str, &str)],
+    ) -> TestResponse {
+        let mock = self.state.payments.mock_checkout().expect("mock mode");
+        let amount: i64 = sqlx::query_scalar("SELECT amount_paisa FROM orders WHERE id = $1")
+            .bind(order_id)
+            .fetch_one(&self.db)
+            .await
+            .expect("order");
+        let mut fields: Vec<(String, String)> = vec![
+            ("order_id".into(), order_id.to_string()),
+            ("amount_paisa".into(), amount.to_string()),
+            ("signature".into(), mock.sign(order_id)),
+            ("result".into(), result.into()),
+        ];
+        for (name, value) in overrides {
+            match fields.iter_mut().find(|(k, _)| k == name) {
+                Some(slot) => (*value).clone_into(&mut slot.1),
+                None => fields.push(((*name).to_owned(), (*value).to_owned())),
+            }
+        }
+        self.post_form(
+            &format!("/api/v1/dev/payments/{order_id}/complete"),
+            &fields,
+        )
+        .await
+    }
+
+    /// Posts an `application/x-www-form-urlencoded` body (no `Origin`, like a provider
+    /// return).
+    pub async fn post_form(&self, uri: &str, fields: &[(String, String)]) -> TestResponse {
+        let mut form = url::form_urlencoded::Serializer::new(String::new());
+        for (name, value) in fields {
+            form.append_pair(name, value);
+        }
+        self.call(
+            ApiRequest::post(uri)
+                .origin(None)
+                .raw("application/x-www-form-urlencoded", form.finish()),
+        )
+        .await
+    }
+
+    /// Asserts `wallets.sparks == SUM(spark_ledger.delta)` for `user_id`; returns it.
+    pub async fn assert_ledger_invariant(&self, user_id: Uuid) -> i64 {
+        let (wallet, ledger): (Option<i32>, Option<i64>) = sqlx::query_as(
+            "SELECT (SELECT sparks FROM wallets WHERE user_id = $1), \
+                    (SELECT SUM(delta)::bigint FROM spark_ledger WHERE user_id = $1)",
+        )
+        .bind(user_id)
+        .fetch_one(&self.db)
+        .await
+        .expect("ledger query");
+        let wallet = i64::from(wallet.unwrap_or(0));
+        assert_eq!(wallet, ledger.unwrap_or(0), "wallet == ledger sum");
+        wallet
+    }
+
+    /// The order's `status`.
+    pub async fn order_status(&self, order_id: Uuid) -> String {
+        sqlx::query_scalar("SELECT status FROM orders WHERE id = $1")
+            .bind(order_id)
+            .fetch_one(&self.db)
+            .await
+            .expect("order")
+    }
 }

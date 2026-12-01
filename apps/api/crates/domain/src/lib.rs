@@ -4,6 +4,7 @@
 //! can be unit-tested in isolation and reused by every delivery mechanism.
 
 pub mod account;
+pub mod billing;
 pub mod brand;
 pub mod calendar;
 pub mod catalog;

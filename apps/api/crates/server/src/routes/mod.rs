@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod billing;
 pub mod creators;
 pub mod dev;
 pub mod health;
@@ -6,6 +7,7 @@ pub mod instagram;
 pub mod me;
 pub mod meta;
 pub mod options;
+pub mod payments;
 
 use utoipa_axum::router::OpenApiRouter;
 
@@ -21,5 +23,7 @@ pub fn api(state: &AppState) -> OpenApiRouter<AppState> {
         .merge(me::router())
         .merge(options::router())
         .merge(creators::router())
+        .merge(billing::router())
+        .merge(payments::router(state))
         .merge(dev::router())
 }

@@ -3,32 +3,47 @@
 //! - `GET /api/v1/dev/instagram/authorize`: the mock Instagram consent page (only with
 //!   `INSTAGRAM_PROVIDER=mock`). Pick a demo persona or enter a username + follower
 //!   count; the page continues to the OAuth callback with a code encoding the choice.
+//! - `GET /api/v1/dev/payments/{order_id}` and `POST …/complete`: the mock checkout
+//!   (only with `PAYMENT_PROVIDER=mock`). The page shows the order with **Pay** / **Fail**
+//!   buttons; its form is signed, and completing it goes through the same verified
+//!   "apply outcome" path as a real provider.
 //! - `POST /api/v1/dev/jobs/{job}/run`: runs a background job now and returns its report.
 
 use std::fmt::Write as _;
 
+use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::header::{CONTENT_SECURITY_POLICY, LOCATION};
-use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
-use integrations::AccountType;
+use domain::Paisa;
+use domain::billing::PaymentMethod;
+use domain::catalog;
 use integrations::instagram::{MOCK_PERSONAS, MockLogin, MockPersona, MockStyle};
+use integrations::{AccountType, MockPaymentProvider, PaymentError};
 use serde::Deserialize;
 use url::Url;
 use utoipa::IntoParams;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
+use uuid::Uuid;
 
+use crate::billing;
 use crate::config::ProviderMode;
 use crate::emails::escape_html as h;
-use crate::error::{AppError, Problem};
+use crate::error::{AppError, Forbidden, Problem};
 use crate::extract::Json;
 use crate::jobs::{self, Job, JobReport};
+use crate::repo;
+use crate::repo::orders::OrderWithBuyer;
+use crate::routes::payments::{self, CallbackResult};
 use crate::state::AppState;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(mock_instagram_authorize))
+        .routes(routes!(mock_payment_page))
+        .routes(routes!(mock_payment_complete))
         .routes(routes!(run_job))
 }
 
@@ -353,12 +368,209 @@ button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
 .cancel{display:inline-block;margin-top:28px;color:var(--ink);font-weight:800}
 "#;
 
+// ---------------------------------------------------------------- mock payments
+
+/// The mock checkout, when it may be served: `PAYMENT_PROVIDER=mock` outside
+/// staging/production.
+fn mock_checkout(state: &AppState) -> Option<&MockPaymentProvider> {
+    if dev_tools_enabled(state) {
+        state.payments.mock_checkout()
+    } else {
+        None
+    }
+}
+
+/// Mock checkout page (development only).
+///
+/// Shows the order (product, amount, method) with **Pay** and **Fail** buttons. The
+/// buttons post a signed form to `POST /api/v1/dev/payments/{order_id}/complete`. 404
+/// unless `PAYMENT_PROVIDER=mock` outside staging/production, and for unknown orders.
+#[utoipa::path(
+    get,
+    path = "/api/v1/dev/payments/{order_id}",
+    tag = "dev",
+    params(("order_id" = Uuid, Path, description = "Order id from `POST /billing/checkout`")),
+    responses(
+        (status = 200, description = "Mock checkout page", content_type = "text/html", body = String),
+        (status = 404, description = "Unknown order, or not available here", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn mock_payment_page(
+    State(state): State<AppState>,
+    Path(order_id): Path<String>,
+) -> Result<Response, AppError> {
+    let mock = mock_checkout(&state).ok_or(AppError::NotFound)?;
+    let id = Uuid::parse_str(&order_id).map_err(|_| AppError::NotFound)?;
+    let order = repo::orders::with_buyer(&state.db, id)
+        .await?
+        .filter(|order| order.provider == integrations::ProviderName::Mock.as_str())
+        .ok_or(AppError::NotFound)?;
+    let back = billing::billing_url(&state.config, &order.role, order.id);
+    let page = render_payment_page(&order, &mock.sign(order.id), &back);
+    let csp = format!(
+        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' {}; base-uri 'none'; frame-ancestors 'none'",
+        state.config.app_origin()
+    );
+    let csp = HeaderValue::from_str(&csp).unwrap_or_else(|_| {
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'")
+    });
+    let headers: [(HeaderName, HeaderValue); 1] = [(CONTENT_SECURITY_POLICY, csp)];
+    Ok((headers, Html(page)).into_response())
+}
+
+/// Mock checkout result (development only).
+///
+/// The mock page's form: `order_id`, `amount_paisa`, `result` (`paid` or `failed`) and
+/// `signature` (HMAC of the order id). The signature is checked in constant time, the
+/// payload is stored in `payment_events`, and the result is applied like a real
+/// provider's (idempotent; the amount must match the order). Then `303` to
+/// `/{role}/billing?order={id}`. Exempt from the CSRF origin check: the signature is the
+/// proof that the form came from the mock page.
+#[utoipa::path(
+    post,
+    path = "/api/v1/dev/payments/{order_id}/complete",
+    tag = "dev",
+    params(("order_id" = Uuid, Path, description = "Order id")),
+    request_body(
+        content = String,
+        content_type = "application/x-www-form-urlencoded",
+        description = "`order_id`, `amount_paisa`, `result` (`paid`/`failed`), `signature`"
+    ),
+    responses(
+        (status = 303, description = "Applied: on to the buyer's billing page",
+            headers(("Location" = String, description = "`{APP_BASE_URL}/{role}/billing?order={id}`"))),
+        (status = 400, description = "`bad_request`: not a form, or missing/inconsistent fields", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden`: missing or wrong signature (nothing applied)", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Unknown order, or not available here", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn mock_payment_complete(
+    State(state): State<AppState>,
+    Path(order_id): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, AppError> {
+    let mock = mock_checkout(&state).ok_or(AppError::NotFound)?;
+    let id = Uuid::parse_str(&order_id).map_err(|_| AppError::NotFound)?;
+    let request = payments::parse_form(&headers, &body)?;
+    let form_id = request
+        .get("order_id")
+        .and_then(|raw| Uuid::parse_str(raw).ok());
+    if form_id != Some(id) {
+        return Err(AppError::BadRequest(
+            "The form is for another order.".to_owned(),
+        ));
+    }
+    match payments::handle_callback(&state, mock, &request).await? {
+        CallbackResult::Applied(applied) => Ok(payments::see_billing(&state, &applied)),
+        CallbackResult::UnknownOrder => Err(AppError::NotFound),
+        CallbackResult::Rejected(PaymentError::InvalidSignature) => {
+            Err(AppError::Forbidden(Forbidden::NotAllowed))
+        }
+        CallbackResult::Rejected(error) => Err(AppError::BadRequest(format!(
+            "The mock checkout form is incomplete ({error})."
+        ))),
+    }
+}
+
+fn render_payment_page(order: &OrderWithBuyer, signature: &str, back: &str) -> String {
+    let product = catalog::product(&order.product).map_or(order.product.as_str(), |p| p.label_en);
+    let method = PaymentMethod::parse(&order.method).map_or(order.method.as_str(), |m| m.label());
+    let amount = Paisa::new(order.amount_paisa).to_string();
+    let action = format!("/api/v1/dev/payments/{}/complete", order.id);
+    let body = if order.status == "paid" {
+        format!(
+            r#"<p class="note" role="status">This order is already paid.</p>
+  <a class="back" href="{back}">Back to billing</a>"#,
+            back = h(back),
+        )
+    } else {
+        let retry = if order.status == "failed" {
+            r#"<p class="note" role="status">The last attempt failed. You can try again.</p>"#
+        } else {
+            ""
+        };
+        format!(
+            r#"{retry}
+  <form method="post" action="{action}">
+    <input type="hidden" name="order_id" value="{id}">
+    <input type="hidden" name="amount_paisa" value="{amount_paisa}">
+    <input type="hidden" name="signature" value="{signature}">
+    <div class="buttons">
+      <button type="submit" name="result" value="paid" class="pay">Pay {amount}</button>
+      <button type="submit" name="result" value="failed" class="fail">Fail</button>
+    </div>
+  </form>
+  <a class="back" href="{back}">Cancel and go back</a>"#,
+            action = h(&action),
+            id = h(&order.id.to_string()),
+            amount_paisa = order.amount_paisa,
+            signature = h(signature),
+            amount = h(&amount),
+            back = h(back),
+        )
+    };
+    format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Mock checkout | DealPakki dev</title>
+<style>{PAY_CSS}</style>
+</head>
+<body>
+<main>
+  <span class="tag">Development only</span>
+  <h1>Mock checkout</h1>
+  <p class="lead">No real money moves here. Pay credits the order right away; Fail marks it failed.</p>
+  <dl>
+    <dt>Product</dt><dd>{product}</dd>
+    <dt>Amount</dt><dd class="amount">{amount}</dd>
+    <dt>Method</dt><dd>{method}</dd>
+    <dt>Order</dt><dd class="mono">{id}</dd>
+  </dl>
+  {body}
+</main>
+</body>
+</html>
+"#,
+        product = h(product),
+        amount = h(&amount),
+        method = h(method),
+        id = h(&order.id.to_string()),
+    )
+}
+
+const PAY_CSS: &str = r#"
+:root{--ink:#0b0a10;--cream:#f5f0e6;--pink:#ff5cc8;--volt:#d4ff3a;--chai:#ff9a3c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:32px 16px 64px}
+.tag{display:inline-block;border:2px solid var(--ink);background:var(--volt);font-weight:800;font-size:12px;padding:2px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em}
+h1{font-size:clamp(26px,6vw,36px);line-height:1.1;margin:14px 0 8px}
+.lead{margin:0 0 20px}
+dl{background:#fff;border:3px solid var(--ink);border-radius:16px;padding:16px 20px;box-shadow:4px 4px 0 var(--ink);display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0 0 20px}
+dt{font-weight:800}
+dd{margin:0;overflow-wrap:anywhere}
+.amount{font-weight:800;font-size:20px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.buttons{display:flex;gap:12px;flex-wrap:wrap}
+button{font:inherit;font-weight:800;padding:12px 18px;border:3px solid var(--ink);border-radius:12px;color:var(--ink);cursor:pointer;box-shadow:3px 3px 0 var(--ink)}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+.pay{background:var(--volt);flex:1}
+.fail{background:var(--chai)}
+.note{border:3px solid var(--ink);background:#fff;border-radius:12px;padding:12px 16px;font-weight:800}
+.back{display:inline-block;margin-top:20px;color:var(--ink);font-weight:800}
+"#;
+
 // ---------------------------------------------------------------- jobs
 
 /// Run a background job now (development and test only).
 ///
 /// Takes the job's advisory lock like the scheduler does (`ran: false` if another run
-/// holds it). Jobs: `instagram_sync`.
+/// holds it). Jobs: `instagram_sync`, `pass_reminders`.
 #[utoipa::path(
     post,
     path = "/api/v1/dev/jobs/{job}/run",
@@ -420,6 +632,43 @@ mod tests {
             "code=mock-v1%3AMEDIA_CREATOR%3A12400%3Anatural%3Asana.styles&amp;state=state_1"
         ));
         assert!(!page.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn payment_page_escapes_and_signs() {
+        let order = OrderWithBuyer {
+            id: Uuid::nil(),
+            user_id: Uuid::nil(),
+            role: "brand".into(),
+            product: "spark_5".into(),
+            amount_paisa: 49_900,
+            method: "jazzcash".into(),
+            provider: "mock".into(),
+            status: "pending".into(),
+        };
+        let page = render_payment_page(
+            &order,
+            "ab\"><script>",
+            "http://l/brand/billing?order=1&x=<y>",
+        );
+        assert!(page.contains("5 Sparks"));
+        assert!(page.contains("Rs 499.00"));
+        assert!(page.contains("JazzCash"));
+        assert!(page.contains(r#"name="amount_paisa" value="49900""#));
+        assert!(page.contains("ab&quot;&gt;&lt;script&gt;"));
+        assert!(!page.contains("<script>"));
+        assert!(page.contains("order=1&amp;x=&lt;y&gt;"));
+        assert!(!page.contains('\u{2014}'));
+        let paid = render_payment_page(
+            &OrderWithBuyer {
+                status: "paid".into(),
+                ..order
+            },
+            "sig",
+            "http://l/b",
+        );
+        assert!(paid.contains("already paid"));
+        assert!(!paid.contains("<form"));
     }
 
     #[test]

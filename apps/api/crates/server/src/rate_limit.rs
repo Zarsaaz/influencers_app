@@ -133,6 +133,24 @@ pub const EMAIL_CHANGE_USER: RateLimitPolicy = RateLimitPolicy {
     on_backend_error: FailureMode::Closed,
 };
 
+/// `POST /api/v1/billing/checkout`: 20 per hour per user (each one creates an order).
+pub const CHECKOUT_USER: RateLimitPolicy = RateLimitPolicy {
+    name: "checkout_user",
+    max_requests: 20,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// Payment provider returns (`POST /api/v1/payments/jazzcash/return`): 60 per 10 minutes
+/// per client IP, so junk posts can't flood `payment_events`. Fails *open*: a buyer
+/// coming back from a real payment must never be turned away because Redis is down.
+pub const PAYMENT_CALLBACK_IP: RateLimitPolicy = RateLimitPolicy {
+    name: "payment_callback_ip",
+    max_requests: 60,
+    window: Duration::from_mins(10),
+    on_backend_error: FailureMode::Open,
+};
+
 /// Rate-limit subject for personal data such as an email address: its SHA-256 (hex),
 /// so Redis keys never contain the raw value.
 pub fn hashed_subject(value: &str) -> String {
@@ -281,6 +299,7 @@ mod tests {
             INSTAGRAM_START_IP,
             INSTAGRAM_REFRESH_USER,
             EMAIL_CHANGE_USER,
+            CHECKOUT_USER,
         ];
         for policy in policies {
             assert_eq!(
@@ -290,9 +309,13 @@ mod tests {
                 policy.name
             );
         }
-        let mut names: Vec<_> = policies.iter().map(|p| p.name).collect();
+        let mut names: Vec<_> = policies
+            .iter()
+            .chain([&PAYMENT_CALLBACK_IP])
+            .map(|p| p.name)
+            .collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), policies.len());
+        assert_eq!(names.len(), policies.len() + 1);
     }
 }

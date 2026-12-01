@@ -57,6 +57,8 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   | Password change | 5 / 15 min per user |
   | Instagram start | 30 / 10 min per IP |
   | Add creator email (`POST /me/email`) | 5 / hour per user |
+  | Checkout | 20 / hour per user |
+  | Payment return (`/payments/jazzcash/return`) | 60 / 10 min per IP (fails open) |
   | Chat | 30 / min per user |
   | Offer creation | 20 / hour per brand |
   | Instagram refresh | 1 / 10 min per user |
@@ -246,6 +248,15 @@ Prices are in paisa. **The owner still has to confirm them.**
   - Config: `JAZZCASH_MERCHANT_ID`, `JAZZCASH_PASSWORD`, `JAZZCASH_INTEGRITY_SALT`, `JAZZCASH_ENDPOINT`.
 - **easypaisa / card:** keep the provider slots but return 503 `provider_unavailable` until the owner provides merchant docs or an aggregator.
 - **Refinement:** `PAYMENT_PROVIDER=mock|live`. In `live` mode, the method picks the provider (`jazzcash` → JazzCash; `easypaisa`/`card` → `provider_unavailable`).
+- **As built (C4):**
+  - JazzCash fields: `pp_Version=1.1`, `pp_TxnType=MWALLET`, `pp_Language=EN`, `pp_MerchantID`, `pp_Password`, `pp_TxnRefNo` and `pp_BillReference` (both a 20-char uppercase ref from the order id, because JazzCash limits them to 20 chars), `pp_Amount` (paisa), `pp_TxnCurrency=PKR`, `pp_TxnDateTime` (order time, Asia/Karachi, `yyyyMMddHHmmss`), `pp_TxnExpiryDateTime` (+1h), `pp_Description`, `pp_ReturnURL`, `ppmpf_1` (the full order id) and `pp_SecureHash`.
+  - Hash: uppercase hex HMAC-SHA256 keyed with the integrity salt over `salt&v1&v2…`, the values being every non-empty field whose name starts with `pp` (incl. `ppmpf_*`, excl. `pp_SecureHash`), sorted by field name. **Needs sandbox verification with real credentials.**
+  - Verification: constant-time hash check; order from `ppmpf_1`; ref and merchant id must match; non-PKR → failed; `000` → paid. `provider_txn_id = jazzcash_{ref}`. An unverifiable return gets 400 `bad_request` (no redirect). `pp_Password` is redacted in stored payloads (Page Redirection posts it from the browser by JazzCash's design).
+  - Mock form signature: HMAC of the order id with a key derived from `TOKEN_ENCRYPTION_KEY` under the label `dealpakki/mock-payments/v1`; the form's amount must match the order.
+  - A verified Paid outcome can also move a `failed` order to `paid` (a retry after a failure, or a late success).
+  - Both ledger rows from an order (`purchase`, `pass_grant`) reference `('order', order_id)`, unique per reason. Extending a pass moves `ends_at` by 30 days and clears `reminded_at`.
+  - `GET /billing/orders/{id}` returns the caller's order (the web polls it after the redirect). An unknown product or method gives 422; a product the role may not buy gives 403.
+  - Notifications are written for `order_paid` and `pass_expiring`.
 - **For every provider:**
   - Store the raw payload in `payment_events`.
   - Make paid transitions idempotent (unique `provider_txn_id`; an already-paid order is a no-op).

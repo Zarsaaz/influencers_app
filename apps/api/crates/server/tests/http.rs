@@ -89,6 +89,14 @@ async fn openapi_document_is_served(db: PgPool) {
         "/api/v1/creators/{username}",
         "/api/v1/dev/instagram/authorize",
         "/api/v1/dev/jobs/{job}/run",
+        "/api/v1/billing/summary",
+        "/api/v1/billing/checkout",
+        "/api/v1/billing/orders",
+        "/api/v1/billing/orders/{id}",
+        "/api/v1/billing/ledger",
+        "/api/v1/payments/jazzcash/return",
+        "/api/v1/dev/payments/{order_id}",
+        "/api/v1/dev/payments/{order_id}/complete",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -112,6 +120,15 @@ async fn openapi_document_is_served(db: PgPool) {
         "BrandProfileUpdate",
         "CreatorCard",
         "Page_CreatorCard",
+        "BillingSummary",
+        "CheckoutRequest",
+        "CheckoutResponse",
+        "CheckoutAction",
+        "FormField",
+        "Order",
+        "Page_Order",
+        "LedgerEntry",
+        "Page_LedgerEntry",
     ] {
         assert!(
             doc["components"]["schemas"].get(schema).is_some(),
@@ -151,6 +168,8 @@ async fn openapi_document_is_served(db: PgPool) {
             "instagram",
             "creators",
             "options",
+            "billing",
+            "payments",
             "dev"
         ]
     );

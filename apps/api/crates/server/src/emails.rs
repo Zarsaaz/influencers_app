@@ -130,6 +130,57 @@ pub fn password_reset(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail {
     .render(ctx, link)
 }
 
+/// Which pass an expiry reminder is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExpiringPass {
+    Brand,
+    Creator,
+}
+
+/// "Your pass ends soon" (`pass_reminders`, 3 days before): link to the billing page.
+/// `ends_on` is the Asia/Karachi date, e.g. `5 Dec 2026`.
+pub fn pass_expiring(
+    ctx: &EmailContext<'_>,
+    pass: ExpiringPass,
+    ends_on: &str,
+    link: &str,
+) -> OutgoingEmail {
+    let (name, keep_en, keep_ur) = match pass {
+        ExpiringPass::Brand => (
+            "Brand Pass",
+            "Renew it to keep the advanced filters and campaigns. Every renewal adds 10 Sparks to your wallet too.",
+            "Advanced filters aur campaigns jaari rakhne ke liye isay renew kar lein. Har renewal par aap ke wallet mein 10 Sparks bhi aate hain.",
+        ),
+        ExpiringPass::Creator => (
+            "Creator Pass",
+            "Renew it to keep 30 campaign applications a month, the search boost and your analytics.",
+            "Mahine ki 30 campaign applications, search boost aur analytics jaari rakhne ke liye isay renew kar lein.",
+        ),
+    };
+    Layout {
+        subject: format!("Your {name} ends on {ends_on}"),
+        heading_en: "Your pass ends soon",
+        body_en: vec![
+            format!("Your {name} ends on {ends_on} (Pakistan time)."),
+            keep_en.to_owned(),
+        ],
+        button_en: "Renew pass",
+        note_en: "Renew before it ends and the new 30 days start when the current pass ends, so you don't lose a single day.",
+        heading_ur: "Aap ka pass jald khatam ho raha hai",
+        body_ur: vec![
+            format!("Aap ka {name} {ends_on} (Pakistan time) ko khatam ho jaye ga."),
+            keep_ur.to_owned(),
+        ],
+        button_ur: "Pass renew karein",
+        note_ur: "Khatam hone se pehle renew karein to naye 30 din mojooda pass ke baad shuru honge, aap ka ek din bhi zaya nahi hoga.",
+        footer: format!(
+            "You got this email because your account at {} has a {name}.",
+            ctx.site
+        ),
+    }
+    .render(ctx, link)
+}
+
 /// Shared structure: English section, Roman Urdu section, one action link each.
 struct Layout {
     subject: String,
@@ -308,12 +359,51 @@ mod tests {
     }
 
     #[test]
+    fn pass_expiring_names_the_pass_and_date() {
+        let to = Email::parse("team@chai.pk").unwrap();
+        let link = "http://localhost:3000/brand/billing";
+        let email = pass_expiring(
+            &ctx(&to, Some("Chai Co.")),
+            ExpiringPass::Brand,
+            "5 Dec 2026",
+            link,
+        );
+        assert_eq!(email.subject, "Your Brand Pass ends on 5 Dec 2026");
+        assert!(
+            email
+                .text_body
+                .contains("Your Brand Pass ends on 5 Dec 2026 (Pakistan time).")
+        );
+        assert!(
+            email
+                .text_body
+                .contains("Aap ka Brand Pass 5 Dec 2026 (Pakistan time) ko khatam ho jaye ga.")
+        );
+        assert_eq!(email.text_body.matches(link).count(), 2);
+        let creator = pass_expiring(&ctx(&to, None), ExpiringPass::Creator, "1 Jan 2027", link);
+        assert!(creator.subject.contains("Creator Pass"));
+        assert!(creator.text_body.contains("search boost"));
+    }
+
+    #[test]
     fn copy_has_no_em_dashes() {
         let to = Email::parse("brand@example.com").unwrap();
         for email in [
             verify_email(&ctx(&to, None), "http://l/v"),
             verify_creator_email(&ctx(&to, None), "http://l/v"),
             password_reset(&ctx(&to, None), "http://l/r"),
+            pass_expiring(
+                &ctx(&to, None),
+                ExpiringPass::Brand,
+                "5 Dec 2026",
+                "http://l/b",
+            ),
+            pass_expiring(
+                &ctx(&to, None),
+                ExpiringPass::Creator,
+                "5 Dec 2026",
+                "http://l/b",
+            ),
         ] {
             assert!(!email.text_body.contains('\u{2014}'));
             assert!(!email.html_body.unwrap().contains('\u{2014}'));
