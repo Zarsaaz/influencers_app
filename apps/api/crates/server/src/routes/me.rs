@@ -1,5 +1,6 @@
-//! `/api/v1/me*`: the signed-in account (SPEC §9): `GET /me`, password change, and
-//! for creators profile editing, email, Instagram refresh and dashboard stats.
+//! `/api/v1/me*`: the signed-in account (SPEC §9): `GET /me`, password change, brand
+//! profile editing, and for creators profile editing, email, Instagram refresh and
+//! dashboard stats.
 
 use std::time::Duration;
 
@@ -7,6 +8,7 @@ use axum::extract::State;
 use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderName, HeaderValue, StatusCode};
 use domain::account::{PasswordChange, parse_email};
+use domain::brand::BrandProfilePatch;
 use domain::calendar::karachi_date;
 use domain::creator::CreatorProfilePatch;
 use domain::patch::Patch;
@@ -23,7 +25,7 @@ use uuid::Uuid;
 
 use crate::auth::session::session_cookie;
 use crate::auth::token::OpaqueToken;
-use crate::auth::{AuthUser, CreatorUser, password};
+use crate::auth::{AuthUser, BrandUser, CreatorUser, password};
 use crate::emails::{self, EmailContext};
 use crate::error::{AppError, Conflict, Forbidden, Problem};
 use crate::extract::Json;
@@ -43,6 +45,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_me))
         .routes(routes!(change_password))
         .routes(routes!(update_creator_profile))
+        .routes(routes!(update_brand_profile))
         .routes(routes!(add_email))
         .routes(routes!(refresh_instagram))
         .routes(routes!(creator_stats))
@@ -289,6 +292,82 @@ pub async fn update_creator_profile(
     if newly_onboarded {
         tracing::info!(user_id = %user.id, "creator onboarded");
     }
+    Ok(Json(load_me(&state.db, user.id).await?))
+}
+
+// ---------------------------------------------------------------- brand profile
+
+/// Fields to change; omitted fields stay as they are. `null` (or a blank string)
+/// clears an optional field; `brand_name` can't be cleared.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct BrandProfileUpdate {
+    /// 2-80 characters; whitespace is collapsed.
+    #[serde(default)]
+    #[schema(value_type = Option<String>, min_length = 2, max_length = 80, example = "Noor Threads")]
+    pub brand_name: Patch<String>,
+    /// An `http(s)` address, at most 200 characters. A bare domain (`chai.pk`) gets
+    /// `https://`.
+    #[serde(default)]
+    #[schema(value_type = Option<String>, max_length = 200, example = "https://noorthreads.example")]
+    pub website: Patch<String>,
+    /// `@` optional; 1-30 letters, digits, dots or underscores. Stored lowercase
+    /// without the `@`.
+    #[serde(default)]
+    #[schema(value_type = Option<String>, max_length = 31, example = "@noor.threads")]
+    pub instagram_handle: Patch<String>,
+    /// A city key from `GET /options`.
+    #[serde(default)]
+    #[schema(value_type = Option<String>, example = "lahore")]
+    pub city: Patch<String>,
+    /// An industry key from `GET /options`.
+    #[serde(default)]
+    #[schema(value_type = Option<String>, example = "fashion")]
+    pub industry: Patch<String>,
+    /// Up to 1000 characters; line breaks are kept.
+    #[serde(default)]
+    #[schema(value_type = Option<String>, max_length = 1000)]
+    pub about: Patch<String>,
+}
+
+/// Edit the brand profile.
+#[utoipa::path(
+    patch,
+    path = "/api/v1/me/brand-profile",
+    tag = "me",
+    security(("session" = [])),
+    request_body = BrandProfileUpdate,
+    responses(
+        (status = 200, description = "Updated account", body = Me),
+        (status = 400, description = "Malformed JSON", body = Problem, content_type = "application/problem+json"),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (not a brand), `account_suspended` or `bad_origin`", body = Problem, content_type = "application/problem+json"),
+        (status = 415, description = "Body is not `application/json`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed; see `errors`", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store unavailable", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn update_brand_profile(
+    State(state): State<AppState>,
+    BrandUser(user): BrandUser,
+    Json(body): Json<BrandProfileUpdate>,
+) -> Result<Json<Me>, AppError> {
+    let patch = BrandProfilePatch {
+        brand_name: body.brand_name,
+        website: body.website,
+        instagram_handle: body.instagram_handle,
+        city: body.city,
+        industry: body.industry,
+        about: body.about,
+    };
+    let mut tx = state.db.begin().await?;
+    let current = repo::brands::editable_profile_for_update(&mut *tx, user.id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let next = patch.apply(&current)?;
+    if next != current {
+        repo::brands::update_profile(&mut *tx, user.id, &next).await?;
+    }
+    tx.commit().await?;
     Ok(Json(load_me(&state.db, user.id).await?))
 }
 

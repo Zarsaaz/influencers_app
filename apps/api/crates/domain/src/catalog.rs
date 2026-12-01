@@ -1,5 +1,5 @@
-//! Fixed option lists served by `GET /options`: niches, cities, products (SPEC §6)
-//! and deliverable kinds. Keys are stable identifiers stored in the database; labels
+//! Fixed option lists served by `GET /options`: niches, cities, brand industries,
+//! products (SPEC §6) and deliverable kinds. Keys are stable identifiers stored in the database; labels
 //! are for display in English and Roman Urdu.
 
 use serde::Serialize;
@@ -62,6 +62,24 @@ pub const CITIES: [OptionItem; 12] = [
     item("other", "Other city", "Koi aur shehar"),
 ];
 
+/// What a brand sells (brand profile).
+pub const INDUSTRIES: [OptionItem; 10] = [
+    item("fashion", "Fashion and apparel", "Fashion aur kapray"),
+    item(
+        "beauty",
+        "Beauty and personal care",
+        "Beauty aur personal care",
+    ),
+    item("food_beverage", "Food and beverage", "Khana peena"),
+    item("tech", "Tech and electronics", "Tech aur electronics"),
+    item("education", "Education", "Taleem"),
+    item("health_fitness", "Health and fitness", "Sehat aur fitness"),
+    item("travel", "Travel and hospitality", "Safar aur hotels"),
+    item("retail", "Retail and e-commerce", "Retail aur online store"),
+    item("services", "Services", "Services"),
+    item("other", "Other", "Kuch aur"),
+];
+
 pub const DELIVERABLE_KINDS: [OptionItem; 4] = [
     item("reel", "Reel", "Reel"),
     item("story", "Story", "Story"),
@@ -77,6 +95,11 @@ pub fn is_niche(key: &str) -> bool {
 /// Whether `key` is one of [`CITIES`].
 pub fn is_city(key: &str) -> bool {
     CITIES.iter().any(|c| c.key == key)
+}
+
+/// Whether `key` is one of [`INDUSTRIES`].
+pub fn is_industry(key: &str) -> bool {
+    INDUSTRIES.iter().any(|i| i.key == key)
 }
 
 /// What a product gives the buyer.
@@ -184,6 +207,10 @@ mod tests {
         assert_unique_snake_keys(&NICHES);
         assert_unique_snake_keys(&CITIES);
         assert_unique_snake_keys(&DELIVERABLE_KINDS);
+        assert_unique_snake_keys(&INDUSTRIES);
+        assert!(is_industry("food_beverage"));
+        assert!(!is_industry("crypto"));
+        assert!(INDUSTRIES.iter().all(|i| i.key.len() <= 60));
         assert!(is_niche("modest_wear"));
         assert!(!is_niche("Fashion"));
         assert!(is_city("lahore"));

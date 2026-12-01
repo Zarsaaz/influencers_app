@@ -306,7 +306,10 @@ Prefix `/api/v1`. JSON in and out; problem+json errors; every endpoint is docume
 
 **Creators**
 - `GET /creators?niche&city&min_followers&max_followers&min_er&min_realness&paid_only&q&sort=realness|followers|er|newest&page&per_page≤50` (brand only; `min_er`/`min_realness` need Brand Pass, else 403 `pass_required`) → `Page<CreatorCard>`
-- `GET /creators/{username}` → `CreatorProfile` (public: rates are shown only to signed-in brands)
+  - **Refinements (C3):** brands do not need a verified email to browse. Validation runs before the pass check. `paid_only=true` → paid-only creators, `paid_only=false` → creators who also accept barter. `newest` sorts by `onboarded_at` desc. Ties break on user id desc. Empty params are ignored; a repeated param → 400 `bad_request`; `page` ≤ 10 000; `q` ≤ 100 chars. `boosted` is `true` only for `sort=realness` with an active Creator Pass.
+  - `CreatorCard = {username, display_name, niche, city, profile_picture_url, followers_count, engagement_rate, realness, band, paid_only, rates, top_reasons[≤2] {key, text, tone, value}, recent_thumbnails[≤3] {id, thumbnail_url}, boosted}`.
+- `GET /creators/{username}` → `CreatorProfile` (public: rates are shown only to signed-in brands). `CreatorMedia = {id, permalink, thumbnail_url, media_type, caption, like_count, comments_count, posted_at}`.
+- `PATCH /me/brand-profile`: `brand_name` cannot be cleared; `null` or an empty string clears optional fields. A bare website (`chai.pk`) gets `https://`; the Instagram handle is stored lowercase without `@`. `industry` comes from `/options` `industries`.
 
 **Deals**
 - `POST /deals OfferInput` (brand) → 201 `Deal`
@@ -415,7 +418,8 @@ Every email event also creates an in-app notification.
   - deals in every status, messages, reviews and one open report
   - an admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD`
 
-  Print the credentials at the end. Re-running it is a no-op when the demo data exists.
+  Print the credentials at the end. Re-running it is a no-op when the demo data exists. It refuses to run unless `APP_ENV=development` and `INSTAGRAM_PROVIDER=mock`.
+  - **As built (C3):** brand1 "Noor Threads" (20 Sparks incl. 10 from an active Brand Pass, admin-verified), brand2 "Masala Box" (5 Sparks), brand3 "Byte Bazaar" (0 Sparks); 12 creators with 31 days of snapshots, two with an active Creator Pass and two with weak Real-ness; admin `ADMIN_EMAIL`/`ADMIN_PASSWORD` (dev defaults `admin@demo.pk` / `DealPakki-admin-1`), read by the CLI straight from the environment. Seeded creators continue on the mock Instagram page by entering the same username. Later phases append deals, messages, reviews and reports inside the same transaction.
 - The `/local-up` skill runs `seed-demo` once on a fresh database and prints the demo logins.
 
 ## 14. Production deploy (C9)

@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT brand_name, website, instagram_handle, city, industry, about\n        FROM brand_profiles\n        WHERE user_id = $1\n        FOR UPDATE\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "brand_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "brand_name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "website",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "website"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "instagram_handle",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "instagram_handle"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "industry",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "industry"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "about",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "about"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "66fe04519c7a76e9161b4f3b6574837c38397947d7c3f6f00217f5aba0f47cfa"
+}

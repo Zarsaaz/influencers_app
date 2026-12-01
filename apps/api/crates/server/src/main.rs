@@ -1,11 +1,15 @@
 use std::io::Write as _;
 use std::process::ExitCode;
 
+use secrecy::ExposeSecret as _;
 use server::admin::{CreateAdminArgs, CreateAdminOutcome};
 use server::config::Config;
+use server::crypto::TokenCipher;
+use server::seed::SeedOptions;
 
 /// `server` serves the API; `server create-admin --email <e> --password <p>` creates
-/// (or resets) an admin account and exits.
+/// (or resets) an admin account and exits; `server seed-demo` adds the demo data
+/// (development only).
 #[tokio::main]
 async fn main() -> ExitCode {
     // Must happen before anything reads the environment (including RUST_LOG).
@@ -27,8 +31,17 @@ async fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         },
+        Some("seed-demo") => {
+            if let Some(extra) = args.next() {
+                eprintln!("error: unknown argument `{extra}`\nusage: server seed-demo");
+                return ExitCode::from(2);
+            }
+            Command::SeedDemo
+        }
         Some(other) => {
-            eprintln!("error: unknown command `{other}`; expected no command or `create-admin`");
+            eprintln!(
+                "error: unknown command `{other}`; expected no command, `create-admin` or `seed-demo`"
+            );
             return ExitCode::from(2);
         }
     };
@@ -49,6 +62,7 @@ async fn main() -> ExitCode {
     let result = match command {
         Command::Serve => server::run(config).await,
         Command::CreateAdmin(args) => create_admin(config, args).await,
+        Command::SeedDemo => seed_demo(config).await,
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -62,6 +76,7 @@ async fn main() -> ExitCode {
 enum Command {
     Serve,
     CreateAdmin(CreateAdminArgs),
+    SeedDemo,
 }
 
 async fn create_admin(config: Config, args: CreateAdminArgs) -> anyhow::Result<()> {
@@ -77,5 +92,16 @@ async fn create_admin(config: Config, args: CreateAdminArgs) -> anyhow::Result<(
         }
     };
     writeln!(std::io::stdout(), "{message}")?;
+    Ok(())
+}
+
+async fn seed_demo(config: Config) -> anyhow::Result<()> {
+    server::seed::ensure_allowed(&config)?;
+    let db = server::connect_and_migrate(&config).await?;
+    let cipher = TokenCipher::new(config.token_encryption_key.expose_secret());
+    let report = server::seed::run(&db, &cipher, &SeedOptions::from_env()).await;
+    db.close().await;
+    let mut out = std::io::stdout().lock();
+    report?.write_table(&mut out, &config.app_url("/signin"))?;
     Ok(())
 }

@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT permalink, thumbnail_url, media_type, like_count, comments_count, posted_at\n        FROM ig_media\n        WHERE user_id = $1\n        ORDER BY posted_at DESC\n        LIMIT $2\n        ",
+  "query": "\n        SELECT id, permalink, thumbnail_url, caption, media_type, like_count, comments_count,\n               posted_at\n        FROM ig_media\n        WHERE user_id = $1\n        ORDER BY posted_at DESC, id DESC\n        LIMIT $2\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "permalink",
         "type_info": "Text",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "thumbnail_url",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,18 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
+        "name": "caption",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "caption"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "media_type",
         "type_info": "Text",
         "origin": {
@@ -37,7 +59,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 5,
         "name": "like_count",
         "type_info": "Int4",
         "origin": {
@@ -48,7 +70,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 6,
         "name": "comments_count",
         "type_info": "Int4",
         "origin": {
@@ -59,7 +81,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "posted_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -78,6 +100,8 @@
     },
     "nullable": [
       false,
+      false,
+      true,
       true,
       false,
       false,
@@ -85,5 +109,5 @@
       false
     ]
   },
-  "hash": "72ea79f75bc4cbde2b198109d1a19ff85d89ac5f376effd51893f13b22239e5f"
+  "hash": "5d7352b8f11c1ac86bae79bb5d98bb4948678999915a1f198cf8c217edb0ca1f"
 }

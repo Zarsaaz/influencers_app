@@ -46,9 +46,32 @@ pub fn normalize_multi_line(raw: &str) -> Result<Option<String>, String> {
     Ok((!out.is_empty()).then_some(out))
 }
 
+/// A SQL `LIKE`/`ILIKE` pattern matching values that contain `needle` literally:
+/// `%`, `_` and the escape character `\` are escaped (use with `ESCAPE '\'`).
+pub fn like_contains_pattern(needle: &str) -> String {
+    let mut pattern = String::with_capacity(needle.len() + 2);
+    pattern.push('%');
+    for c in needle.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern.push('%');
+    pattern
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn like_patterns_escape_wildcards() {
+        assert_eq!(like_contains_pattern("sana"), "%sana%");
+        assert_eq!(like_contains_pattern("a_b%c"), "%a\\_b\\%c%");
+        assert_eq!(like_contains_pattern("x\\y"), "%x\\\\y%");
+        assert_eq!(like_contains_pattern(""), "%%");
+    }
 
     #[test]
     fn collapses_whitespace() {

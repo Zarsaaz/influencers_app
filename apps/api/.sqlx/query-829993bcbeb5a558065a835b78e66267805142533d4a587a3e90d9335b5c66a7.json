@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO wallets (user_id, sparks) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "829993bcbeb5a558065a835b78e66267805142533d4a587a3e90d9335b5c66a7"
+}

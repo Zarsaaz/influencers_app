@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            (SELECT realness FROM creator_profiles WHERE user_id = $1) AS realness,\n            EXISTS (\n                SELECT 1 FROM passes\n                WHERE user_id = $1 AND kind = 'creator_pass'\n                  AND starts_at <= now() AND ends_at > now()\n            ) AS \"creator_pass!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "realness",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "creator_pass!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "0d6ebfa04dfde0b5fae25190fdc2b72102595ec4c5d42e5094d5f7198fb1134b"
+}

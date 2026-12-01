@@ -19,12 +19,14 @@ pub fn router() -> OpenApiRouter<AppState> {
 pub struct Options {
     pub niches: Vec<OptionItem>,
     pub cities: Vec<OptionItem>,
+    /// What a brand sells (brand profile).
+    pub industries: Vec<OptionItem>,
     /// Prices still need the owner's confirmation (SPEC §6).
     pub products: Vec<Product>,
     pub deliverable_kinds: Vec<OptionItem>,
 }
 
-/// Niches, cities, products and deliverable kinds.
+/// Niches, cities, industries, products and deliverable kinds.
 ///
 /// Public and cacheable. Keys are stable; labels are English and Roman Urdu.
 #[utoipa::path(
@@ -42,6 +44,7 @@ pub async fn get_options() -> ([(axum::http::HeaderName, HeaderValue); 1], Json<
         Json(Options {
             niches: catalog::NICHES.to_vec(),
             cities: catalog::CITIES.to_vec(),
+            industries: catalog::INDUSTRIES.to_vec(),
             products: catalog::PRODUCTS.to_vec(),
             deliverable_kinds: catalog::DELIVERABLE_KINDS.to_vec(),
         }),

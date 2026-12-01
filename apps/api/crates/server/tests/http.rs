@@ -10,7 +10,7 @@ use common::{
     unique_email,
 };
 use integrations::InMemoryMailer;
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -83,7 +83,9 @@ async fn openapi_document_is_served(db: PgPool) {
         "/api/v1/me/email",
         "/api/v1/me/instagram/refresh",
         "/api/v1/me/creator-stats",
+        "/api/v1/me/brand-profile",
         "/api/v1/options",
+        "/api/v1/creators",
         "/api/v1/creators/{username}",
         "/api/v1/dev/instagram/authorize",
         "/api/v1/dev/jobs/{job}/run",
@@ -107,10 +109,26 @@ async fn openapi_document_is_served(db: PgPool) {
         "Wallet",
         "Pass",
         "Problem",
+        "BrandProfileUpdate",
+        "CreatorCard",
+        "Page_CreatorCard",
     ] {
         assert!(
             doc["components"]["schemas"].get(schema).is_some(),
             "missing schema {schema}"
+        );
+    }
+    // Every `$ref` resolves (a dangling one breaks the generated web types).
+    let mut refs = Vec::new();
+    collect_refs(&doc, &mut refs);
+    assert!(!refs.is_empty());
+    for reference in refs {
+        let name = reference
+            .strip_prefix("#/components/schemas/")
+            .unwrap_or_else(|| panic!("unexpected $ref {reference}"));
+        assert!(
+            doc["components"]["schemas"].get(name).is_some(),
+            "dangling $ref {reference}"
         );
     }
     let session = &doc["components"]["securitySchemes"]["session"];
@@ -594,4 +612,19 @@ async fn ledger_wallet_and_review_constraints(db: PgPool) {
     assert!(review(6).await.is_err());
     assert!(review(5).await.is_ok());
     assert!(review(4).await.is_err(), "one review per side per deal");
+}
+
+fn collect_refs(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, value) in map {
+                match value {
+                    Value::String(target) if key == "$ref" => out.push(target.clone()),
+                    _ => collect_refs(value, out),
+                }
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|item| collect_refs(item, out)),
+        _ => {}
+    }
 }

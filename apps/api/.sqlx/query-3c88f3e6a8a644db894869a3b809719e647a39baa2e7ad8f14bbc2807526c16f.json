@@ -1,0 +1,194 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT u.id AS user_id, i.username::text AS \"username!\", c.display_name,\n               c.niche AS \"niche!\", c.city AS \"city!\", i.profile_picture_url,\n               i.followers_count, c.engagement_rate::float8 AS \"engagement_rate?\",\n               c.realness, c.paid_only, c.rate_reel_paisa, c.rate_story_paisa,\n               c.rate_post_paisa,\n               jsonb_path_query_array(c.realness_breakdown, '$.reasons[0 to 1]') AS top_reasons,\n               COALESCE((\n                   SELECT jsonb_agg(\n                              jsonb_build_object('id', t.id, 'thumbnail_url', t.thumbnail_url)\n                              ORDER BY t.posted_at DESC, t.id DESC)\n                   FROM (\n                       SELECT m.id, m.thumbnail_url, m.posted_at FROM ig_media m\n                       WHERE m.user_id = u.id AND m.thumbnail_url IS NOT NULL\n                       ORDER BY m.posted_at DESC, m.id DESC\n                       LIMIT 3\n                   ) t\n               ), '[]'::jsonb) AS \"recent_thumbnails!\",\n               pass.active AS \"has_creator_pass!\"\n        FROM users u\n        JOIN creator_profiles c ON c.user_id = u.id\n        JOIN instagram_accounts i ON i.user_id = u.id\n        CROSS JOIN LATERAL (\n            SELECT EXISTS (\n                SELECT 1 FROM passes p\n                WHERE p.user_id = u.id AND p.kind = 'creator_pass'\n                  AND p.starts_at <= now() AND p.ends_at > now()\n            ) AS active\n        ) pass\n        WHERE u.role = 'creator' AND u.status = 'active' AND u.deleted_at IS NULL\n          AND c.onboarded_at IS NOT NULL\n          AND ($1::text IS NULL OR c.niche = $1)\n          AND ($2::text IS NULL OR c.city = $2)\n          AND ($3::int4 IS NULL OR i.followers_count >= $3)\n          AND ($4::int4 IS NULL OR i.followers_count <= $4)\n          AND ($5::float8 IS NULL OR c.engagement_rate >= $5::float8::numeric)\n          AND ($6::int2 IS NULL OR c.realness >= $6)\n          AND ($7::bool IS NULL OR c.paid_only = $7)\n          AND ($8::text IS NULL\n               OR i.username::text ILIKE $8 ESCAPE '\\'\n               OR c.display_name ILIKE $8 ESCAPE '\\')\n        ORDER BY\n            CASE WHEN $9::text = 'realness'\n                 THEN COALESCE(c.realness, 0) + CASE WHEN pass.active THEN $10::int4 ELSE 0 END\n            END DESC NULLS LAST,\n            CASE WHEN $9::text = 'followers' THEN i.followers_count END DESC NULLS LAST,\n            CASE WHEN $9::text = 'er' THEN c.engagement_rate END DESC NULLS LAST,\n            CASE WHEN $9::text = 'newest' THEN c.onboarded_at END DESC NULLS LAST,\n            u.id DESC\n        LIMIT $11 OFFSET $12\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "niche!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "niche"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "city!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "profile_picture_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "profile_picture_url"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "followers_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "followers_count"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "engagement_rate?",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "realness",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "realness"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "paid_only",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "paid_only"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "rate_reel_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_reel_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "rate_story_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_story_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "rate_post_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_post_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "top_reasons",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "recent_thumbnails!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "has_creator_pass!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "Float8",
+        "Int2",
+        "Bool",
+        "Text",
+        "Text",
+        "Int4",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      true,
+      true,
+      true,
+      false,
+      null,
+      true,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "3c88f3e6a8a644db894869a3b809719e647a39baa2e7ad8f14bbc2807526c16f"
+}

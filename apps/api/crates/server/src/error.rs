@@ -3,7 +3,7 @@
 //! `type` is always `about:blank` (so `title` is the HTTP status phrase, as the RFC
 //! recommends); clients branch on the stable machine-readable `code` extension instead.
 
-use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use domain::ValidationErrors;
@@ -126,6 +126,8 @@ pub enum Forbidden {
     AccountSuspended,
     /// `bad_origin`: a state-changing request without our `Origin` (CSRF defence).
     BadOrigin,
+    /// `pass_required`: the feature needs an active pass (e.g. Brand Pass filters).
+    PassRequired,
 }
 
 impl Forbidden {
@@ -135,6 +137,7 @@ impl Forbidden {
             Self::EmailUnverified => "email_unverified",
             Self::AccountSuspended => "account_suspended",
             Self::BadOrigin => "bad_origin",
+            Self::PassRequired => "pass_required",
         }
     }
 
@@ -146,6 +149,7 @@ impl Forbidden {
                 "This account is suspended. Contact support if you think this is a mistake."
             }
             Self::BadOrigin => "This request did not come from the DealPakki website.",
+            Self::PassRequired => "This needs an active pass. Get one on the billing page.",
         }
     }
 }
@@ -304,6 +308,12 @@ impl From<JsonRejection> for AppError {
     }
 }
 
+impl From<QueryRejection> for AppError {
+    fn from(rejection: QueryRejection) -> Self {
+        Self::BadRequest(rejection.body_text())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use http_body_util::BodyExt as _;
@@ -378,6 +388,11 @@ mod tests {
                 AppError::Forbidden(Forbidden::BadOrigin),
                 StatusCode::FORBIDDEN,
                 "bad_origin",
+            ),
+            (
+                AppError::Forbidden(Forbidden::PassRequired),
+                StatusCode::FORBIDDEN,
+                "pass_required",
             ),
             (
                 AppError::Conflict(Conflict::EmailTaken),

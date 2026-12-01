@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE brand_profiles SET\n            brand_name = $2, website = $3, instagram_handle = $4, city = $5,\n            industry = $6, about = $7\n        WHERE user_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bd70cc59a47446fff8a32b1480254b3903eb4991aca652e2793834040f49ee0d"
+}

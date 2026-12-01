@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) AS \"total!\"\n        FROM users u\n        JOIN creator_profiles c ON c.user_id = u.id\n        JOIN instagram_accounts i ON i.user_id = u.id\n        WHERE u.role = 'creator' AND u.status = 'active' AND u.deleted_at IS NULL\n          AND c.onboarded_at IS NOT NULL\n          AND ($1::text IS NULL OR c.niche = $1)\n          AND ($2::text IS NULL OR c.city = $2)\n          AND ($3::int4 IS NULL OR i.followers_count >= $3)\n          AND ($4::int4 IS NULL OR i.followers_count <= $4)\n          AND ($5::float8 IS NULL OR c.engagement_rate >= $5::float8::numeric)\n          AND ($6::int2 IS NULL OR c.realness >= $6)\n          AND ($7::bool IS NULL OR c.paid_only = $7)\n          AND ($8::text IS NULL\n               OR i.username::text ILIKE $8 ESCAPE '\\'\n               OR c.display_name ILIKE $8 ESCAPE '\\')\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "Float8",
+        "Int2",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b1063e36b44d8c225b476c555e0891cfb0a433e6804baff501c9723f3ec1f07b"
+}

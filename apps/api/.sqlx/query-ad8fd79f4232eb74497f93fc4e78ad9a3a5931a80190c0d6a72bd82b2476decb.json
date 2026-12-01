@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE brand_profiles SET verified_at = COALESCE(verified_at, now()) WHERE user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ad8fd79f4232eb74497f93fc4e78ad9a3a5931a80190c0d6a72bd82b2476decb"
+}
