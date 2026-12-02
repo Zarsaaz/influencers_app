@@ -66,6 +66,27 @@ cargo run --manifest-path apps/api/Cargo.toml -p server -- platform-admin-hash -
 
 Leave both `PLATFORM_ADMIN_*` variables empty to switch the console off. Details: [`docs/SPEC.md`](docs/SPEC.md) §17.
 
+## End-to-end tests
+
+A Playwright suite in `apps/web/e2e` drives the real website in Chromium: brand signup with email verification (read from Mailpit), buying Sparks on the mock checkout, offers, a full deal from offer to reviews, offer expiry and the Spark refund, campaigns, admin suspension, the owner console and a few security checks.
+
+It runs against a stack that is already up; it starts nothing itself. You need the website, the API in development mode (mock Instagram and payments, `.env.example` defaults), Postgres, Redis and Mailpit, with the demo data from `seed-demo` (the suite signs in as the seeded brands, admin and owner).
+
+```bash
+pnpm --filter web exec playwright install chromium   # once
+pnpm e2e                                              # all specs, one worker, headless
+pnpm e2e deal-lifecycle                               # one spec
+```
+
+| Variable | Default | What |
+|---|---|---|
+| `E2E_BASE_URL` | `http://localhost:3000` | the website; must match the API's `APP_BASE_URL` (CSRF origin, email links, mock pages) |
+| `E2E_MAILPIT_URL` | `http://localhost:8025` | the Mailpit inbox/API |
+
+Remapped ports? Set both, for example `E2E_BASE_URL=http://localhost:3002 E2E_MAILPIT_URL=http://localhost:8026 pnpm e2e`. Every spec creates its own users, so reruns do not collide. A few rate limits shape it: locally every request reaches the API from 127.0.0.1, brand signup allows 5 per hour per IP (one run signs up 2 brands) and a brand may post 10 campaigns a day (one run posts 1). The demo brands' sessions are cached in `apps/web/e2e/.auth/` (gitignored) and reused while the API accepts them. Failures leave a trace and screenshots in `apps/web/test-results/`; `pnpm --filter web exec playwright show-report` opens the HTML report.
+
+CI: [`.github/workflows/e2e.yml`](.github/workflows/e2e.yml) builds the API and the website, seeds a fresh database and runs the suite. It is manual for now (Actions → E2E → Run workflow) and uploads the report, plus traces and server logs when something fails.
+
 ## Production
 
 [`docs/DEPLOY.md`](docs/DEPLOY.md) is the step-by-step guide for one VPS: server setup, DNS, `.env.production`, the first deploy, email (SPF/DKIM), switching Instagram and JazzCash from test to live, backups and restore, upgrades, logs, rollback and a security checklist.

@@ -7,9 +7,10 @@
     "build": "next build",
     "start": "next start --port 3000",
     "lint": "eslint . && pnpm lint:copy",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e/tsconfig.json",
     "lint:copy": "node scripts/check-copy.mjs",
     "gen:api": "openapi-typescript \"${OPENAPI_URL:-http://localhost:8080/api/docs/openapi.json}\" -o src/lib/api/schema.d.ts",
+    "e2e": "playwright test",
     "test:unit": "node --experimental-strip-types --test src/lib/auth/routes.test.ts src/features/billing/links.test.ts"
   },
   "dependencies": {
@@ -29,6 +30,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",

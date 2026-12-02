@@ -17,7 +17,8 @@
     "lint": "pnpm --filter web lint",
     "typecheck": "pnpm --filter web typecheck",
     "gen:api": "pnpm --filter web gen:api",
-    "test:unit": "pnpm --filter web test:unit"
+    "test:unit": "pnpm --filter web test:unit",
+    "e2e": "pnpm --filter web e2e"
   },
   "devDependencies": {
     "concurrently": "10.0.7"

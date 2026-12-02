@@ -1,0 +1,135 @@
+name: E2E
+
+# Playwright end-to-end suite (SPEC §15) against a full local stack: Postgres, Redis, Mailpit,
+# the API in development mode (mock Instagram and payments, dev-only endpoints) seeded with
+# `server seed-demo`, and a production build of the website.
+#
+# Manual for now (Actions → E2E → Run workflow), so it cannot turn main red before it has proven
+# itself. Add `push` / `pull_request` triggers once it has been stable for a while.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Playwright (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: dealpakki
+          POSTGRES_PASSWORD: dealpakki
+          POSTGRES_DB: dealpakki
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dealpakki -d dealpakki"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+      mailpit:
+        image: axllent/mailpit:v1.34
+        ports:
+          - "1025:1025" # SMTP (the API sends here)
+          - "8025:8025" # web inbox + API (the suite reads verification links here)
+        options: >-
+          --health-cmd "/mailpit readyz"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      CARGO_TERM_COLOR: always
+      SQLX_OFFLINE: "true"
+      # API: development mode (dev endpoints, mock providers, the dev owner-console hashes and
+      # every other default come from .env.example, copied to .env below).
+      APP_ENV: development
+      APP_BASE_URL: http://localhost:3000
+      RUN_MIGRATIONS: "true"
+      INSTAGRAM_PROVIDER: mock
+      PAYMENT_PROVIDER: mock
+      DATABASE_URL: postgres://dealpakki:dealpakki@localhost:5432/dealpakki
+      REDIS_URL: redis://localhost:6379
+      SMTP_HOST: localhost
+      SMTP_PORT: "1025"
+      RUST_LOG: info,tower_http=warn,sqlx=warn
+      # Website
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      API_INTERNAL_URL: http://localhost:8080
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Suite
+      E2E_BASE_URL: http://localhost:3000
+      E2E_MAILPIT_URL: http://localhost:8025
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Use dev defaults from .env.example
+        run: cp .env.example .env
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/api
+
+      - name: Build the API
+        working-directory: apps/api
+        run: cargo build -p server
+
+      - name: Migrate and seed the demo data
+        run: |
+          ./apps/api/target/debug/server migrate
+          ./apps/api/target/debug/server seed-demo
+
+      - name: Start the API
+        run: |
+          nohup ./apps/api/target/debug/server > "$RUNNER_TEMP/api.log" 2>&1 &
+          timeout 120 bash -c 'until curl -sf http://localhost:8080/health/ready; do sleep 2; done'
+
+      - name: Build and start the website
+        run: |
+          pnpm --filter web build
+          nohup pnpm --filter web start > "$RUNNER_TEMP/web.log" 2>&1 &
+          timeout 120 bash -c 'until curl -sf -o /dev/null http://localhost:3000/; do sleep 2; done'
+          curl -sf -o /dev/null http://localhost:3000/api/v1/options
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter web exec playwright install --with-deps chromium
+
+      - name: Run the e2e suite
+        run: pnpm e2e
+
+      - name: Upload the HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report/
+          retention-days: 14
+
+      - name: Upload traces, screenshots and server logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: |
+            apps/web/test-results/
+            ${{ runner.temp }}/api.log
+            ${{ runner.temp }}/web.log
+          retention-days: 14

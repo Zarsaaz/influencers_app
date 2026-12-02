@@ -5,5 +5,14 @@ import nextTs from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),
+  globalIgnores([
+    ".next/**",
+    "out/**",
+    "build/**",
+    "next-env.d.ts",
+    // Playwright output (the HTML report bundles the trace viewer's scripts).
+    "playwright-report/**",
+    "test-results/**",
+    "blob-report/**",
+  ]),
 ]);

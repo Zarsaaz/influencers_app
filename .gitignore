@@ -30,6 +30,9 @@ next-env.d.ts
 # Playwright / screenshots scratch
 test-results/
 playwright-report/
+blob-report/
+# e2e: cached sign-in sessions of the demo accounts (apps/web/e2e/support/env.ts)
+apps/web/e2e/.auth/
 
 # Impeccable engine binary (downloaded + checksum-verified on first run)
 .claude/skills/impeccable/scripts/bin/
