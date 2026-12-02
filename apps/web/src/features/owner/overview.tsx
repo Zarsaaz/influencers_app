@@ -42,8 +42,9 @@ export function OwnerOverview() {
       ) : (
         <div className="flex flex-col gap-6">
           <Headline data={data} />
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start">
-            <div className="flex min-w-0 flex-col gap-6">
+          {/* Two columns from lg; from 2xl the deals and revenue sections sit side by side, not stacked and stretched. */}
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,24rem)]">
+            <div className="flex min-w-0 flex-col gap-6 2xl:contents">
               <Deals data={data} />
               <Revenue data={data} />
             </div>

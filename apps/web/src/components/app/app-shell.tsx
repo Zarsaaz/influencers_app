@@ -22,7 +22,8 @@ const ONE_YEAR = 60 * 60 * 24 * 365;
  * Width strategy: the content column takes all the width beside the sidebar. One gap (`--gap`)
  * spaces everything: the floating sidebar and top bar from the window edges and from each other,
  * and the page from the window's right edge, so panel edges line up with the top bar's.
- * Pages decide their own columns from there (dashboards add columns at 2xl, forms keep a measure).
+ * Pages decide their own columns from there and never cap their width: dashboards add columns at 2xl,
+ * long forms split into column groups beside a sticky side column (`form-layout.tsx`).
  */
 export function AppShell({ me, sidebarCollapsed, children }: { me: Me; sidebarCollapsed: boolean; children: ReactNode }) {
   return (

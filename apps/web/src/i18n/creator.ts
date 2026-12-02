@@ -113,6 +113,8 @@ export const creatorEn = {
     submitEdit: "Save changes",
     submitting: "Saving…",
     saved: "Profile saved.",
+    previewTitle: "Preview",
+    previewSub: "How brands see your card in Discover.",
     errors: {
       displayName: "Enter a display name (up to 60 characters).",
       niche: "Pick a niche.",
@@ -333,6 +335,8 @@ export const creatorUr: CreatorCopy = {
     submitEdit: "Changes save karo",
     submitting: "Save ho raha hai…",
     saved: "Profile save ho gayi.",
+    previewTitle: "Preview",
+    previewSub: "Discover mein brands ko aap ka card aisa dikhega.",
     errors: {
       displayName: "Display name likho (zyada se zyada 60 characters).",
       niche: "Niche chuno.",

@@ -67,11 +67,14 @@ export function ConnectedAccount() {
   const t = useCopy();
   if (!me.instagram) return null;
   return (
-    <div className="box flex flex-col gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between md:p-6">
-      <InstagramSummary ig={me.instagram} />
-      <Sticker color="volt" icon={<BadgeCheck />} rotate={-3} className="self-start sm:self-center">
-        {t.onboarding.connectedAs}
-      </Sticker>
+    // Sized by its own width: a row on a full-width page, stacked in onboarding's side column.
+    <div className="box @container rounded-3xl p-5 md:p-6">
+      <div className="flex flex-col gap-4 @md:flex-row @md:items-center @md:justify-between">
+        <InstagramSummary ig={me.instagram} />
+        <Sticker color="volt" icon={<BadgeCheck />} rotate={-3} className="self-start @md:self-center">
+          {t.onboarding.connectedAs}
+        </Sticker>
+      </div>
     </div>
   );
 }

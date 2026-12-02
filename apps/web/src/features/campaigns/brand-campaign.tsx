@@ -26,8 +26,9 @@ type Editing = false | "edit" | "reopen";
 
 /**
  * /brand/campaigns/[id] (SPEC §12): the campaign at a glance with Edit and Close / Reopen, then the
- * applicants (the work this page is for) beside the brief. Editing swaps the page body for the form
- * in place; reopening past the deadline goes through the form so a new date comes with it.
+ * applicants (the work this page is for, a grid of cards that gains columns with the width) beside the
+ * sticky brief. Editing swaps the page body for the form in place; reopening past the deadline goes
+ * through the form so a new date comes with it.
  */
 export function BrandCampaignView({
   initialCampaign,
@@ -82,7 +83,7 @@ export function BrandCampaignView({
   }
 
   return (
-    <div className="max-w-6xl">
+    <>
       <Link
         href="/brand/campaigns"
         className="tap-target relative mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
@@ -176,7 +177,7 @@ export function BrandCampaignView({
       </div>
 
       {editing ? (
-        <div className="mt-6 max-w-3xl">
+        <div className="mt-6">
           <h2 className="mb-4 font-display text-2xl font-extrabold tracking-[-0.03em]">
             {editing === "reopen" ? t.reopenTitle : t.editTitle}
           </h2>
@@ -200,12 +201,12 @@ export function BrandCampaignView({
           />
         </div>
       ) : (
-        <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+        <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_26rem]">
           <Applicants campaign={campaign} initialTab={initialTab} initialData={initialApplications} options={options.data} />
           <Brief campaign={campaign} options={options.data} className="xl:sticky xl:top-24" />
         </div>
       )}
-    </div>
+    </>
   );
 }
 

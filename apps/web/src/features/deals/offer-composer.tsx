@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { asideGrid, FormColumns, stickyAside } from "@/components/app/form-layout";
 import { meQueryKey, useMe } from "@/components/app/me-context";
 import { EmptyState, PageHeader, Panel } from "@/components/app/page-parts";
 import { usePrefs } from "@/components/providers";
@@ -17,6 +18,7 @@ import { useResendVerification } from "@/features/auth/use-resend-verification";
 import { BUY_SPARKS_HREF } from "@/features/billing/links";
 import { PurchaseLink, usePurchasesEnabled } from "@/features/billing/purchases";
 import { BandChip, bandFor, creatorHref } from "@/features/brand/creator-card";
+import { useDeliverablesLine } from "@/features/campaigns/labels";
 import { useOptions } from "@/features/creator/api";
 import { Avatar } from "@/features/creator/avatar";
 import { keyLabel } from "@/features/creator/labels";
@@ -25,14 +27,17 @@ import { fmtNode } from "@/i18n/format-node";
 import { ApiError } from "@/lib/api/client";
 import { fieldErrors, problemMessage } from "@/lib/api/problem";
 import type { Compensation, Deliverable, OfferInput, Options, PublicCreator } from "@/lib/api/types";
+import { cn } from "@/lib/cn";
 import { addDays, isIsoDate } from "@/lib/dates";
 import { formatPkr, MAX_RATE_RUPEES, parseRupees, rupeesToPaisa } from "@/lib/money";
+import { formatDay } from "@/lib/numbers";
 import { findOpenOffer, useConvertApplication, useCreateOffer } from "./api";
 import {
   CompensationField,
   DeliverablesPanel,
   deliverablesBody,
   draftsFrom,
+  isKind,
   useDeliverableDrafts,
   useKindOptions,
   validateDeliverables,
@@ -321,7 +326,7 @@ export function OfferComposer({
         : null;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <>
       <Link
         href={source ? `/brand/campaigns/${source.campaignId}` : creatorHref(creator.username)}
         className="tap-target relative mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
@@ -330,195 +335,305 @@ export function OfferComposer({
       </Link>
       <PageHeader title={t.title} sub={source ? fmt(all.convert.sub, { title: source.campaignTitle }) : t.sub} />
 
-      <CreatorSummary creator={creator} options={options.data} />
+      {(!verified || code === "email_unverified") && <UnverifiedAlert email={me.user.email ?? ""} className="mb-6" />}
 
-      {(!verified || code === "email_unverified") && <UnverifiedAlert email={me.user.email ?? ""} className="mt-6" />}
+      <form ref={formRef} onSubmit={onSubmit} noValidate className={asideGrid}>
+        <div className="flex min-w-0 flex-col gap-6">
+          <CreatorSummary creator={creator} options={options.data} />
 
-      <form ref={formRef} onSubmit={onSubmit} noValidate className="mt-6 space-y-6">
-        <Panel title={t.briefTitle}>
-          <div className="space-y-5">
-            <TextField
-              label={t.titleLabel}
-              placeholder={t.titlePlaceholder}
-              value={title}
-              maxLength={LIMITS.titleMax + 20}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                clear("title");
-              }}
-              error={errors.title}
-              hint={t.titleHint}
-              autoComplete="off"
-            />
-            <TextAreaField
-              label={t.briefLabel}
-              placeholder={t.briefPlaceholder}
-              value={brief}
-              rows={6}
-              onChange={(e) => {
-                setBrief(e.target.value);
-                clear("brief");
-              }}
-              error={errors.brief}
-              counter={fmt(t.count, { n: brief.trim().length.toLocaleString("en-PK"), max: LIMITS.brief.toLocaleString("en-PK") })}
-            />
-          </div>
-        </Panel>
+          <FormColumns
+            first={
+              <>
+                <Panel title={t.briefTitle}>
+                  <div className="space-y-5">
+                    <TextField
+                      label={t.titleLabel}
+                      placeholder={t.titlePlaceholder}
+                      value={title}
+                      maxLength={LIMITS.titleMax + 20}
+                      onChange={(e) => {
+                        setTitle(e.target.value);
+                        clear("title");
+                      }}
+                      error={errors.title}
+                      hint={t.titleHint}
+                      autoComplete="off"
+                    />
+                    <TextAreaField
+                      label={t.briefLabel}
+                      placeholder={t.briefPlaceholder}
+                      value={brief}
+                      rows={6}
+                      onChange={(e) => {
+                        setBrief(e.target.value);
+                        clear("brief");
+                      }}
+                      error={errors.brief}
+                      counter={fmt(t.count, { n: brief.trim().length.toLocaleString("en-PK"), max: LIMITS.brief.toLocaleString("en-PK") })}
+                    />
+                  </div>
+                </Panel>
 
-        <DeliverablesPanel
-          title={t.deliverablesTitle}
-          sub={t.deliverablesSub}
-          maxRowsText={t.maxRows}
-          rows={rows}
-          kinds={kindOptions}
-          errors={errors}
-          onUpdate={updateRow}
-          onAdd={addRow}
-          onRemove={removeRow}
-        />
+                <DeliverablesPanel
+                  title={t.deliverablesTitle}
+                  sub={t.deliverablesSub}
+                  maxRowsText={t.maxRows}
+                  rows={rows}
+                  kinds={kindOptions}
+                  errors={errors}
+                  onUpdate={updateRow}
+                  onAdd={addRow}
+                  onRemove={removeRow}
+                />
+              </>
+            }
+            second={
+              <>
+                <Panel title={t.payTitle}>
+                  <CompensationField
+                    value={compensation}
+                    onChange={(c) => {
+                      setCompensation(c);
+                      clear("compensation", "amount_paisa", "product_details");
+                    }}
+                    error={errors.compensation}
+                    disabled={(c) => c === "barter" && creator.paid_only}
+                    describedBy="barter-off"
+                    note={
+                      creator.paid_only && (
+                        <p id="barter-off" className="mt-2 flex items-start gap-2 text-sm text-muted">
+                          <Banknote className="mt-0.5 size-4 shrink-0" aria-hidden /> {fmt(t.barterOff, { name })}
+                        </p>
+                      )
+                    }
+                  />
 
-        <Panel title={t.payTitle}>
-          <CompensationField
-            value={compensation}
-            onChange={(c) => {
-              setCompensation(c);
-              clear("compensation", "amount_paisa", "product_details");
-            }}
-            error={errors.compensation}
-            disabled={(c) => c === "barter" && creator.paid_only}
-            describedBy="barter-off"
-            note={
-              creator.paid_only && (
-                <p id="barter-off" className="mt-2 flex items-start gap-2 text-sm text-muted">
-                  <Banknote className="mt-0.5 size-4 shrink-0" aria-hidden /> {fmt(t.barterOff, { name })}
-                </p>
-              )
+                  <div className="mt-5 space-y-5">
+                    {hasCash && (
+                      <AmountField
+                        value={amount}
+                        suggestion={suggestion}
+                        error={errors.amount_paisa}
+                        onChange={(value) => {
+                          setAmountInput(value);
+                          clear("amount_paisa");
+                        }}
+                      />
+                    )}
+                    {hasProduct && (
+                      <TextAreaField
+                        label={t.productLabel}
+                        placeholder={t.productPlaceholder}
+                        value={product}
+                        rows={3}
+                        onChange={(e) => {
+                          setProduct(e.target.value);
+                          clear("product_details");
+                        }}
+                        error={errors.product_details}
+                        counter={fmt(t.count, { n: product.trim().length, max: LIMITS.product })}
+                      />
+                    )}
+                  </div>
+                </Panel>
+
+                <Panel>
+                  <h2 className="font-display text-lg font-bold tracking-tight">{t.datesTitle}</h2>
+                  <p className="mt-1 text-sm text-muted">{t.datesSub}</p>
+                  <div className="@container mt-4">
+                    <div className="grid gap-5 @md:grid-cols-2">
+                      <TextField
+                        label={t.deadlineLabel}
+                        type="date"
+                        value={deadline}
+                        min={addDays(today, 1)}
+                        max={addDays(today, LIMITS.deadlineDays)}
+                        onChange={(e) => onDeadline(e.target.value)}
+                        error={errors.deadline}
+                        hint={t.deadlineHint}
+                        className="[&_input]:font-mono"
+                      />
+                      <TextField
+                        label={t.paymentDueLabel}
+                        type="date"
+                        value={paymentDue}
+                        min={isIsoDate(deadline) ? deadline : addDays(today, 1)}
+                        max={isIsoDate(deadline) ? addDays(deadline, LIMITS.dueDays) : undefined}
+                        onChange={(e) => {
+                          setPaymentDue(e.target.value);
+                          clear("payment_due");
+                        }}
+                        error={errors.payment_due}
+                        hint={t.paymentDueHint}
+                        className="[&_input]:font-mono"
+                      />
+                    </div>
+                  </div>
+                </Panel>
+              </>
             }
           />
-
-          <div className="mt-5 space-y-5">
-            {hasCash && (
-              <AmountField
-                value={amount}
-                suggestion={suggestion}
-                error={errors.amount_paisa}
-                onChange={(value) => {
-                  setAmountInput(value);
-                  clear("amount_paisa");
-                }}
-              />
-            )}
-            {hasProduct && (
-              <TextAreaField
-                label={t.productLabel}
-                placeholder={t.productPlaceholder}
-                value={product}
-                rows={3}
-                onChange={(e) => {
-                  setProduct(e.target.value);
-                  clear("product_details");
-                }}
-                error={errors.product_details}
-                counter={fmt(t.count, { n: product.trim().length, max: LIMITS.product })}
-              />
-            )}
-          </div>
-        </Panel>
-
-        <Panel>
-          <h2 className="font-display text-lg font-bold tracking-tight">{t.datesTitle}</h2>
-          <p className="mt-1 text-sm text-muted">{t.datesSub}</p>
-          <div className="mt-4 grid gap-5 sm:grid-cols-2">
-            <TextField
-              label={t.deadlineLabel}
-              type="date"
-              value={deadline}
-              min={addDays(today, 1)}
-              max={addDays(today, LIMITS.deadlineDays)}
-              onChange={(e) => onDeadline(e.target.value)}
-              error={errors.deadline}
-              hint={t.deadlineHint}
-              className="[&_input]:font-mono"
-            />
-            <TextField
-              label={t.paymentDueLabel}
-              type="date"
-              value={paymentDue}
-              min={isIsoDate(deadline) ? deadline : addDays(today, 1)}
-              max={isIsoDate(deadline) ? addDays(deadline, LIMITS.dueDays) : undefined}
-              onChange={(e) => {
-                setPaymentDue(e.target.value);
-                clear("payment_due");
-              }}
-              error={errors.payment_due}
-              hint={t.paymentDueHint}
-              className="[&_input]:font-mono"
-            />
-          </div>
-        </Panel>
-
-        <div aria-live="polite" className="space-y-4">
-          {code === "insufficient_sparks" && <NoSparksAlert />}
-          {code === "duplicate_open_offer" && <DuplicateAlert name={name} duplicate={duplicate} />}
-          {source && (code === "invalid_state" || code === "not_found") && (
-            <ApplicationGoneAlert campaignId={source.campaignId} notFound={code === "not_found"} />
-          )}
-          {formAlert && <Alert>{formAlert}</Alert>}
         </div>
 
-        <section className="box flex flex-col gap-5 rounded-3xl p-5 md:flex-row md:items-center md:justify-between md:p-6">
-          <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-volt text-ink" aria-hidden>
-              <Zap className="size-5 fill-ink" />
-            </span>
-            <div className="min-w-0">
-              <p className="font-display text-lg font-bold tracking-tight">{t.costTitle}</p>
-              <p className="mt-0.5 text-sm leading-relaxed text-muted">{t.costBody}</p>
-              <p className="mt-1 text-sm font-semibold">
-                {sparks === 1
-                  ? t.balanceOne
-                  : fmtNode(t.balance, { n: <span className="font-mono">{sparks.toLocaleString("en-PK")}</span> })}
-                {sparks === 0 && purchasesEnabled && (
-                  <>
-                    {" "}
-                    <a
-                      href={BUY_SPARKS_HREF}
-                      target="_blank"
-                      rel="noopener"
-                      className="font-semibold text-accent-text underline underline-offset-4"
-                    >
-                      {t.buySparks}
-                      <span className="sr-only"> {t.newTab}</span>
-                    </a>
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-          <button
-            type="submit"
-            disabled={create.isPending || sent}
-            className={buttonClasses("volt", "md", "w-full shrink-0 md:w-auto")}
-          >
-            {create.isPending ? (
-              <LoaderCircle className="size-[18px] animate-spin" aria-hidden />
-            ) : (
-              <Send className="size-[18px]" aria-hidden />
-            )}
-            {create.isPending ? t.submitting : t.submit}
-          </button>
-        </section>
+        <div className={stickyAside}>
+          {/* The live summary needs the room beside the form; on phones the form itself is the summary. */}
+          <OfferSummary
+            creator={creator}
+            title={title}
+            rows={rows}
+            options={options.data}
+            compensation={compensation}
+            amount={amount}
+            deadline={deadline}
+            paymentDue={paymentDue}
+            today={today}
+            className="hidden xl:block"
+          />
 
-        {sent && (
-          <p role="status" className="text-center font-semibold">
-            {t.sentTitle} <span className="font-normal text-muted">{t.sentBody}</span>
-          </p>
-        )}
+          <div aria-live="polite" className="space-y-4 empty:hidden">
+            {code === "insufficient_sparks" && <NoSparksAlert />}
+            {code === "duplicate_open_offer" && <DuplicateAlert name={name} duplicate={duplicate} />}
+            {source && (code === "invalid_state" || code === "not_found") && (
+              <ApplicationGoneAlert campaignId={source.campaignId} notFound={code === "not_found"} />
+            )}
+            {formAlert && <Alert>{formAlert}</Alert>}
+          </div>
+
+          <section className="box @container rounded-3xl p-5 md:p-6">
+            <div className="flex flex-col gap-5 @xl:flex-row @xl:items-center @xl:justify-between">
+              <div className="flex items-start gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-volt text-ink" aria-hidden>
+                  <Zap className="size-5 fill-ink" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-display text-lg font-bold tracking-tight">{t.costTitle}</p>
+                  <p className="mt-0.5 text-sm leading-relaxed text-muted">{t.costBody}</p>
+                  <p className="mt-1 text-sm font-semibold">
+                    {sparks === 1
+                      ? t.balanceOne
+                      : fmtNode(t.balance, { n: <span className="font-mono">{sparks.toLocaleString("en-PK")}</span> })}
+                    {sparks === 0 && purchasesEnabled && (
+                      <>
+                        {" "}
+                        <a
+                          href={BUY_SPARKS_HREF}
+                          target="_blank"
+                          rel="noopener"
+                          className="font-semibold text-accent-text underline underline-offset-4"
+                        >
+                          {t.buySparks}
+                          <span className="sr-only"> {t.newTab}</span>
+                        </a>
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={create.isPending || sent}
+                className={buttonClasses("volt", "md", "w-full shrink-0 @xl:w-auto")}
+              >
+                {create.isPending ? (
+                  <LoaderCircle className="size-[18px] animate-spin" aria-hidden />
+                ) : (
+                  <Send className="size-[18px]" aria-hidden />
+                )}
+                {create.isPending ? t.submitting : t.submit}
+              </button>
+            </div>
+          </section>
+
+          {sent && (
+            <p role="status" className="text-center font-semibold">
+              {t.sentTitle} <span className="font-normal text-muted">{t.sentBody}</span>
+            </p>
+          )}
+        </div>
       </form>
 
       <div className="pointer-events-none fixed inset-0 z-[60]" aria-hidden>
         <Confetti fireKey={fireKey} count={64} />
       </div>
+    </>
+  );
+}
+
+/**
+ * The offer at a glance beside the form (xl and up), live as the brand types: who it goes to, the
+ * title, the work, the pay and both dates. Empty fields show a dash, so gaps are easy to spot.
+ */
+function OfferSummary({
+  creator,
+  title,
+  rows,
+  options,
+  compensation,
+  amount,
+  deadline,
+  paymentDue,
+  today,
+  className,
+}: {
+  creator: OfferTarget;
+  title: string;
+  rows: Row[];
+  options: Options | undefined;
+  compensation: Compensation;
+  amount: string;
+  deadline: string;
+  paymentDue: string;
+  /** Today in Asia/Karachi: dates in another year show it. */
+  today: string;
+  className?: string;
+}) {
+  const { t: all } = usePrefs();
+  const t = all.offer;
+  const deliverables = useDeliverablesLine(rows.filter((r) => isKind(r.kind)), options);
+  const parsed = parseRupees(amount);
+  const paisa = parsed.ok && parsed.rupees !== null ? rupeesToPaisa(parsed.rupees) : null;
+  const hasCash = compensation !== "barter";
+  const comp = t.compensation[compensation]?.label ?? compensation;
+  const dash = <span className="text-muted">-</span>;
+  const withYear = (d: string) => d.slice(0, 4) !== today.slice(0, 4);
+
+  return (
+    <section aria-labelledby="offer-summary-title" className={cn("box rounded-3xl p-5 md:p-6", className)}>
+      <h2 id="offer-summary-title" className="font-display text-lg font-bold tracking-tight">
+        {t.summaryTitle}
+      </h2>
+      <div className="mt-4 flex min-w-0 items-center gap-3">
+        <Avatar src={creator.profile_picture_url} name={creator.display_name || creator.username} className="size-10 text-base" />
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-muted">{t.creatorLabel}</p>
+          <p className="truncate font-semibold">{creator.display_name}</p>
+        </div>
+      </div>
+      <dl className="mt-4 divide-y-2 divide-line border-t-2 border-line text-sm">
+        <SummaryRow label={t.titleLabel}>
+          {title.trim() ? <span className="[overflow-wrap:anywhere]">{title.trim()}</span> : dash}
+        </SummaryRow>
+        <SummaryRow label={t.deliverablesTitle}>{deliverables || dash}</SummaryRow>
+        <SummaryRow label={t.payTitle}>
+          {hasCash ? paisa !== null ? <span className="font-mono">{formatPkr(paisa)}</span> : dash : null}
+          <span className={cn("block", hasCash ? "text-xs font-normal text-muted" : undefined)}>{comp}</span>
+        </SummaryRow>
+        <SummaryRow label={t.deadlineLabel}>
+          {isIsoDate(deadline) ? <span className="font-mono">{formatDay(deadline, withYear(deadline))}</span> : dash}
+        </SummaryRow>
+        <SummaryRow label={t.paymentDueLabel}>
+          {isIsoDate(paymentDue) ? <span className="font-mono">{formatDay(paymentDue, withYear(paymentDue))}</span> : dash}
+        </SummaryRow>
+      </dl>
+    </section>
+  );
+}
+
+function SummaryRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2.5">
+      <dt className="shrink-0 text-muted">{label}</dt>
+      <dd className="min-w-0 text-right font-semibold">{children}</dd>
     </div>
   );
 }
@@ -739,7 +854,7 @@ function ApplicationGoneAlert({ campaignId, notFound }: { campaignId: string; no
 export function OfferPickCreator() {
   const t = usePrefs().t.offer;
   return (
-    <div className="mx-auto max-w-3xl">
+    <>
       <PageHeader title={t.title} />
       <Panel>
         <EmptyState
@@ -753,6 +868,6 @@ export function OfferPickCreator() {
           }
         />
       </Panel>
-    </div>
+    </>
   );
 }

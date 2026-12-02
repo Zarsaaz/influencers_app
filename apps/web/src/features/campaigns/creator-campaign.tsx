@@ -20,6 +20,7 @@ import { fmtNode } from "@/i18n/format-node";
 import { ApiError } from "@/lib/api/client";
 import { fieldErrors, problemMessage } from "@/lib/api/problem";
 import type { Campaign, MyApplications, Options } from "@/lib/api/types";
+import { cn } from "@/lib/cn";
 import { formatDay, formatKarachiDate } from "@/lib/numbers";
 import { campaignKeys, MY_APPLICATIONS_PER_PAGE, useApply, useCampaign, useMyApplications } from "./api";
 import { Brief } from "./brief";
@@ -51,7 +52,7 @@ export function CreatorCampaignView({
   const deliverables = useDeliverablesLine(campaign.deliverables, options.data);
 
   return (
-    <div className="max-w-6xl">
+    <>
       <Link
         href="/creator/campaigns"
         className="tap-target relative mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
@@ -107,14 +108,18 @@ export function CreatorCampaignView({
         </dl>
       </header>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
-        <Brief campaign={campaign} options={options.data} />
-        <div className="flex flex-col gap-6 xl:sticky xl:top-24">
+      {/*
+        From xl: the brief and the brand's record down the main column, the Apply panel sticky beside
+        them. Phones keep the order brief, apply, brand.
+      */}
+      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] xl:grid-rows-[auto_1fr] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <Brief campaign={campaign} options={options.data} className="xl:col-start-1 xl:row-start-1" />
+        <div className="flex min-w-0 flex-col gap-6 xl:sticky xl:top-24 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <ApplyPanel campaign={campaign} initialMine={initialMine} options={options.data} />
-          <BrandPanel campaign={campaign} />
         </div>
+        <BrandPanel campaign={campaign} className="xl:col-start-1 xl:row-start-2" />
       </div>
-    </div>
+    </>
   );
 }
 
@@ -264,14 +269,30 @@ function ApplyPanel({
           {apply.isPending ? t.applying : t.apply}
         </button>
         {remaining !== null && quota && (
-          <p className="text-center text-sm text-muted">
-            {remaining === 1
-              ? t.quotaOne
-              : fmtNode(t.quotaLeft, {
-                  n: <span className="font-mono">{remaining}</span>,
-                  limit: <span className="font-mono">{quota.limit}</span>,
-                })}
-          </p>
+          <div>
+            <div
+              role="meter"
+              aria-label={all.quota.title}
+              aria-valuemin={0}
+              aria-valuemax={quota.limit}
+              aria-valuenow={Math.min(quota.used, quota.limit)}
+              aria-valuetext={fmt(all.quota.label, { used: quota.used, limit: quota.limit })}
+              className="h-3 overflow-hidden rounded-full border-2 border-line bg-surface-2"
+            >
+              <div
+                className="h-full rounded-full bg-volt transition-[width] duration-500 ease-out"
+                style={{ width: `${quota.limit > 0 ? Math.min(100, Math.round((quota.used / quota.limit) * 100)) : 100}%` }}
+              />
+            </div>
+            <p className="mt-2 text-sm text-muted">
+              {remaining === 1
+                ? t.quotaOne
+                : fmtNode(t.quotaLeft, {
+                    n: <span className="font-mono">{remaining}</span>,
+                    limit: <span className="font-mono">{quota.limit}</span>,
+                  })}
+            </p>
+          </div>
         )}
       </form>
     </section>
@@ -311,34 +332,37 @@ function AppliedState({ campaign }: { campaign: Campaign }) {
 }
 
 /** Who is behind the campaign: pays on time, rating and the way to their full track record. */
-function BrandPanel({ campaign }: { campaign: Campaign }) {
+function BrandPanel({ campaign, className }: { campaign: Campaign; className?: string }) {
   const { t: all } = usePrefs();
   const t = all.creatorCampaign;
   const b = campaign.brand;
   return (
-    <Panel title={t.brandTitle}>
-      <div className="flex items-center gap-3">
-        <Avatar src={null} name={b.brand_name} className="size-12 bg-chai text-xl" />
-        <div className="min-w-0">
-          <p className="flex min-w-0 items-center gap-1 font-semibold">
-            <span className="truncate">{b.brand_name}</span>
-            {b.verified && (
-              <span className="inline-flex shrink-0 text-accent-text" title={all.deal.verified}>
-                <BadgeCheck className="size-4" aria-hidden />
-                <span className="sr-only">{all.deal.verified}</span>
-              </span>
-            )}
-          </p>
-          <RatingInline rating={b.rating} size="sm" showNone long />
+    <Panel title={t.brandTitle} className={cn("@container", className)}>
+      {/* One row in a wide column: who, how they pay, and the way to their full record. */}
+      <div className="flex flex-col @3xl:flex-row @3xl:items-center @3xl:justify-between @3xl:gap-8">
+        <div className="flex items-center gap-3">
+          <Avatar src={null} name={b.brand_name} className="size-12 bg-chai text-xl" />
+          <div className="min-w-0">
+            <p className="flex min-w-0 items-center gap-1 font-semibold">
+              <span className="truncate">{b.brand_name}</span>
+              {b.verified && (
+                <span className="inline-flex shrink-0 text-accent-text" title={all.deal.verified}>
+                  <BadgeCheck className="size-4" aria-hidden />
+                  <span className="sr-only">{all.deal.verified}</span>
+                </span>
+              )}
+            </p>
+            <RatingInline rating={b.rating} size="sm" showNone long />
+          </div>
         </div>
+        <PaysOnTimeShort pot={b.pays_on_time} className="mt-3 @3xl:mt-0" />
+        <Link
+          href={brandHref(b.id, `/creator/campaigns/${campaign.id}`)}
+          className="mt-4 inline-flex h-11 shrink-0 items-center gap-1.5 self-start rounded-full text-sm font-semibold text-accent-text underline-offset-4 hover:underline @3xl:mt-0 @3xl:self-auto"
+        >
+          {fmt(t.brandLink, { name: b.brand_name })} <ArrowRight className="size-4" aria-hidden />
+        </Link>
       </div>
-      <PaysOnTimeShort pot={b.pays_on_time} className="mt-3" />
-      <Link
-        href={brandHref(b.id, `/creator/campaigns/${campaign.id}`)}
-        className="mt-4 inline-flex h-11 items-center gap-1.5 rounded-full text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
-      >
-        {fmt(t.brandLink, { name: b.brand_name })} <ArrowRight className="size-4" aria-hidden />
-      </Link>
     </Panel>
   );
 }

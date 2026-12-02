@@ -85,6 +85,9 @@ export const campaignsEn = {
     rateLimited: "That's 10 campaigns today. Try again tomorrow.",
     closedMeanwhile: "This campaign was closed in the meantime. Reopen it to make changes.",
     unverifiedTitle: "Verify your email to post campaigns.",
+    previewTitle: "Preview",
+    previewSub: "How creators see it in their list.",
+    previewUntitled: "Your campaign title",
     errors: {
       title: "Use 3 to 120 characters.",
       description: "Write a short description.",
@@ -360,6 +363,9 @@ export const campaignsUr: CampaignsCopy = {
     rateLimited: "Aaj 10 campaigns ho gayin. Kal dobara try karo.",
     closedMeanwhile: "Ye campaign is dauran band ho gayi. Changes ke liye pehle dobara kholo.",
     unverifiedTitle: "Campaigns post karne ke liye email verify karo.",
+    previewTitle: "Preview",
+    previewSub: "Creators ki list mein aise dikhega.",
+    previewUntitled: "Aap ke campaign ka title",
     errors: {
       title: "3 se 120 characters likho.",
       description: "Chhoti si description likho.",

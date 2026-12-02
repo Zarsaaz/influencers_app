@@ -69,10 +69,11 @@ export function AdminOverview() {
             <button
               type="button"
               onClick={() => query.refetch()}
-              disabled={query.isFetching}
+              // Server render has no fetch state; read it only after hydration so markup matches.
+              disabled={hydrated && query.isFetching}
               className={buttonClasses("outline", "sm")}
             >
-              <RefreshCw className={cn("size-4", query.isFetching && "motion-safe:animate-spin")} aria-hidden />
+              <RefreshCw className={cn("size-4", hydrated && query.isFetching && "motion-safe:animate-spin")} aria-hidden />
               {all.admin.common.refresh}
             </button>
           </div>

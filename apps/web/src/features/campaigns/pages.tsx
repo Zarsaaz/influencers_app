@@ -24,7 +24,8 @@ function BackLink({ href, label }: { href: string; label: string }) {
 }
 
 /**
- * /brand/campaigns/new (SPEC §12): one focused form. Without a Brand Pass the page explains what the
+ * /brand/campaigns/new (SPEC §12): the form across the page with a live preview of the card creators
+ * will see (from xl, see `CampaignForm`). Without a Brand Pass the page explains what the
  * pass unlocks instead (the API would answer 403 `pass_required` anyway).
  */
 export function NewCampaignView({ initialOptions, today }: { initialOptions: Options | null; today: string }) {
@@ -35,7 +36,7 @@ export function NewCampaignView({ initialOptions, today }: { initialOptions: Opt
   const hasPass = Boolean(activeBrandPass(me));
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <>
       <BackLink href="/brand/campaigns" label={all.brandCampaign.back} />
       <PageHeader title={t.title} sub={t.sub} />
       {hasPass ? (
@@ -49,7 +50,7 @@ export function NewCampaignView({ initialOptions, today }: { initialOptions: Opt
           live={false}
         />
       )}
-    </div>
+    </>
   );
 }
 

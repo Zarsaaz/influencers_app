@@ -48,7 +48,8 @@ function isCurrent(href: string, pathname: string) {
 /**
  * The owner console frame (SPEC §17): its own minimal layout, outside the user app shell. A solid top
  * bar (logo, owner badge, language, theme, sign out) over a section tab row. Each section is its own
- * URL, so a view can be shared or bookmarked.
+ * URL, so a view can be shared or bookmarked. Bar, tabs and page run the full window width with the
+ * app shell's side gutters (0.75rem, 1rem from xl), so wide screens get more columns, not margins.
  */
 export function OwnerShell({ children }: { children: ReactNode }) {
   const all = useCopy();
@@ -65,7 +66,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b-[length:var(--box-border)] border-line bg-surface">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 md:px-8">
+        <div className="flex h-16 items-center gap-2 px-3 xl:px-4">
           <Link href="/owner" aria-label={t.home} className="shrink-0 text-xl md:text-2xl">
             <Logo />
           </Link>
@@ -82,7 +83,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             <SignOutButton />
           </div>
         </div>
-        <nav aria-label={t.nav} className="mx-auto max-w-7xl px-2 md:px-6">
+        <nav aria-label={t.nav} className="px-1 xl:px-2">
           <ul ref={navRef} className="-mb-[var(--box-border)] flex gap-1 overflow-x-auto [scrollbar-width:none]">
             {SECTIONS.map((s) => {
               const current = isCurrent(s.href, pathname);
@@ -106,7 +107,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
 
-      <main id="main" tabIndex={-1} className="outline-none mx-auto max-w-7xl px-4 pb-16 pt-6 md:px-8 md:pt-8">
+      <main id="main" tabIndex={-1} className="px-3 pb-16 pt-6 outline-none md:pt-8 xl:px-4">
         {children}
         <div className="mt-10 flex justify-center sm:hidden">
           <LangSwitch pillId="lang-pill-owner-foot" />

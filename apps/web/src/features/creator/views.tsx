@@ -12,17 +12,17 @@ import { EmailPanel } from "./email-panel";
 import { ConnectedAccount, InstagramCard } from "./instagram-card";
 import { ProfileForm } from "./profile-form";
 
-/** /creator/onboarding: one focused page, the connected account on top, then the profile form. */
+/**
+ * /creator/onboarding: the profile form across the page. From xl the connected account and a live
+ * preview of the creator's card sit in a sticky column beside it; on phones the account comes first.
+ */
 export function OnboardingView({ options }: { options: Options | null }) {
   const t = useCopy().onboarding;
   return (
-    <div className="mx-auto max-w-2xl">
+    <>
       <PageHeader title={t.title} sub={t.sub} />
-      <div className="space-y-6">
-        <ConnectedAccount />
-        <ProfileForm mode="onboarding" initialOptions={options} />
-      </div>
-    </div>
+      <ProfileForm mode="onboarding" initialOptions={options} side={<ConnectedAccount />} />
+    </>
   );
 }
 

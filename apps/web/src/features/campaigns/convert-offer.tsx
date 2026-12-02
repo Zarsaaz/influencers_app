@@ -57,7 +57,7 @@ export function ConvertOffer({
 export function ConvertGone({ campaignId }: { campaignId: string }) {
   const t = usePrefs().t.convert;
   return (
-    <div className="mx-auto max-w-3xl">
+    <>
       <PageHeader title={usePrefs().t.offer.title} />
       <Panel>
         <EmptyState
@@ -71,6 +71,6 @@ export function ConvertGone({ campaignId }: { campaignId: string }) {
           }
         />
       </Panel>
-    </div>
+    </>
   );
 }

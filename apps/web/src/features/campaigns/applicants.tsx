@@ -151,7 +151,13 @@ export function Applicants({
           />
         ) : (
           <>
-            <ul className={cn("space-y-3 transition-opacity duration-150", list.isPlaceholderData && "opacity-60")}>
+            {/* One card per applicant: a single column in narrow panels, two or three side by side on wide screens. */}
+            <ul
+              className={cn(
+                "grid gap-3 transition-opacity duration-150 @min-[50rem]:grid-cols-2 @min-[78rem]:grid-cols-3",
+                list.isPlaceholderData && "opacity-60",
+              )}
+            >
               {data.items.map((a) => (
                 <ApplicantRow
                   key={a.id}
@@ -306,7 +312,7 @@ function ApplicantRow({
   const city = keyLabel(c.city, options?.cities, lang);
 
   return (
-    <li className="@container/app rounded-2xl border-2 border-line bg-bg p-4">
+    <li className="@container/app flex flex-col rounded-2xl border-2 border-line bg-bg p-4">
       <div className="flex items-start gap-3">
         <Avatar src={c.profile_picture_url} name={name} className="size-12 text-xl" />
         <div className="min-w-0 flex-1">
@@ -376,9 +382,10 @@ function ApplicantRow({
         <p className="max-w-[65ch] whitespace-pre-line text-[15px] leading-relaxed [overflow-wrap:anywhere]">{a.pitch}</p>
       </blockquote>
 
+      {/* Pinned to the card's foot, so cards of one row line up their actions. */}
       <div
         className={cn(
-          "mt-3 flex flex-col gap-3",
+          "mt-auto flex flex-col gap-3 pt-3",
           !confirming && "@xl/app:flex-row @xl/app:items-center @xl/app:justify-between",
         )}
       >

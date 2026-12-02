@@ -26,77 +26,96 @@ export function SettingsView() {
   // Creators sign in with Instagram and have no password to change.
   const hasPassword = me.user.role !== "creator";
 
+  const canDelete = me.user.role !== "admin";
+  const groups = 1 + Number(hasPassword) + Number(canDelete);
+
   return (
-    // One column of forms; from xl, who-you-are and looks on the left, password and deletion on the right.
-    <div className="max-w-2xl xl:max-w-6xl">
+    <>
       <PageHeader title={s.title} sub={s.sub} />
-      <div className="flex flex-col gap-6 xl:grid xl:grid-cols-2 xl:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
-          <Panel title={s.accountTitle}>
-            <dl className="divide-y-[length:var(--box-border)] divide-line text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-                <dt className="text-muted">{s.email}</dt>
-                <dd className="flex min-w-0 items-center gap-2 font-semibold">
-                  <span className="truncate">{me.user.email ?? s.noEmail}</span>
-                  {me.user.email && (
-                    <span
-                      className={cn(
-                        "rounded-full border-2 px-2 py-0.5 text-xs font-semibold",
-                        verified ? "border-ink bg-volt text-ink" : "border-ink bg-chai text-ink",
-                      )}
-                    >
-                      {verified ? s.verified : s.unverified}
-                    </span>
-                  )}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-2 pt-3">
-                <dt className="text-muted">{s.role}</dt>
-                <dd className="font-semibold">{t.shell.roles[me.user.role] ?? me.user.role}</dd>
-              </div>
-            </dl>
-            {/* Creators add or change their email next to their profile (it drives offer alerts). */}
-            {me.user.role === "creator" && (
-              <p className="mt-4 text-sm text-muted">
-                {s.creatorEmailNote}{" "}
-                <Link href="/creator/profile" className="font-semibold text-fg underline decoration-2 underline-offset-4 hover:text-accent-text">
-                  {s.creatorEmailLink}
-                </Link>
-              </p>
-            )}
-          </Panel>
+      {/*
+        Sized by the room beside the sidebar: one column when narrow, then two (who-you-are and looks
+        on the left, password and deletion stacked on the right), then, with all three groups, a row of three.
+      */}
+      <div className="@container">
+        <div
+          className={cn(
+            "grid gap-6 @3xl:grid-cols-2 @3xl:items-start",
+            groups === 3 && "@min-[84rem]:grid-cols-3",
+          )}
+        >
+          <div className={cn("flex min-w-0 flex-col gap-6", groups === 3 && "@3xl:row-span-2 @min-[84rem]:row-span-1")}>
+            <Panel title={s.accountTitle}>
+              <dl className="divide-y-[length:var(--box-border)] divide-line text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+                  <dt className="text-muted">{s.email}</dt>
+                  <dd className="flex min-w-0 items-center gap-2 font-semibold">
+                    <span className="truncate">{me.user.email ?? s.noEmail}</span>
+                    {me.user.email && (
+                      <span
+                        className={cn(
+                          "rounded-full border-2 px-2 py-0.5 text-xs font-semibold",
+                          verified ? "border-ink bg-volt text-ink" : "border-ink bg-chai text-ink",
+                        )}
+                      >
+                        {verified ? s.verified : s.unverified}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-3">
+                  <dt className="text-muted">{s.role}</dt>
+                  <dd className="font-semibold">{t.shell.roles[me.user.role] ?? me.user.role}</dd>
+                </div>
+              </dl>
+              {/* Creators add or change their email next to their profile (it drives offer alerts). */}
+              {me.user.role === "creator" && (
+                <p className="mt-4 text-sm text-muted">
+                  {s.creatorEmailNote}{" "}
+                  <Link href="/creator/profile" className="font-semibold text-fg underline decoration-2 underline-offset-4 hover:text-accent-text">
+                    {s.creatorEmailLink}
+                  </Link>
+                </p>
+              )}
+            </Panel>
 
-          <Panel title={s.appearanceTitle}>
-            <div className="space-y-5">
-              <PrefRow label={s.themeLabel}>
-                <Segmented<Theme>
-                  name="theme"
-                  options={[
-                    { id: "dark", label: t.shell.dark },
-                    { id: "light", label: t.shell.light },
-                  ]}
-                />
-              </PrefRow>
-              <PrefRow label={s.languageLabel}>
-                <Segmented<Lang>
-                  name="lang"
-                  options={[
-                    { id: "en", label: s.english },
-                    { id: "ur", label: s.urdu },
-                  ]}
-                />
-              </PrefRow>
+            <Panel title={s.appearanceTitle}>
+              <div className="space-y-5">
+                <PrefRow label={s.themeLabel}>
+                  <Segmented<Theme>
+                    name="theme"
+                    options={[
+                      { id: "dark", label: t.shell.dark },
+                      { id: "light", label: t.shell.light },
+                    ]}
+                  />
+                </PrefRow>
+                <PrefRow label={s.languageLabel}>
+                  <Segmented<Lang>
+                    name="lang"
+                    options={[
+                      { id: "en", label: s.english },
+                      { id: "ur", label: s.urdu },
+                    ]}
+                  />
+                </PrefRow>
+              </div>
+            </Panel>
+          </div>
+
+          {hasPassword && (
+            <div className="min-w-0">
+              <ChangePassword />
             </div>
-          </Panel>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-6">
-          {hasPassword && <ChangePassword />}
+          )}
           {/* Admins are removed by another admin, not from here. */}
-          {me.user.role !== "admin" && <DeleteAccount />}
+          {canDelete && (
+            <div className="min-w-0">
+              <DeleteAccount />
+            </div>
+          )}
         </div>
       </div>
-    </div>
+    </>
   );
 }
 

@@ -35,13 +35,14 @@ export function DeleteAccount() {
   const gone = role === "brand" ? s.goneBrand : s.goneCreator;
 
   return (
-    <section aria-labelledby="delete-account-title" className="box rounded-3xl p-5 md:p-6">
+    <section aria-labelledby="delete-account-title" className="box @container rounded-3xl p-5 md:p-6">
       <h2 id="delete-account-title" className="font-display text-lg font-bold tracking-tight text-danger">
         {s.title}
       </h2>
       <p className="mt-1 text-sm leading-relaxed text-muted">{s.sub}</p>
 
-      <div className="mt-5 grid gap-5 sm:grid-cols-2">
+      {/* Side by side only when the panel itself is wide (it shares the row with others on big screens). */}
+      <div className="mt-5 grid gap-5 @lg:grid-cols-2">
         <div>
           <h3 className="text-sm font-semibold">{s.goneTitle}</h3>
           <ul className="mt-2 space-y-2 text-sm leading-relaxed">

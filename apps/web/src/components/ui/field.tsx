@@ -101,7 +101,8 @@ const frameClass = (error?: string) =>
   cn(
     "flex h-12 items-center gap-3 rounded-2xl border-2 bg-bg px-4 transition-[border-color,box-shadow] duration-150",
     "focus-within:border-fg focus-within:shadow-[3px_3px_0_0_var(--focus)]",
-    "has-[:disabled]:cursor-not-allowed has-[:disabled]:border-dashed has-[:disabled]:bg-surface-2",
+    // The control itself, not any disabled descendant: a select's placeholder <option> is disabled too.
+    "has-[:is(input,select):disabled]:cursor-not-allowed has-[:is(input,select):disabled]:border-dashed has-[:is(input,select):disabled]:bg-surface-2",
     error ? "border-danger" : "border-line",
   );
 

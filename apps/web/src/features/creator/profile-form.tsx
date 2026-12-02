@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Check, LoaderCircle, Mail, MapPin, RefreshCw, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { asideGrid, FormColumns, stickyAside } from "@/components/app/form-layout";
 import { useMe } from "@/components/app/me-context";
 import { Panel } from "@/components/app/page-parts";
 import { usePrefs } from "@/components/providers";
@@ -18,6 +19,7 @@ import type { CreatorProfileInput, Me, Options } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { paisaToRupeeInput, parseRupees, previewRupees, rupeesToPaisa } from "@/lib/money";
 import { useAddEmail, useOptions, useSaveCreatorProfile } from "./api";
+import { CreatorPreview } from "./creator-preview";
 import { optionLabel } from "./labels";
 
 export const DISPLAY_NAME_MAX = 60;
@@ -55,8 +57,18 @@ function initialRates(me: Me): Record<RateField, string> {
 /**
  * The creator profile form, shared by onboarding (with the optional email) and /creator/profile.
  * Rates are typed in rupees and kept as the raw strings; they become integer paisa only in the body.
+ * Its panels split into two columns when the form is wide (see `FormColumns`).
  */
-export function ProfileForm({ mode, initialOptions }: { mode: "onboarding" | "edit"; initialOptions: Options | null }) {
+export function ProfileForm({
+  mode,
+  initialOptions,
+  side,
+}: {
+  mode: "onboarding" | "edit";
+  initialOptions: Options | null;
+  /** Content for a sticky side column (onboarding: the connected account); it also gets the live card preview. */
+  side?: ReactNode;
+}) {
   const me = useMe();
   const { t: all, lang } = usePrefs();
   const t = all.profileForm;
@@ -203,134 +215,140 @@ export function ProfileForm({ mode, initialOptions }: { mode: "onboarding" | "ed
     );
   }
 
-  return (
-    <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-6">
-      <Panel title={t.aboutTitle}>
-        <div className="space-y-5">
-          <TextField
-            label={t.displayName}
-            icon={<UserRound />}
-            value={displayName}
-            onChange={(e) => {
-              setDisplayName(e.target.value);
-              clearError("display_name");
-            }}
-            maxLength={DISPLAY_NAME_MAX}
-            autoComplete="nickname"
-            hint={t.displayNameHint}
-            error={errors.display_name}
-            required
-          />
+  const form = (
+    <form ref={formRef} noValidate onSubmit={onSubmit} className="flex min-w-0 flex-col gap-6">
+      <FormColumns
+        first={
+          <Panel title={t.aboutTitle}>
+            <div className="space-y-5">
+              <TextField
+                label={t.displayName}
+                icon={<UserRound />}
+                value={displayName}
+                onChange={(e) => {
+                  setDisplayName(e.target.value);
+                  clearError("display_name");
+                }}
+                maxLength={DISPLAY_NAME_MAX}
+                autoComplete="nickname"
+                hint={t.displayNameHint}
+                error={errors.display_name}
+                required
+              />
 
-          <ChipGroup
-            legend={t.niche}
-            hint={t.nicheHint}
-            name="niche"
-            value={niche}
-            onChange={(v) => {
-              setNiche(v);
-              clearError("niche");
-            }}
-            error={errors.niche}
-            loading={options.isPending}
-            options={niches.map((n) => ({ value: n.key, label: optionLabel(n, lang) }))}
-          />
+              <ChipGroup
+                legend={t.niche}
+                hint={t.nicheHint}
+                name="niche"
+                value={niche}
+                onChange={(v) => {
+                  setNiche(v);
+                  clearError("niche");
+                }}
+                error={errors.niche}
+                loading={options.isPending}
+                options={niches.map((n) => ({ value: n.key, label: optionLabel(n, lang) }))}
+              />
 
-          <SelectField
-            label={t.city}
-            icon={<MapPin />}
-            value={city}
-            onChange={(e) => {
-              setCity(e.target.value);
-              clearError("city");
-            }}
-            placeholder={t.cityPlaceholder}
-            options={cities.map((c) => ({ value: c.key, label: optionLabel(c, lang) }))}
-            error={errors.city}
-            required
-          />
+              <SelectField
+                label={t.city}
+                icon={<MapPin />}
+                value={city}
+                onChange={(e) => {
+                  setCity(e.target.value);
+                  clearError("city");
+                }}
+                placeholder={t.cityPlaceholder}
+                options={cities.map((c) => ({ value: c.key, label: optionLabel(c, lang) }))}
+                error={errors.city}
+                required
+              />
 
-          <TextAreaField
-            label={t.bio}
-            value={bio}
-            onChange={(e) => {
-              setBio(e.target.value);
-              clearError("bio");
-            }}
-            rows={4}
-            maxLength={BIO_MAX}
-            hint={t.bioHint}
-            error={errors.bio}
-            counter={fmt(t.bioCount, { n: bio.length, max: BIO_MAX })}
-          />
-        </div>
-      </Panel>
-
-      <Panel title={t.ratesTitle}>
-        <p className="-mt-2 mb-5 text-sm text-muted">{t.ratesHint}</p>
-        <div className="@container">
-          <div className="grid gap-4 @lg:grid-cols-3">
-            {RATE_KINDS.map(({ field, label }) => {
-              const preview = previewRupees(rates[field]);
-              return (
-                <TextField
-                  key={field}
-                  label={t[label]}
-                  icon={<span className="font-mono text-sm font-semibold">Rs</span>}
-                  value={rates[field]}
-                  onChange={(e) => {
-                    setRates((r) => ({ ...r, [field]: e.target.value }));
-                    clearError(field);
+              <TextAreaField
+                label={t.bio}
+                value={bio}
+                onChange={(e) => {
+                  setBio(e.target.value);
+                  clearError("bio");
+                }}
+                rows={4}
+                maxLength={BIO_MAX}
+                hint={t.bioHint}
+                error={errors.bio}
+                counter={fmt(t.bioCount, { n: bio.length, max: BIO_MAX })}
+              />
+            </div>
+          </Panel>
+        }
+        second={
+          <>
+            <Panel title={t.ratesTitle}>
+              <p className="-mt-2 mb-5 text-sm text-muted">{t.ratesHint}</p>
+              <div className="@container">
+                <div className="grid gap-4 @lg:grid-cols-3">
+                  {RATE_KINDS.map(({ field, label }) => {
+                    const preview = previewRupees(rates[field]);
+                    return (
+                      <TextField
+                        key={field}
+                        label={t[label]}
+                        icon={<span className="font-mono text-sm font-semibold">Rs</span>}
+                        value={rates[field]}
+                        onChange={(e) => {
+                          setRates((r) => ({ ...r, [field]: e.target.value }));
+                          clearError(field);
+                          clearError("paid_only");
+                        }}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="0"
+                        className="[&_input]:font-mono [&_input]:tabular-nums"
+                        error={errors[field]}
+                        hint={
+                          preview
+                            ? fmt(t.ratePreview, { amount: preview })
+                            : fmt(t.ratePer, { kind: t[label].toLowerCase() })
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="mt-5">
+                <Switch
+                  label={t.paidOnly}
+                  description={paidOnly ? t.paidOnlyOn : t.paidOnlyOff}
+                  checked={paidOnly}
+                  onChange={(v) => {
+                    setPaidOnly(v);
                     clearError("paid_only");
                   }}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder="0"
-                  className="[&_input]:font-mono [&_input]:tabular-nums"
-                  error={errors[field]}
-                  hint={
-                    preview
-                      ? fmt(t.ratePreview, { amount: preview })
-                      : fmt(t.ratePer, { kind: t[label].toLowerCase() })
-                  }
+                  name="paid_only"
+                  error={errors.paid_only}
                 />
-              );
-            })}
-          </div>
-        </div>
-        <div className="mt-5">
-          <Switch
-            label={t.paidOnly}
-            description={paidOnly ? t.paidOnlyOn : t.paidOnlyOff}
-            checked={paidOnly}
-            onChange={(v) => {
-              setPaidOnly(v);
-              clearError("paid_only");
-            }}
-            name="paid_only"
-            error={errors.paid_only}
-          />
-        </div>
-      </Panel>
-
-      {mode === "onboarding" && (
-        <Panel title={t.emailTitle}>
-          <TextField
-            label={t.email}
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            icon={<Mail />}
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              clearError("email");
-            }}
-            hint={t.emailHint}
-            error={errors.email}
-          />
-        </Panel>
-      )}
+              </div>
+            </Panel>
+            {mode === "onboarding" && (
+              <Panel title={t.emailTitle}>
+                <TextField
+                  label={t.email}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  icon={<Mail />}
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearError("email");
+                  }}
+                  hint={t.emailHint}
+                  error={errors.email}
+                />
+              </Panel>
+            )}
+          </>
+        }
+      />
 
       {formMessage && <Alert tone="error">{formMessage}</Alert>}
       {mode === "edit" && submit.isSuccess && <Alert tone="success">{t.saved}</Alert>}
@@ -339,12 +357,30 @@ export function ProfileForm({ mode, initialOptions }: { mode: "onboarding" | "ed
         type="submit"
         disabled={pending}
         aria-busy={pending}
-        className={buttonClasses("volt", "md", mode === "onboarding" ? "w-full" : undefined)}
+        className={buttonClasses("volt", "md", "w-full sm:w-auto sm:self-start")}
       >
         {pending && <LoaderCircle className="size-[18px] animate-spin" aria-hidden />}
         {pending ? t.submitting : mode === "onboarding" ? t.submitOnboarding : t.submitEdit}
       </button>
     </form>
+  );
+
+  if (!side) return form;
+
+  // Onboarding: the form beside a sticky column (the connected account, then a live preview of the
+  // card brands will see). On phones the account comes first and the preview stays out of the way.
+  return (
+    <div className={asideGrid}>
+      {form}
+      <div className={cn(stickyAside, "order-first xl:order-none")}>
+        {side}
+        <CreatorPreview
+          draft={{ displayName, niche, city, rates, paidOnly }}
+          options={options.data}
+          className="hidden xl:block"
+        />
+      </div>
+    </div>
   );
 }
 
