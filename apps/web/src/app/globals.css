@@ -39,6 +39,10 @@
   --logo-shadow: #ff5cc8;
   --box-border: 1.5px;
   --box-shadow-rest: 0 0 0 0 transparent;
+  /* Chart series, in fixed order (validated: CVD + contrast vs surface; see the owner console) */
+  --chart-1: #d4ff3a;
+  --chart-2: #ff5cc8;
+  --chart-3: #b9a8ff;
 }
 
 [data-theme="light"] {
@@ -56,6 +60,9 @@
   --logo-shadow: #0b0a10;
   --box-border: 2px;
   --box-shadow-rest: 4px 4px 0 0 #0b0a10;
+  --chart-1: #5a3df0;
+  --chart-2: #d6249f;
+  --chart-3: #2f7d1f;
 }
 
 @theme inline {
@@ -75,6 +82,9 @@
   --color-lilac: var(--lilac);
   --color-chai: var(--chai);
   --color-grape: var(--grape);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
 
   --font-display: var(--ff-display), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;

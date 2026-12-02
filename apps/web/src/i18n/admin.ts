@@ -377,6 +377,8 @@ export const adminEn = {
         "admin.create": "Admin created",
         "admin.reset_password": "Admin password reset",
         "seed.demo": "Demo data seeded",
+        "platform.signin": "Owner signed in",
+        "platform.signin_failed": "Owner sign-in failed",
       } as Record<string, string>,
       targets: { user: "User", deal: "Deal", report: "Report" } as Record<string, string>,
       meta: {
@@ -770,6 +772,8 @@ export const adminUr: AdminCopy = {
         "admin.create": "Admin bana",
         "admin.reset_password": "Admin ka password reset",
         "seed.demo": "Demo data dala",
+        "platform.signin": "Owner ne sign in kiya",
+        "platform.signin_failed": "Owner sign-in nakam",
       },
       targets: { user: "User", deal: "Deal", report: "Report" },
       meta: {

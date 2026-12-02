@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
+import { PageViewBeacon } from "@/components/analytics/page-view-beacon";
 import { Providers } from "@/components/providers";
 import { cn } from "@/lib/cn";
 import { display, mono, sans, serif } from "@/lib/fonts";
@@ -46,6 +47,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <Providers initialLang={lang} initialTheme={theme}>
           {children}
         </Providers>
+        {/* One page-view beacon per navigation (never on /owner); renders nothing. */}
+        <PageViewBeacon />
       </body>
     </html>
   );

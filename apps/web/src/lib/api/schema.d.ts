@@ -1543,6 +1543,200 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent activity: audit entries, sign-ups, offers, deal milestones and payments,
+         *     newest first.
+         */
+        get: operations["platform_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent WARN/ERROR application logs (kept 7 days), newest first. */
+        get: operations["platform_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The owner's session. */
+        get: operations["platform_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/money": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Money: daily revenue, revenue by product and method, order outcomes, the latest
+         *     paid orders and active passes.
+         */
+        get: operations["platform_money"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Platform overview: users, daily active users, revenue, offers, deals, Sparks and
+         *     API health.
+         */
+        get: operations["platform_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/signin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign the platform owner in.
+         * @description Sets the `dp_owner` cookie (12 h at most, 30 min idle). Any wrong email or password
+         *     gets the same 401 `invalid_credentials`.
+         */
+        post: operations["platform_signin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/signout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign the owner out.
+         * @description Ends the session behind the `dp_owner` cookie (if any) and expires the cookie.
+         */
+        post: operations["platform_signout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System: database and Redis health, the last run of every background job, version,
+         *     uptime, provider modes and this instance's analytics and log capture counters.
+         */
+        get: operations["platform_system"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Traffic: page views and unique visitors, top pages, API requests, error rates, p95
+         *     latency, top endpoints and rate-limited requests.
+         * @description Rolled-up hours come from Postgres; minutes and hours the rollup has not moved yet
+         *     come from the Redis counters, so the current hour is included.
+         */
+        get: operations["platform_traffic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Users: sign-ups per day by role, totals and the latest sign-ups. */
+        get: operations["platform_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports": {
         parameters: {
             query?: never;
@@ -1559,6 +1753,27 @@ export interface paths {
          *     per day per user. Admins review reports at `/admin/reports`.
          */
         post: operations["create_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/t": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count a page view.
+         * @description Always 204 (also when the view is dropped: bad path, bot, prefetch or more than 60
+         *     views per minute from this IP). The body may be sent as `text/plain` (sendBeacon).
+         */
+        post: operations["platform_page_view"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4005,6 +4220,572 @@ export interface components {
         };
         /** @enum {string} */
         PaysOnTimeLabel: "new" | "score";
+        /** @description Accounts with an active pass right now. */
+        PlatformActivePasses: {
+            /** Format: int64 */
+            brand_pass: number;
+            /** Format: int64 */
+            creator_pass: number;
+        };
+        /** @description Signed-in users seen per day (HyperLogLog estimate). */
+        PlatformActiveUsers: {
+            /** @description The last 7 days, oldest first (zero-filled). */
+            series: components["schemas"]["PlatformDayCount"][];
+            /** Format: int64 */
+            today: number;
+        };
+        PlatformActivity: {
+            items: components["schemas"]["PlatformActivityItem"][];
+            /** @description Pass as `before` for the next (older) page; `null` on the last page. */
+            next_before: string | null;
+        };
+        PlatformActivityItem: {
+            /** @description Who did it (display name or email), when known. */
+            actor: string | null;
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description `audit`, `signup`, `offer`, `deal` or `payment`.
+             * @example offer
+             */
+            kind: string;
+            /** @description A website path with more, when there is a public one. */
+            link: string | null;
+            /**
+             * @description One line in English, e.g. `Noor Threads sent an offer to @sana.styles: Winter
+             *     lawn launch (Rs 25,000)`.
+             */
+            summary: string;
+            /** @description What it was done to (display name or `type:id`), when there is one. */
+            target: string | null;
+        };
+        /** @description In-memory analytics of this API instance since it started. */
+        PlatformAnalyticsStatus: {
+            beacons: components["schemas"]["PlatformBeaconCounts"];
+            /**
+             * Format: int64
+             * @description Counts dropped because too much was waiting after failed flushes.
+             */
+            flush_dropped: number;
+            /** Format: int64 */
+            flush_failures: number;
+            /**
+             * Format: int64
+             * @description Seconds since the last successful flush (flushes run every 60 s).
+             */
+            flush_lag_secs: number;
+            /** Format: date-time */
+            last_flush_at: string | null;
+        };
+        /** @description API health over the last hour (flushed minutes; the current minute is not in yet). */
+        PlatformApiHealth: {
+            /** Format: int64 */
+            client_errors: number;
+            /** Format: double */
+            error_rate_5xx: number | null;
+            /** @description `false` when Redis could not be read (the numbers are then zero). */
+            live: boolean;
+            /**
+             * Format: int32
+             * @description Upper bound of the latency bucket holding the 95th percentile (50, 100, 250,
+             *     500, 1000, 2500; 2501 = slower than 2.5 s).
+             */
+            p95_ms: number | null;
+            /** Format: int64 */
+            rate_limited: number;
+            /** Format: int64 */
+            requests: number;
+            /** Format: int64 */
+            server_errors: number;
+            /**
+             * Format: int64
+             * @example 60
+             */
+            window_minutes: number;
+        };
+        /** @description API requests in one series bucket. */
+        PlatformApiPoint: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            client_errors: number;
+            /** Format: int32 */
+            p95_ms: number | null;
+            /** Format: int64 */
+            rate_limited: number;
+            /** Format: int64 */
+            requests: number;
+            /** Format: int64 */
+            server_errors: number;
+        };
+        PlatformApiTotals: {
+            /** Format: int64 */
+            client_errors: number;
+            /** Format: double */
+            error_rate_4xx: number | null;
+            /** Format: double */
+            error_rate_5xx: number | null;
+            /** Format: int32 */
+            p95_ms: number | null;
+            /** Format: int64 */
+            rate_limited: number;
+            /** Format: int64 */
+            requests: number;
+            /** Format: int64 */
+            server_errors: number;
+        };
+        PlatformBeaconCounts: {
+            /** Format: int64 */
+            accepted: number;
+            /** Format: int64 */
+            bot: number;
+            /** Format: int64 */
+            dropped: number;
+            /** Format: int64 */
+            invalid: number;
+            /** Format: int64 */
+            prefetch: number;
+            /** Format: int64 */
+            rate_limited: number;
+            /** Format: int64 */
+            unavailable: number;
+        };
+        /** @description A count on one Asia/Karachi day. */
+        PlatformDayCount: {
+            /** Format: int64 */
+            count: number;
+            /** @example 2026-12-02 */
+            day: string;
+        };
+        /** @description Revenue on one Asia/Karachi day. */
+        PlatformDayRevenue: {
+            /** @example 2026-12-02 */
+            day: string;
+            /** Format: int64 */
+            orders: number;
+            /** Format: int64 */
+            revenue_paisa: number;
+        };
+        PlatformDaySignups: {
+            /** Format: int64 */
+            admins: number;
+            /** Format: int64 */
+            brands: number;
+            /** Format: int64 */
+            creators: number;
+            /** @example 2026-12-02 */
+            day: string;
+            /** Format: int64 */
+            total: number;
+        };
+        PlatformDealTotals: {
+            by_status: components["schemas"]["DealStatusCounts"];
+            /** Format: int64 */
+            total: number;
+        };
+        PlatformDependencyHealth: {
+            /**
+             * Format: int64
+             * @description Round trip of a ping, when it answered.
+             */
+            latency_ms: number | null;
+            ok: boolean;
+        };
+        /** @description One route template's traffic. */
+        PlatformEndpointStats: {
+            /** Format: int64 */
+            avg_ms: number | null;
+            /** Format: int64 */
+            client_errors: number;
+            /**
+             * Format: double
+             * @description `(4xx + 5xx) / requests`.
+             */
+            error_rate: number | null;
+            /** Format: int32 */
+            p95_ms: number | null;
+            /** Format: int64 */
+            rate_limited: number;
+            /** Format: int64 */
+            requests: number;
+            /** @description Route template, e.g. `/api/v1/deals/{id}` (`unmatched` for unknown paths). */
+            route: string;
+            /** Format: int64 */
+            server_errors: number;
+        };
+        PlatformJobStatus: {
+            /** Format: int64 */
+            failed_24h: number;
+            /** Format: int64 */
+            interval_secs: number;
+            /** @example traffic_rollup */
+            job: string;
+            /** Format: int64 */
+            last_duration_ms: number | null;
+            /** Format: date-time */
+            last_finished_at: string | null;
+            /** @description The run's note or error. */
+            last_note: string | null;
+            /** @description `null` while running (or if the process died mid-run). */
+            last_ok: boolean | null;
+            /** Format: date-time */
+            last_started_at: string | null;
+            /** Format: int64 */
+            runs_24h: number;
+        };
+        /** @description Captured WARN/ERROR logs. */
+        PlatformLogCapture: {
+            /**
+             * Format: int64
+             * @description Since this instance started.
+             */
+            captured: number;
+            /**
+             * Format: int64
+             * @description Dropped because the queue was full.
+             */
+            dropped: number;
+            /** Format: int64 */
+            error_24h: number;
+            /**
+             * Format: int64
+             * @description Stored in the last 24 hours (all instances).
+             */
+            warn_24h: number;
+            /** Format: int64 */
+            write_failed: number;
+            /** Format: int64 */
+            written: number;
+        };
+        PlatformLogItem: {
+            /** Format: date-time */
+            at: string;
+            /** @description Event fields (secret-looking values are `[redacted]`). */
+            fields: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            id: string;
+            /** @description `warn` or `error`. */
+            level: string;
+            message: string;
+            request_id: string | null;
+            target: string;
+        };
+        PlatformLogs: {
+            items: components["schemas"]["PlatformLogItem"][];
+            /** @description Pass as `before` for the next (older) page; `null` on the last page. */
+            next_before: string | null;
+        };
+        PlatformMoney: {
+            active_passes: components["schemas"]["PlatformActivePasses"];
+            by_method: components["schemas"]["PlatformRevenueSlice"][];
+            by_product: components["schemas"]["PlatformRevenueSlice"][];
+            /** @description Every day of the range, oldest first (zero-filled). */
+            daily: components["schemas"]["PlatformDayRevenue"][];
+            /** @description First day of the range. */
+            from: string;
+            /** Format: date-time */
+            generated_at: string;
+            /** @description The 20 latest paid orders (any time). */
+            latest_paid: components["schemas"]["PlatformPaidOrder"][];
+            orders: components["schemas"]["PlatformOrderOutcomes"];
+            /** Format: int64 */
+            paid_orders: number;
+            /** @example 30d */
+            range: string;
+            /** Format: int64 */
+            revenue_paisa: number;
+            /** @description Last day of the range (today). */
+            to: string;
+        };
+        PlatformOfferTotals: {
+            /**
+             * Format: double
+             * @description `accepted_30d / decided_30d`.
+             */
+            accept_rate_30d: number | null;
+            /**
+             * Format: int64
+             * @description Offers of the last 30 days that were accepted.
+             */
+            accepted_30d: number;
+            /**
+             * Format: int64
+             * @description Offers of the last 30 days that are no longer open.
+             */
+            decided_30d: number;
+            /** Format: int64 */
+            sent_30d: number;
+            /** Format: int64 */
+            sent_7d: number;
+            /** Format: int64 */
+            sent_today: number;
+        };
+        /** @description Orders created in the range, by outcome. */
+        PlatformOrderOutcomes: {
+            /** Format: int64 */
+            cancelled: number;
+            /** Format: int64 */
+            failed: number;
+            /**
+             * Format: double
+             * @description `failed / (paid + failed)`.
+             */
+            failed_rate: number | null;
+            /** Format: int64 */
+            paid: number;
+            /** Format: int64 */
+            pending: number;
+        };
+        PlatformOverview: {
+            active_users: components["schemas"]["PlatformActiveUsers"];
+            api_health: components["schemas"]["PlatformApiHealth"];
+            deals: components["schemas"]["PlatformDealTotals"];
+            /** Format: date-time */
+            generated_at: string;
+            offers: components["schemas"]["PlatformOfferTotals"];
+            revenue: components["schemas"]["PlatformRevenueTotals"];
+            sparks: components["schemas"]["PlatformSparksFlow"];
+            users: components["schemas"]["PlatformUserTotals"];
+        };
+        PlatformPageViewRequest: {
+            /**
+             * @description The page's route pattern: starts with `/`, at most 200 characters, no query
+             *     string or fragment (a trailing slash is ignored).
+             * @example /c/[username]
+             */
+            path: string;
+        };
+        PlatformPageViews: {
+            path: string;
+            /** Format: int64 */
+            views: number;
+        };
+        PlatformPaidOrder: {
+            /** Format: int64 */
+            amount_paisa: number;
+            /** @description Brand name, Instagram username or email. */
+            buyer: string | null;
+            /** Format: uuid */
+            buyer_id: string;
+            buyer_role: string;
+            /** Format: uuid */
+            id: string;
+            method: string;
+            /** Format: date-time */
+            paid_at: string;
+            product: string;
+            /** @description `mock` or the real gateway. */
+            provider: string;
+        };
+        PlatformProviderModes: {
+            /** @description `mock` or `live`. */
+            instagram: string;
+            /** @description `mock` or `live`. */
+            payments: string;
+        };
+        /** @description Revenue and paid orders of one product or payment method. */
+        PlatformRevenueSlice: {
+            /**
+             * @description Product (`spark_5`, `spark_15`, `brand_pass`, `creator_pass`) or method
+             *     (`jazzcash`, `easypaisa`, `card`).
+             * @example spark_5
+             */
+            key: string;
+            /** Format: int64 */
+            orders: number;
+            /** Format: int64 */
+            revenue_paisa: number;
+        };
+        /** @description Revenue from paid orders. */
+        PlatformRevenueTotals: {
+            /** Format: int64 */
+            all_time_paisa: number;
+            /** Format: int64 */
+            last_30d_paisa: number;
+            /** Format: int64 */
+            last_7d_paisa: number;
+            /**
+             * Format: int64
+             * @description Paid orders, all time.
+             */
+            paid_orders: number;
+            /** @description Revenue per day over the last 7 days, oldest first (zero-filled). */
+            series: components["schemas"]["PlatformDayRevenue"][];
+            /** Format: int64 */
+            today_paisa: number;
+        };
+        PlatformSignInRequest: {
+            /**
+             * Format: email
+             * @description Compared as its SHA-256 after trimming and lowercasing.
+             * @example owner@gmail.com
+             */
+            email: string;
+            /** Format: password */
+            password: string;
+        };
+        /** @description The owner is signed in. */
+        PlatformSignedIn: {
+            /**
+             * Format: date-time
+             * @description The session ends at the latest at this time (12 hours after sign-in); it also
+             *     ends after 30 minutes without requests.
+             */
+            expires_at: string;
+            /**
+             * Format: int64
+             * @description Idle timeout in seconds (1800).
+             * @example 1800
+             */
+            idle_timeout_secs: number;
+            signed_in: boolean;
+        };
+        PlatformSignup: {
+            /** Format: date-time */
+            created_at: string;
+            deleted: boolean;
+            /** @description Brand name, Instagram username, creator name or email. */
+            display: string | null;
+            email_verified: boolean;
+            /** Format: uuid */
+            id: string;
+            role: string;
+            status: string;
+            username: string | null;
+        };
+        PlatformSignupTotals: {
+            /** Format: int64 */
+            admins: number;
+            /** Format: int64 */
+            brands: number;
+            /**
+             * Format: int64
+             * @description Sign-ups in the range, per role.
+             */
+            creators: number;
+            /**
+             * Format: int64
+             * @description Live accounts now (all time).
+             */
+            live_accounts: number;
+            /** Format: int64 */
+            total: number;
+        };
+        PlatformSparksFlow: {
+            /**
+             * Format: int64
+             * @description Purchased, granted with passes or added by admins in the last 30 days.
+             */
+            issued_30d: number;
+            /**
+             * Format: int64
+             * @description Held by offers minus refunds in the last 30 days.
+             */
+            spent_30d: number;
+        };
+        PlatformSystem: {
+            analytics: components["schemas"]["PlatformAnalyticsStatus"];
+            /** @example production */
+            app_env: string;
+            database: components["schemas"]["PlatformDependencyHealth"];
+            /** Format: date-time */
+            generated_at: string;
+            jobs: components["schemas"]["PlatformJobStatus"][];
+            logs: components["schemas"]["PlatformLogCapture"];
+            providers: components["schemas"]["PlatformProviderModes"];
+            redis: components["schemas"]["PlatformDependencyHealth"];
+            /** Format: date-time */
+            started_at: string;
+            /** Format: int64 */
+            uptime_secs: number;
+            /** @example 0.1.0 */
+            version: string;
+        };
+        PlatformTraffic: {
+            /** @description API requests per bucket, oldest first (zero-filled). */
+            api: components["schemas"]["PlatformApiPoint"][];
+            api_totals: components["schemas"]["PlatformApiTotals"];
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            generated_at: string;
+            /**
+             * @description `hour` or `day` (Asia/Karachi days).
+             * @example hour
+             */
+            granularity: string;
+            /** @description `false` when Redis could not be read: only rolled-up data is shown. */
+            live: boolean;
+            /** @description Page views per bucket, oldest first (zero-filled). */
+            page_views: components["schemas"]["PlatformTrafficPoint"][];
+            /** Format: int64 */
+            page_views_total: number;
+            /** @example 24h */
+            range: string;
+            /** Format: date-time */
+            to: string;
+            /** @description The 20 busiest route templates. */
+            top_endpoints: components["schemas"]["PlatformEndpointStats"][];
+            /** @description The 20 most viewed pages. */
+            top_pages: components["schemas"]["PlatformPageViews"][];
+            /** @description Unique visitors per bucket (HyperLogLog estimates; not additive across buckets). */
+            visitors: components["schemas"]["PlatformTrafficPoint"][];
+        };
+        /** @description A count in one series bucket (an hour, or an Asia/Karachi day starting at `at`). */
+        PlatformTrafficPoint: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            count: number;
+        };
+        PlatformUserTotals: {
+            /** Format: int64 */
+            admins: number;
+            /** Format: int64 */
+            brands: number;
+            /** Format: int64 */
+            creators: number;
+            /**
+             * Format: int64
+             * @description Anonymized (deleted) accounts.
+             */
+            deleted: number;
+            /** Format: int64 */
+            new_30d: number;
+            /** Format: int64 */
+            new_7d: number;
+            /**
+             * Format: int64
+             * @description Sign-ups since Asia/Karachi midnight.
+             */
+            new_today: number;
+            /** @description Sign-ups (all roles) per day over the last 7 days, oldest first (zero-filled). */
+            series: components["schemas"]["PlatformDayCount"][];
+            /** Format: int64 */
+            suspended: number;
+            /**
+             * Format: int64
+             * @description Live accounts (anonymized ones excluded).
+             */
+            total: number;
+            /** Format: int64 */
+            verified_brands: number;
+        };
+        PlatformUsers: {
+            /** @description Every day of the range, oldest first (zero-filled). */
+            daily: components["schemas"]["PlatformDaySignups"][];
+            from: string;
+            /** Format: date-time */
+            generated_at: string;
+            /** @description The 20 latest sign-ups. */
+            latest: components["schemas"]["PlatformSignup"][];
+            /** @example 30d */
+            range: string;
+            to: string;
+            totals: components["schemas"]["PlatformSignupTotals"];
+        };
         /** @description What post verification recorded when the creator submitted (`submit`). */
         PostMetrics: {
             /** Format: int64 */
@@ -10237,6 +11018,679 @@ export interface operations {
             };
         };
     };
+    platform_activity: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only `audit`, `signup`, `offer`, `deal` or `payment` events.
+                 * @example offer
+                 */
+                kind?: string;
+                /** @description Older than this (the previous page's `next_before`, RFC 3339). */
+                before?: string;
+                /** @description Items per page (default 50, at most 100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of events (cached 60 s) */
+            200: {
+                headers: {
+                    /** @description `hit` or `miss` */
+                    "x-cache"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformActivity"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed`: bad `kind`, `before` or `limit` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_logs: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `warn` or `error` (default: both).
+                 * @example error
+                 */
+                level?: string;
+                /** @description Text in the message (case-insensitive, at most 100 characters). */
+                q?: string;
+                /** @description Older than this entry (the previous page's `next_before`). */
+                before?: string;
+                /** @description Entries per page (default 50, at most 200). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of log entries (cached 10 s) */
+            200: {
+                headers: {
+                    /** @description `hit` or `miss` */
+                    "x-cache"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformLogs"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed`: bad `level`, `q`, `before` or `limit` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformSignedIn"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_money: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `7d`, `30d` (default), `90d` or `365d`: Asia/Karachi days ending today.
+                 * @example 30d
+                 */
+                range?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Money (cached 60 s) */
+            200: {
+                headers: {
+                    /** @description `hit` or `miss` */
+                    "x-cache"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformMoney"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed`: unknown `range` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Overview (cached 60 s) */
+            200: {
+                headers: {
+                    /** @description `hit` or `miss` */
+                    "x-cache"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformOverview"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_signin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformSignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in */
+            200: {
+                headers: {
+                    /** @description `dp_owner` session cookie */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformSignedIn"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_credentials` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_body` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts (5 / 15 min per IP, 20 / hour overall) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_signout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out */
+            204: {
+                headers: {
+                    /** @description Expires the `dp_owner` cookie */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable; the session may still be active */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_system: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description System status (cached 60 s) */
+            200: {
+                headers: {
+                    /** @description `hit` or `miss` */
+                    "x-cache"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformSystem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_traffic: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `24h` (default), `7d` or `30d`.
+                 * @example 24h
+                 */
+                range?: string;
+                /**
+                 * @description `hour` or `day` (Asia/Karachi days). Default: `hour` for 24h and 7d, `day` for
+                 *     30d.
+                 * @example hour
+                 */
+                granularity?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Traffic (cached 60 s) */
+            200: {
+                headers: {
+                    /** @description `hit` or `miss` */
+                    "x-cache"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformTraffic"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed`: unknown `range` or `granularity` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_users: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `7d`, `30d` (default), `90d` or `365d`: Asia/Karachi days ending today.
+                 * @example 30d
+                 */
+                range?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Users (cached 60 s) */
+            200: {
+                headers: {
+                    /** @description `hit` or `miss` */
+                    "x-cache"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformUsers"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed`: unknown `range` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     create_report: {
         parameters: {
             query?: never;
@@ -10335,6 +11789,38 @@ export interface operations {
             };
             /** @description Session store or rate limiter unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_page_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Also accepted as `text/plain` with the same JSON body. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformPageViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Received (counted or silently dropped) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_origin` */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

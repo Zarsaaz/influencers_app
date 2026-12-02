@@ -5,11 +5,13 @@ use secrecy::ExposeSecret as _;
 use server::admin::{CreateAdminArgs, CreateAdminOutcome};
 use server::config::Config;
 use server::crypto::TokenCipher;
+use server::platform::cli::PlatformAdminHashArgs;
 use server::seed::SeedOptions;
 
 /// `server` serves the API; `server create-admin --email <e> --password <p>` creates
 /// (or resets) an admin account and exits; `server seed-demo` adds the demo data
-/// (development only).
+/// (development only); `server platform-admin-hash --email <e> --password <p>` prints
+/// the owner console's env lines (no config, database or Redis needed).
 #[tokio::main]
 async fn main() -> ExitCode {
     // Must happen before anything reads the environment (including RUST_LOG).
@@ -31,6 +33,15 @@ async fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         },
+        Some("platform-admin-hash") => {
+            return match PlatformAdminHashArgs::parse(args) {
+                Ok(args) => platform_admin_hash(&args),
+                Err(usage) => {
+                    eprintln!("error: {usage}");
+                    ExitCode::from(2)
+                }
+            };
+        }
         Some("seed-demo") => {
             if let Some(extra) = args.next() {
                 eprintln!("error: unknown argument `{extra}`\nusage: server seed-demo");
@@ -40,7 +51,7 @@ async fn main() -> ExitCode {
         }
         Some(other) => {
             eprintln!(
-                "error: unknown command `{other}`; expected no command, `create-admin` or `seed-demo`"
+                "error: unknown command `{other}`; expected no command, `create-admin`, `seed-demo` or `platform-admin-hash`"
             );
             return ExitCode::from(2);
         }
@@ -97,6 +108,28 @@ async fn create_admin(config: Config, args: CreateAdminArgs) -> anyhow::Result<(
     };
     writeln!(std::io::stdout(), "{message}")?;
     Ok(())
+}
+
+/// Prints `PLATFORM_ADMIN_EMAIL_HASH=…` and `PLATFORM_ADMIN_PASSWORD_HASH='…'`.
+fn platform_admin_hash(args: &PlatformAdminHashArgs) -> ExitCode {
+    match server::platform::cli::hash(&args.email, &args.password) {
+        Ok(hashes) => {
+            let printed = write!(std::io::stdout(), "{}", hashes.env_lines());
+            eprintln!(
+                "Put both lines in the API's environment (production: the secret manager). \
+                 Keep the single quotes in .env files: the hash contains `$`."
+            );
+            if printed.is_ok() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::from(2)
+        }
+    }
 }
 
 async fn seed_demo(config: Config) -> anyhow::Result<()> {

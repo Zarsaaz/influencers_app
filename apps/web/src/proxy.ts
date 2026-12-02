@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isProtectedPath, SESSION_COOKIE, signinUrl } from "@/lib/auth/routes";
+import { isOwnerPath, isProtectedPath, OWNER_COOKIE, OWNER_SIGNIN, SESSION_COOKIE, signinUrl } from "@/lib/auth/routes";
 
 /**
  * Optimistic auth gate (Next 16 "proxy", formerly middleware). It only checks that a session cookie
- * exists; the real check is `requireMe()` in the app layouts, which asks the API.
+ * exists; the real check is `requireMe()` in the app layouts (or `requireOwner()` in the owner
+ * console), which asks the API.
  * It also passes the current path to server components as `x-dp-path` (layouts can't read the URL).
  */
 export function proxy(request: NextRequest) {
@@ -12,7 +13,12 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = url;
   const path = `${pathname}${search}`;
 
-  if (isProtectedPath(pathname) && !request.cookies.has(SESSION_COOKIE)) {
+  // The owner console only ever looks at `dp_owner`: a user session is irrelevant here.
+  if (isOwnerPath(pathname)) {
+    if (pathname !== OWNER_SIGNIN && !request.cookies.has(OWNER_COOKIE)) {
+      return NextResponse.redirect(new URL(OWNER_SIGNIN, request.url));
+    }
+  } else if (isProtectedPath(pathname) && !request.cookies.has(SESSION_COOKIE)) {
     return NextResponse.redirect(new URL(signinUrl(path), request.url));
   }
 
@@ -28,5 +34,7 @@ export const config = {
     "/admin/:path*",
     "/notifications/:path*",
     "/settings/:path*",
+    "/owner",
+    "/owner/:path*",
   ],
 };

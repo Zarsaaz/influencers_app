@@ -157,28 +157,38 @@ pub const CREATE_ADMIN_USAGE: &str =
 impl CreateAdminArgs {
     /// Parses `--email <e> --password <p>` (also `--email=<e>`), in any order.
     pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Self, String> {
-        let mut email = None;
-        let mut password = None;
-        let mut args = args.into_iter();
-        while let Some(arg) = args.next() {
-            let (flag, inline) = match arg.split_once('=') {
-                Some((flag, value)) => (flag.to_owned(), Some(value.to_owned())),
-                None => (arg, None),
-            };
-            let slot = match flag.as_str() {
-                "--email" => &mut email,
-                "--password" => &mut password,
-                other => return Err(format!("unknown argument `{other}`\n{CREATE_ADMIN_USAGE}")),
-            };
-            let value = inline
-                .or_else(|| args.next())
-                .ok_or_else(|| format!("{flag} needs a value\n{CREATE_ADMIN_USAGE}"))?;
-            *slot = Some(value);
-        }
-        match (email, password) {
-            (Some(email), Some(password)) => Ok(Self { email, password }),
-            _ => Err(CREATE_ADMIN_USAGE.to_owned()),
-        }
+        let (email, password) = parse_email_password(args, CREATE_ADMIN_USAGE)?;
+        Ok(Self { email, password })
+    }
+}
+
+/// Parses `--email <e> --password <p>` (also `--email=<e>`), in any order; errors end
+/// with `usage`.
+pub fn parse_email_password<I: IntoIterator<Item = String>>(
+    args: I,
+    usage: &str,
+) -> Result<(String, String), String> {
+    let mut email = None;
+    let mut password = None;
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        let (flag, inline) = match arg.split_once('=') {
+            Some((flag, value)) => (flag.to_owned(), Some(value.to_owned())),
+            None => (arg, None),
+        };
+        let slot = match flag.as_str() {
+            "--email" => &mut email,
+            "--password" => &mut password,
+            other => return Err(format!("unknown argument `{other}`\n{usage}")),
+        };
+        let value = inline
+            .or_else(|| args.next())
+            .ok_or_else(|| format!("{flag} needs a value\n{usage}"))?;
+        *slot = Some(value);
+    }
+    match (email, password) {
+        (Some(email), Some(password)) => Ok((email, password)),
+        _ => Err(usage.to_owned()),
     }
 }
 

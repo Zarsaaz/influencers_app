@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT CASE WHEN $4 THEN (date_trunc('day', (hour AT TIME ZONE 'UTC') + interval '5 hours')\n                          - interval '5 hours') AT TIME ZONE 'UTC'\n                    ELSE hour END AS \"bucket!\",\n               sum(count)::bigint AS \"count!\"\n        FROM traffic_hourly\n        WHERE kind = $1 AND hour >= $2 AND hour < $3\n        GROUP BY 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bucket!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "cd076ec333710c69cf5c48cbfeca0bd3f1ede1648f73dd1ea3014dc4bd26d4c9"
+}

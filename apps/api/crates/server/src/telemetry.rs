@@ -2,7 +2,8 @@
 //!
 //! `RUST_LOG` controls verbosity (e.g. `info,api=debug,tower_http=info,sqlx=warn`).
 //! Development gets human-friendly pretty output; every other environment emits
-//! one JSON object per line for log aggregation.
+//! one JSON object per line for log aggregation. WARN and ERROR events are also copied
+//! to `app_logs` for the owner console (`logs::CaptureLayer`).
 
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt as _;
@@ -22,7 +23,9 @@ pub fn init(app_env: AppEnv) {
         ),
     };
 
-    let registry = tracing_subscriber::registry().with(filter);
+    let registry = tracing_subscriber::registry()
+        .with(filter)
+        .with(crate::logs::global_layer());
     let result = if app_env.is_development() {
         registry
             .with(

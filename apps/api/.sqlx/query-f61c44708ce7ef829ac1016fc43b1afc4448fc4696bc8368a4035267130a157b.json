@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COALESCE(sum(delta) FILTER (\n                   WHERE reason IN ('purchase', 'pass_grant')\n                      OR (reason = 'admin_adjust' AND delta > 0)\n               ), 0)::bigint AS \"issued!\",\n               (COALESCE(-sum(delta) FILTER (WHERE reason = 'offer_hold'), 0)\n                - COALESCE(sum(delta) FILTER (WHERE reason = 'offer_refund'), 0))::bigint\n                   AS \"spent!\"\n        FROM spark_ledger\n        WHERE created_at >= $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issued!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "spent!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "f61c44708ce7ef829ac1016fc43b1afc4448fc4696bc8368a4035267130a157b"
+}

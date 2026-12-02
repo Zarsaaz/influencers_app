@@ -87,6 +87,8 @@ impl FromRequestParts<AppState> for AuthUser {
             session_key: session.key,
         };
         parts.extensions.insert(user.clone());
+        // Daily active users for the owner console (in memory; flushed every minute).
+        state.analytics.record_active_user(user_id);
         Ok(user)
     }
 }

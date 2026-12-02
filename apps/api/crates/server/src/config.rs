@@ -156,6 +156,30 @@ pub struct PaymentsConfig {
     pub jazzcash: Option<JazzCashSettings>,
 }
 
+/// The platform owner's console identity (SPEC §17): hashes only, from the environment.
+#[derive(Clone)]
+pub struct PlatformAdminConfig {
+    /// SHA-256 of the normalized (trimmed, lowercased) email.
+    pub email_hash: [u8; 32],
+    /// argon2id PHC string of the password.
+    pub password_hash: SecretString,
+}
+
+impl fmt::Debug for PlatformAdminConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PlatformAdminConfig")
+            .finish_non_exhaustive()
+    }
+}
+
+/// The development owner login whose hashes `.env.example` carries. Staging and
+/// production refuse to start with them.
+pub const DEV_PLATFORM_ADMIN_EMAIL: &str = "owner@demo.pk";
+pub const DEV_PLATFORM_ADMIN_PASSWORD: &str = "DealPakki-owner-1";
+
+/// Default prefix of the owner console's Redis keys ([`Config::console_key_prefix`]).
+pub const CONSOLE_KEY_PREFIX: &str = "tr";
+
 /// Path of the Instagram OAuth callback (relative to `APP_BASE_URL`).
 pub const INSTAGRAM_CALLBACK_PATH: &str = "/api/v1/auth/instagram/callback";
 /// Default `INSTAGRAM_GRAPH_VERSION`.
@@ -184,6 +208,14 @@ pub struct Config {
     pub allow_mock_providers: bool,
     pub request_timeout: Duration,
     pub body_limit_bytes: usize,
+    /// `PLATFORM_ADMIN_EMAIL_HASH` + `PLATFORM_ADMIN_PASSWORD_HASH`: the owner console is
+    /// enabled only when both are set (`None`: every `/api/v1/platform/*` route is 404).
+    pub platform_admin: Option<PlatformAdminConfig>,
+    /// Prefix of the owner console's Redis keys: traffic counters (`tr:api:…`), rollup
+    /// markers, cached dashboard responses and the global console sign-in budget. Not
+    /// read from the environment (default [`CONSOLE_KEY_PREFIX`]); tests give every app
+    /// its own, so parallel tests sharing one Redis never see each other's counters.
+    pub console_key_prefix: String,
 }
 
 impl Config {
@@ -213,6 +245,10 @@ impl Config {
     }
 
     /// Loads configuration through an arbitrary lookup function (used by tests).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "reads every variable and reports all problems in one place"
+    )]
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let mut env = Reader {
             lookup: &lookup,
@@ -265,6 +301,7 @@ impl Config {
         let token_encryption_key = env.token_key(app_env);
         let trust_proxy = env.bool_or("TRUST_PROXY", false);
         let allow_mock_providers = env.bool_or("ALLOW_MOCK_PROVIDERS", false);
+        let platform_admin = env.platform_admin(app_env).ok();
 
         match (
             app_base_url,
@@ -280,6 +317,7 @@ impl Config {
             token_encryption_key,
             trust_proxy,
             allow_mock_providers,
+            platform_admin,
         ) {
             (
                 Some(app_base_url),
@@ -295,6 +333,7 @@ impl Config {
                 Some(token_encryption_key),
                 Some(trust_proxy),
                 Some(allow_mock_providers),
+                Some(platform_admin),
             ) if env.errors.is_empty() => Ok(Self {
                 app_env,
                 app_base_url,
@@ -314,6 +353,8 @@ impl Config {
                 allow_mock_providers,
                 request_timeout: Duration::from_secs(15),
                 body_limit_bytes: 64 * 1024,
+                platform_admin,
+                console_key_prefix: CONSOLE_KEY_PREFIX.to_owned(),
             }),
             _ => Err(ConfigError(env.errors)),
         }
@@ -558,6 +599,66 @@ impl Reader<'_> {
         })
     }
 
+    /// `PLATFORM_ADMIN_EMAIL_HASH` + `PLATFORM_ADMIN_PASSWORD_HASH`: both (console on),
+    /// neither (`Ok(None)`: console off) or an error (recorded; `Err`).
+    fn platform_admin(&mut self, app_env: AppEnv) -> Result<Option<PlatformAdminConfig>, ()> {
+        const EMAIL: &str = "PLATFORM_ADMIN_EMAIL_HASH";
+        const PASSWORD: &str = "PLATFORM_ADMIN_PASSWORD_HASH";
+        const HOW: &str = "generate both with `cargo run -p server -- platform-admin-hash --email <email> --password <password>`";
+        let email = self.optional(EMAIL);
+        let password = self.optional(PASSWORD).map(|raw| unquote(&raw).to_owned());
+        let (email, password) = match (email, password) {
+            (None, None) => return Ok(None),
+            (Some(email), Some(password)) => (email, password),
+            _ => {
+                self.error(
+                    EMAIL,
+                    format!("and {PASSWORD} must be set together (or both left empty); {HOW}"),
+                );
+                return Err(());
+            }
+        };
+        let email_hash = hex::decode(email.to_ascii_lowercase())
+            .ok()
+            .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
+        if email_hash.is_none() {
+            self.error(
+                EMAIL,
+                format!("must be 64 hex characters (SHA-256 of the email); {HOW}"),
+            );
+        }
+        let phc_ok = argon2::PasswordHash::new(&password)
+            .is_ok_and(|hash| hash.algorithm.as_str() == "argon2id");
+        if !phc_ok {
+            self.error(
+                PASSWORD,
+                format!(
+                    "must be an argon2id PHC string (`$argon2id$v=19$...`, single-quoted in .env files); {HOW}"
+                ),
+            );
+        }
+        let (Some(email_hash), true) = (email_hash, phc_ok) else {
+            return Err(());
+        };
+        if app_env.is_deployed() {
+            if email_hash == platform_email_hash(DEV_PLATFORM_ADMIN_EMAIL) {
+                self.error(EMAIL, format!("is the development owner login; {HOW}"));
+                return Err(());
+            }
+            if verify_phc(DEV_PLATFORM_ADMIN_PASSWORD, &password) {
+                self.error(
+                    PASSWORD,
+                    format!("is the development owner password; {HOW}"),
+                );
+                return Err(());
+            }
+        }
+        Ok(Some(PlatformAdminConfig {
+            email_hash,
+            password_hash: SecretString::from(password),
+        }))
+    }
+
     fn token_key(&mut self, app_env: AppEnv) -> Option<SecretBox<[u8; TOKEN_KEY_LEN]>> {
         const KEY: &str = "TOKEN_ENCRYPTION_KEY";
         let raw = SecretString::from(self.required(KEY)?);
@@ -590,6 +691,30 @@ impl Reader<'_> {
         }
         Some(SecretBox::new(Box::new(key)))
     }
+}
+
+/// SHA-256 of the normalized (trimmed, lowercased) email: what
+/// `PLATFORM_ADMIN_EMAIL_HASH` holds.
+pub fn platform_email_hash(email: &str) -> [u8; 32] {
+    use sha2::{Digest as _, Sha256};
+    Sha256::digest(domain::Email::normalize(email).as_bytes()).into()
+}
+
+/// Whether `password` matches the PHC string `phc` (argon2, synchronous).
+fn verify_phc(password: &str, phc: &str) -> bool {
+    use argon2::PasswordVerifier as _;
+    argon2::PasswordHash::new(phc).is_ok_and(|hash| {
+        argon2::Argon2::default()
+            .verify_password(password.as_bytes(), &hash)
+            .is_ok()
+    })
+}
+
+/// `'value'` → `value` (a PHC string pasted with its quotes into a secret manager).
+fn unquote(raw: &str) -> &str {
+    raw.strip_prefix('\'')
+        .and_then(|rest| rest.strip_suffix('\''))
+        .unwrap_or(raw)
 }
 
 #[cfg(test)]
@@ -853,6 +978,107 @@ mod tests {
         assert!(load(&vars).is_err());
         vars.insert("SMTP_PASSWORD", "pass".into());
         assert!(load(&vars).is_ok());
+    }
+
+    fn phc(password: &str) -> String {
+        use argon2::PasswordHasher as _;
+        argon2::Argon2::default()
+            .hash_password(password.as_bytes())
+            .unwrap()
+            .to_string()
+    }
+
+    fn owner_hashes(vars: &mut HashMap<&'static str, String>, email: &str, password: &str) {
+        vars.insert(
+            "PLATFORM_ADMIN_EMAIL_HASH",
+            hex::encode(platform_email_hash(email)),
+        );
+        vars.insert("PLATFORM_ADMIN_PASSWORD_HASH", phc(password));
+    }
+
+    #[test]
+    fn owner_console_is_off_without_hashes() {
+        let config = load(&base()).unwrap();
+        assert!(config.platform_admin.is_none());
+        assert_eq!(config.console_key_prefix, "tr");
+    }
+
+    #[test]
+    fn owner_console_needs_both_hashes() {
+        let mut vars = base();
+        owner_hashes(&mut vars, " Owner@Example.PK ", "Chai-Paratha-Owner-2026");
+        let config = load(&vars).unwrap();
+        let owner = config.platform_admin.as_ref().unwrap();
+        assert_eq!(owner.email_hash, platform_email_hash("owner@example.pk"));
+        assert!(!format!("{config:?}").contains("argon2id"), "hash redacted");
+
+        let mut only_email = vars.clone();
+        only_email.remove("PLATFORM_ADMIN_PASSWORD_HASH");
+        let err = load(&only_email).unwrap_err().to_string();
+        assert!(err.contains("must be set together"), "{err}");
+        let mut only_password = vars.clone();
+        only_password.insert("PLATFORM_ADMIN_EMAIL_HASH", "  ".into());
+        let err = load(&only_password).unwrap_err().to_string();
+        assert!(err.contains("must be set together"), "{err}");
+    }
+
+    #[test]
+    fn owner_console_hashes_are_validated() {
+        let mut vars = base();
+        vars.insert("PLATFORM_ADMIN_EMAIL_HASH", "owner@example.pk".into());
+        vars.insert("PLATFORM_ADMIN_PASSWORD_HASH", "hunter2".into());
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(
+            err.contains("PLATFORM_ADMIN_EMAIL_HASH must be 64 hex"),
+            "{err}"
+        );
+        assert!(
+            err.contains("PLATFORM_ADMIN_PASSWORD_HASH must be an argon2id"),
+            "{err}"
+        );
+
+        // A PHC string pasted with its single quotes still works; uppercase hex too.
+        let mut vars = base();
+        owner_hashes(&mut vars, "owner@example.pk", "Chai-Paratha-Owner-2026");
+        let quoted = format!("'{}'", vars["PLATFORM_ADMIN_PASSWORD_HASH"]);
+        let upper = vars["PLATFORM_ADMIN_EMAIL_HASH"].to_ascii_uppercase();
+        vars.insert("PLATFORM_ADMIN_PASSWORD_HASH", quoted);
+        vars.insert("PLATFORM_ADMIN_EMAIL_HASH", upper);
+        assert!(load(&vars).unwrap().platform_admin.is_some());
+    }
+
+    #[test]
+    fn deployed_envs_refuse_the_dev_owner_login() {
+        let mut vars = base();
+        vars.insert("APP_ENV", "production".into());
+        vars.insert(
+            "TOKEN_ENCRYPTION_KEY",
+            "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80=".into(),
+        );
+        owner_hashes(
+            &mut vars,
+            DEV_PLATFORM_ADMIN_EMAIL,
+            "Chai-Paratha-Owner-2026",
+        );
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(err.contains("development owner login"), "{err}");
+
+        // The dev password with a fresh salt is refused too.
+        owner_hashes(&mut vars, "owner@example.pk", DEV_PLATFORM_ADMIN_PASSWORD);
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(err.contains("development owner password"), "{err}");
+
+        owner_hashes(&mut vars, "owner@example.pk", "Chai-Paratha-Owner-2026");
+        assert!(load(&vars).unwrap().platform_admin.is_some());
+
+        // Development accepts the dev login.
+        let mut vars = base();
+        owner_hashes(
+            &mut vars,
+            DEV_PLATFORM_ADMIN_EMAIL,
+            DEV_PLATFORM_ADMIN_PASSWORD,
+        );
+        assert!(load(&vars).unwrap().platform_admin.is_some());
     }
 
     #[test]

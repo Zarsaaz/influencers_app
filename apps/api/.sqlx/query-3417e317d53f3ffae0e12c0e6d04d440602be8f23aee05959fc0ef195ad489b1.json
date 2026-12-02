@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) FILTER (WHERE u.deleted_at IS NULL) AS \"total!\",\n               count(*) FILTER (WHERE u.deleted_at IS NULL AND u.role = 'creator') AS \"creators!\",\n               count(*) FILTER (WHERE u.deleted_at IS NULL AND u.role = 'brand') AS \"brands!\",\n               count(*) FILTER (WHERE u.deleted_at IS NULL AND u.role = 'admin') AS \"admins!\",\n               count(*) FILTER (WHERE u.created_at >= $1) AS \"new_today!\",\n               count(*) FILTER (WHERE u.created_at >= now() - interval '7 days') AS \"new_7d!\",\n               count(*) FILTER (WHERE u.created_at >= now() - interval '30 days') AS \"new_30d!\",\n               count(*) FILTER (WHERE u.deleted_at IS NULL AND u.status = 'suspended')\n                   AS \"suspended!\",\n               count(*) FILTER (WHERE u.deleted_at IS NOT NULL) AS \"deleted!\",\n               count(*) FILTER (\n                   WHERE u.deleted_at IS NULL AND u.role = 'brand' AND b.verified_at IS NOT NULL\n               ) AS \"verified_brands!\"\n        FROM users u\n        LEFT JOIN brand_profiles b ON b.user_id = u.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "creators!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "brands!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "admins!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "new_today!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "new_7d!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "new_30d!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "suspended!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "deleted!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "verified_brands!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "3417e317d53f3ffae0e12c0e6d04d440602be8f23aee05959fc0ef195ad489b1"
+}

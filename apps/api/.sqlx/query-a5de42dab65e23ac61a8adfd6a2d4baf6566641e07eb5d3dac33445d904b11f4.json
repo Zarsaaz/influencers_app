@@ -1,0 +1,114 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT CASE WHEN $3 THEN (date_trunc('day', (hour AT TIME ZONE 'UTC') + interval '5 hours')\n                          - interval '5 hours') AT TIME ZONE 'UTC'\n                    ELSE hour END AS \"bucket?\",\n               NULL::text AS \"key?\",\n               status_class AS \"status_class!\",\n               sum(count)::bigint AS \"count!\",\n               sum(latency_ms_sum)::bigint AS \"latency_ms_sum!\",\n               sum(rate_limited)::bigint AS \"rate_limited!\",\n               COALESCE(sum(latency_buckets[1]), 0)::bigint AS \"b0!\",\n               COALESCE(sum(latency_buckets[2]), 0)::bigint AS \"b1!\",\n               COALESCE(sum(latency_buckets[3]), 0)::bigint AS \"b2!\",\n               COALESCE(sum(latency_buckets[4]), 0)::bigint AS \"b3!\",\n               COALESCE(sum(latency_buckets[5]), 0)::bigint AS \"b4!\",\n               COALESCE(sum(latency_buckets[6]), 0)::bigint AS \"b5!\",\n               COALESCE(sum(latency_buckets[7]), 0)::bigint AS \"b6!\"\n        FROM traffic_hourly\n        WHERE kind = 'api' AND hour >= $1 AND hour < $2\n        GROUP BY 1, 3\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bucket?",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "key?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "status_class!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "traffic_hourly",
+            "name": "status_class"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "latency_ms_sum!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "rate_limited!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "b0!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "b1!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "b2!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "b3!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "b4!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "b5!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "b6!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "a5de42dab65e23ac61a8adfd6a2d4baf6566641e07eb5d3dac33445d904b11f4"
+}

@@ -187,3 +187,29 @@ export type DisputeResolution = JsonBody<paths["/api/v1/admin/deals/{id}/resolve
 export type AuditPage = JsonBody<paths["/api/v1/admin/audit"]["get"]["responses"][200]>;
 export type AuditEntry = AuditPage["items"][number];
 export type AuditQuery = NonNullable<paths["/api/v1/admin/audit"]["get"]["parameters"]["query"]>;
+
+/** Owner console (SPEC §17), `/api/v1/platform/*`: owner session only. */
+export type OwnerSignedIn = JsonBody<paths["/api/v1/platform/me"]["get"]["responses"][200]>;
+export type OwnerSignInRequest = JsonBody<paths["/api/v1/platform/signin"]["post"]["requestBody"]>;
+/** `GET /platform/overview`: headline numbers, the last 7 days' series and API health. */
+export type PlatformOverview = JsonBody<paths["/api/v1/platform/overview"]["get"]["responses"][200]>;
+export type PlatformApiHealth = PlatformOverview["api_health"];
+/** `GET /platform/money?range`: revenue per day and by product/method, order outcomes, latest paid orders. */
+export type PlatformMoney = JsonBody<paths["/api/v1/platform/money"]["get"]["responses"][200]>;
+export type PlatformMoneyQuery = NonNullable<paths["/api/v1/platform/money"]["get"]["parameters"]["query"]>;
+/** `GET /platform/users?range`: sign-ups per day by role and the latest sign-ups. */
+export type PlatformUsers = JsonBody<paths["/api/v1/platform/users"]["get"]["responses"][200]>;
+/** `GET /platform/traffic?range&granularity`: page views, visitors, API load and errors per bucket. */
+export type PlatformTraffic = JsonBody<paths["/api/v1/platform/traffic"]["get"]["responses"][200]>;
+export type PlatformTrafficQuery = NonNullable<paths["/api/v1/platform/traffic"]["get"]["parameters"]["query"]>;
+/** `GET /platform/activity?kind&before`: one page of the event feed, newest first. */
+export type PlatformActivity = JsonBody<paths["/api/v1/platform/activity"]["get"]["responses"][200]>;
+export type PlatformActivityItem = PlatformActivity["items"][number];
+/** `GET /platform/logs?level&q&before`: one page of captured WARN/ERROR lines, newest first. */
+export type PlatformLogs = JsonBody<paths["/api/v1/platform/logs"]["get"]["responses"][200]>;
+export type PlatformLogItem = PlatformLogs["items"][number];
+/** `GET /platform/system`: dependency health, build, providers, analytics and log capture, job runs. */
+export type PlatformSystem = JsonBody<paths["/api/v1/platform/system"]["get"]["responses"][200]>;
+export type PlatformJob = PlatformSystem["jobs"][number];
+/** `POST /api/v1/t` body (the page-view beacon sends it as `text/plain`). */
+export type PageViewRequest = JsonBody<paths["/api/v1/t"]["post"]["requestBody"]>;

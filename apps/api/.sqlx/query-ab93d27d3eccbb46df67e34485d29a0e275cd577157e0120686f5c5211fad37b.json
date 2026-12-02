@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT key, sum(count)::bigint AS \"views!\"\n        FROM traffic_hourly\n        WHERE kind = 'page' AND hour >= $1 AND hour < $2\n        GROUP BY key\n        ORDER BY 2 DESC, key\n        LIMIT $3\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "traffic_hourly",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "views!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "ab93d27d3eccbb46df67e34485d29a0e275cd577157e0120686f5c5211fad37b"
+}

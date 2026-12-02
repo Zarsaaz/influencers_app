@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod analytics;
 pub mod auth;
 pub mod billing;
 pub mod brands;
@@ -13,6 +14,7 @@ pub mod meta;
 pub mod notifications;
 pub mod options;
 pub mod payments;
+pub mod platform;
 pub mod reports;
 
 use utoipa_axum::router::OpenApiRouter;
@@ -37,5 +39,7 @@ pub fn api(state: &AppState) -> OpenApiRouter<AppState> {
         .merge(reports::router())
         .merge(admin::router())
         .merge(payments::router(state))
+        .merge(platform::router(state))
+        .merge(analytics::router())
         .merge(dev::router())
 }

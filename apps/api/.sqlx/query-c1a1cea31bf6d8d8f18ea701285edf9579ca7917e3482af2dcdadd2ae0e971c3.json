@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM traffic_hourly WHERE hour < now() - make_interval(months => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c1a1cea31bf6d8d8f18ea701285edf9579ca7917e3482af2dcdadd2ae0e971c3"
+}

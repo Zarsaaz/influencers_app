@@ -4,6 +4,15 @@
 
 export const SESSION_COOKIE = "dp_session";
 
+/** The platform owner's console session (SPEC §17). Independent of `dp_session`. */
+export const OWNER_COOKIE = "dp_owner";
+export const OWNER_SIGNIN = "/owner/signin";
+
+/** The owner console (`/owner` and everything under it). */
+export function isOwnerPath(pathname: string): boolean {
+  return pathname === "/owner" || pathname.startsWith("/owner/");
+}
+
 type AnyRole = "brand" | "creator" | "admin";
 
 /** Where each role lands after signing in. */

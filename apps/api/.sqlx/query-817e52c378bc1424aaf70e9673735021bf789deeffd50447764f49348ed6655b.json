@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO app_logs (id, at, level, target, message, request_id, fields)\n        SELECT * FROM UNNEST(\n            $1::uuid[], $2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::text[],\n            $7::jsonb[]\n        )\n        ON CONFLICT (id) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TimestamptzArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "817e52c378bc1424aaf70e9673735021bf789deeffd50447764f49348ed6655b"
+}

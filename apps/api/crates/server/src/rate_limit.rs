@@ -203,6 +203,38 @@ pub const PAYMENT_CALLBACK_IP: RateLimitPolicy = RateLimitPolicy {
     on_backend_error: FailureMode::Open,
 };
 
+/// `POST /api/v1/platform/signin`: 5 per 15 minutes per client IP (owner console).
+pub const PLATFORM_SIGNIN_IP: RateLimitPolicy = RateLimitPolicy {
+    name: "platform_signin_ip",
+    max_requests: 5,
+    window: Duration::from_mins(15),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/platform/signin`: 20 per hour overall (one shared bucket), so a
+/// distributed guessing attempt stays slow too.
+pub const PLATFORM_SIGNIN_GLOBAL: RateLimitPolicy = RateLimitPolicy {
+    name: "platform_signin_global",
+    max_requests: 20,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/t` (page-view beacon): 60 per minute per client IP. Over the limit,
+/// views are dropped silently (still 204). Fails *open* in the sense that a Redis
+/// outage only means views are not counted.
+pub const BEACON_IP: RateLimitPolicy = RateLimitPolicy {
+    name: "beacon_ip",
+    max_requests: 60,
+    window: Duration::from_mins(1),
+    on_backend_error: FailureMode::Open,
+};
+
+/// The Redis key of `policy`'s counter for `subject`.
+pub fn key_for(policy: &RateLimitPolicy, subject: &str) -> String {
+    format!("{KEY_PREFIX}:{}:{subject}", policy.name)
+}
+
 /// Rate-limit subject for personal data such as an email address: its SHA-256 (hex),
 /// so Redis keys never contain the raw value.
 pub fn hashed_subject(value: &str) -> String {
@@ -244,7 +276,7 @@ impl RateLimiter {
         policy: &RateLimitPolicy,
         subject: &str,
     ) -> Result<Decision, RateLimitError> {
-        let key = format!("{KEY_PREFIX}:{}:{subject}", policy.name);
+        let key = key_for(policy, subject);
         let mut conn = self.redis.clone();
         let mut invocation = FIXED_WINDOW.key(&key);
         invocation.arg(policy.window.as_secs().max(1));
@@ -357,6 +389,8 @@ mod tests {
             CAMPAIGN_BRAND,
             APPLICATION_CREATOR,
             REPORT_USER,
+            PLATFORM_SIGNIN_IP,
+            PLATFORM_SIGNIN_GLOBAL,
         ];
         for policy in policies {
             assert_eq!(
@@ -368,12 +402,12 @@ mod tests {
         }
         let mut names: Vec<_> = policies
             .iter()
-            .chain([&PAYMENT_CALLBACK_IP, &CHAT_USER])
+            .chain([&PAYMENT_CALLBACK_IP, &CHAT_USER, &BEACON_IP])
             .map(|p| p.name)
             .collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), policies.len() + 2);
+        assert_eq!(names.len(), policies.len() + 3);
         assert_eq!(CHAT_USER.on_backend_error, FailureMode::Open);
     }
 }

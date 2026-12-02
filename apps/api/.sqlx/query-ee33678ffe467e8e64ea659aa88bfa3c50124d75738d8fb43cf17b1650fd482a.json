@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT CASE WHEN $2 THEN method ELSE product END AS \"key!\",\n               sum(amount_paisa)::bigint AS \"revenue!\",\n               count(*) AS \"orders!\"\n        FROM orders\n        WHERE status = 'paid' AND paid_at >= $1\n        GROUP BY 1\n        ORDER BY 2 DESC, 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "revenue!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "orders!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ee33678ffe467e8e64ea659aa88bfa3c50124d75738d8fb43cf17b1650fd482a"
+}

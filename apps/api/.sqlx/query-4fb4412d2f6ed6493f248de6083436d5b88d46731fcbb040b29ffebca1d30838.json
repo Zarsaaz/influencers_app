@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO traffic_hourly (hour, kind, key, count)\n        VALUES ($1, 'visitors', '', $2)\n        ON CONFLICT (hour, kind, key, (COALESCE(status_class, 0))) DO UPDATE SET\n            count = GREATEST(traffic_hourly.count, EXCLUDED.count)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4fb4412d2f6ed6493f248de6083436d5b88d46731fcbb040b29ffebca1d30838"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO traffic_daily (day, kind, count) VALUES ($1, $2, $3)\n        ON CONFLICT (day, kind) DO UPDATE SET count = GREATEST(traffic_daily.count, EXCLUDED.count)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3be4d91360de2cdfb10e3eb6bba0e85caf8e173d6e73d8cb1d6e1b6010be6629"
+}

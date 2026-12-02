@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO traffic_hourly\n            (hour, kind, key, status_class, count, latency_ms_sum, latency_buckets, rate_limited)\n        VALUES ($1, 'api', $2, $3, $4, $5, $6, $7)\n        ON CONFLICT (hour, kind, key, (COALESCE(status_class, 0))) DO UPDATE SET\n            count = traffic_hourly.count + EXCLUDED.count,\n            latency_ms_sum = traffic_hourly.latency_ms_sum + EXCLUDED.latency_ms_sum,\n            latency_buckets = ARRAY(\n                SELECT COALESCE(old, 0) + COALESCE(new, 0)\n                FROM unnest(traffic_hourly.latency_buckets, EXCLUDED.latency_buckets)\n                    WITH ORDINALITY AS t(old, new, position)\n                ORDER BY position\n            ),\n            rate_limited = traffic_hourly.rate_limited + EXCLUDED.rate_limited\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Text",
+        "Int2",
+        "Int8",
+        "Int8",
+        "Int8Array",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "44028881d61f5b936d8ad18d55411c28339708e3f4397c0c9795fecbb14cef47"
+}

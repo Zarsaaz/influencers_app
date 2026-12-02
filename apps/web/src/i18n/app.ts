@@ -9,6 +9,7 @@ import { brandEn, brandUr } from "./brand";
 import { campaignsEn, campaignsUr } from "./campaigns";
 import { creatorEn, creatorUr } from "./creator";
 import { dealsEn, dealsUr } from "./deals";
+import { ownerEn, ownerUr } from "./owner";
 
 export const appEn = {
   common: {
@@ -236,6 +237,7 @@ export const appEn = {
   ...dealsEn,
   ...campaignsEn,
   ...adminEn,
+  ...ownerEn,
 };
 
 export type AppCopy = typeof appEn;
@@ -466,4 +468,5 @@ export const appUr: AppCopy = {
   ...dealsUr,
   ...campaignsUr,
   ...adminUr,
+  ...ownerUr,
 };

@@ -18,10 +18,12 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::task::TaskTracker;
 
+use crate::analytics::Analytics;
 use crate::auth::SessionStore;
 use crate::auth::oauth_state::OAuthStateStore;
 use crate::config::{Config, DatabaseConfig, ProviderMode};
 use crate::crypto::{self, TokenCipher};
+use crate::platform::session::OwnerSessionStore;
 use crate::rate_limit::RateLimiter;
 
 /// Cheap-to-clone handle to everything request handlers need.
@@ -37,6 +39,12 @@ pub struct AppStateInner {
     pub sessions: SessionStore,
     /// Single-use Instagram OAuth `state` values (Redis).
     pub oauth_states: OAuthStateStore,
+    /// The platform owner's console sessions (Redis, separate from user sessions).
+    pub owner_sessions: OwnerSessionStore,
+    /// In-memory traffic counters for the owner console (flushed to Redis every minute).
+    pub analytics: Arc<Analytics>,
+    /// When this process started (uptime on the console's system page).
+    pub started_at: std::time::Instant,
     /// Encrypts provider access tokens at rest.
     pub token_cipher: TokenCipher,
     pub mailer: Arc<dyn Mailer>,
@@ -84,6 +92,9 @@ impl AppState {
             rate_limiter: RateLimiter::new(redis.clone()),
             sessions: SessionStore::new(redis.clone()),
             oauth_states: OAuthStateStore::new(redis.clone()),
+            owner_sessions: OwnerSessionStore::new(redis.clone()),
+            analytics: Arc::new(Analytics::new(config.console_key_prefix.clone())),
+            started_at: std::time::Instant::now(),
             token_cipher: TokenCipher::new(config.token_encryption_key.expose_secret()),
             config,
             db,

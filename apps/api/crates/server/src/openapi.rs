@@ -9,6 +9,7 @@ use utoipa::{Modify, OpenApi};
 
 use crate::auth::SESSION_COOKIE;
 use crate::error::{Problem, ProblemFieldError};
+use crate::platform::session::OWNER_COOKIE;
 use crate::state::AppState;
 
 pub const OPENAPI_JSON_PATH: &str = "/api/docs/openapi.json";
@@ -37,6 +38,7 @@ pub const DOCS_UI_PATH: &str = "/api/docs";
         (name = "reports", description = "Reporting another account (brands and creators)"),
         (name = "admin", description = "Moderation for admins: stats, users, brand verification, reports, orders, deals and the audit log"),
         (name = "payments", description = "Payment provider returns (posted by the buyer's browser; verified server-side)"),
+        (name = "platform", description = "The platform owner console (`dp_owner` session; 404 unless enabled) and the public page-view beacon"),
         (name = "dev", description = "Development-only tools (404 in staging and production)"),
     ),
     components(schemas(Problem, ProblemFieldError)),
@@ -56,6 +58,14 @@ impl Modify for SessionCookieAuth {
                 SESSION_COOKIE,
                 "HttpOnly session cookie set by sign-in/signup. State-changing requests \
                  must also send `Origin` (or `Referer`) matching the website.",
+            ))),
+        );
+        components.add_security_scheme(
+            "owner",
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::with_description(
+                OWNER_COOKIE,
+                "HttpOnly, SameSite=Strict owner console cookie set by \
+                 `POST /api/v1/platform/signin`. Separate from `dp_session`.",
             ))),
         );
     }

@@ -297,6 +297,7 @@ async fn openapi_document_is_served(db: PgPool) {
             "reports",
             "admin",
             "payments",
+            "platform",
             "dev"
         ]
     );
@@ -308,6 +309,91 @@ async fn openapi_document_is_served(db: PgPool) {
     assert!(keys.contains(&serde_json::json!("engagement_suspicious")));
     // The interactive UI is development-only.
     assert_eq!(app.get("/api/docs").await.status, StatusCode::NOT_FOUND);
+}
+
+/// The document's schema under `T`'s name must be `T`'s own schema. utoipa keeps only
+/// one schema per name, so two Rust types sharing a name (in different modules) would
+/// silently make one endpoint document the other's shape; this catches it.
+#[track_caller]
+fn assert_own_schema<T: utoipa::ToSchema>(doc: &Value) {
+    let name = T::name();
+    let expected = serde_json::to_value(T::schema()).expect("schema JSON");
+    assert_eq!(
+        doc["components"]["schemas"][name.as_ref()],
+        expected,
+        "components.schemas.{name} is not the schema of {}: two types share the name `{name}`",
+        std::any::type_name::<T>()
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn schema_names_are_not_shared_by_two_types(db: PgPool) {
+    use server::platform::view as p;
+
+    let app = spawn_app(db).await;
+    let doc = app.get("/api/docs/openapi.json").await.json();
+    // Owner console DTOs, plus the existing types with generic names they could clash
+    // with.
+    assert_own_schema::<p::PlatformSignedIn>(&doc);
+    assert_own_schema::<p::PlatformOverview>(&doc);
+    assert_own_schema::<p::PlatformUserTotals>(&doc);
+    assert_own_schema::<p::PlatformActiveUsers>(&doc);
+    assert_own_schema::<p::PlatformDayCount>(&doc);
+    assert_own_schema::<p::PlatformRevenueTotals>(&doc);
+    assert_own_schema::<p::PlatformDayRevenue>(&doc);
+    assert_own_schema::<p::PlatformOfferTotals>(&doc);
+    assert_own_schema::<p::PlatformDealTotals>(&doc);
+    assert_own_schema::<p::PlatformSparksFlow>(&doc);
+    assert_own_schema::<p::PlatformApiHealth>(&doc);
+    assert_own_schema::<p::PlatformMoney>(&doc);
+    assert_own_schema::<p::PlatformRevenueSlice>(&doc);
+    assert_own_schema::<p::PlatformOrderOutcomes>(&doc);
+    assert_own_schema::<p::PlatformPaidOrder>(&doc);
+    assert_own_schema::<p::PlatformActivePasses>(&doc);
+    assert_own_schema::<p::PlatformUsers>(&doc);
+    assert_own_schema::<p::PlatformDaySignups>(&doc);
+    assert_own_schema::<p::PlatformSignupTotals>(&doc);
+    assert_own_schema::<p::PlatformSignup>(&doc);
+    assert_own_schema::<p::PlatformTraffic>(&doc);
+    assert_own_schema::<p::PlatformTrafficPoint>(&doc);
+    assert_own_schema::<p::PlatformPageViews>(&doc);
+    assert_own_schema::<p::PlatformApiPoint>(&doc);
+    assert_own_schema::<p::PlatformApiTotals>(&doc);
+    assert_own_schema::<p::PlatformEndpointStats>(&doc);
+    assert_own_schema::<p::PlatformActivity>(&doc);
+    assert_own_schema::<p::PlatformActivityItem>(&doc);
+    assert_own_schema::<p::PlatformLogs>(&doc);
+    assert_own_schema::<p::PlatformLogItem>(&doc);
+    assert_own_schema::<p::PlatformSystem>(&doc);
+    assert_own_schema::<p::PlatformDependencyHealth>(&doc);
+    assert_own_schema::<p::PlatformJobStatus>(&doc);
+    assert_own_schema::<p::PlatformProviderModes>(&doc);
+    assert_own_schema::<p::PlatformAnalyticsStatus>(&doc);
+    assert_own_schema::<p::PlatformBeaconCounts>(&doc);
+    assert_own_schema::<p::PlatformLogCapture>(&doc);
+    assert_own_schema::<server::routes::platform::PlatformSignInRequest>(&doc);
+    assert_own_schema::<server::routes::analytics::PlatformPageViewRequest>(&doc);
+    assert_own_schema::<server::deals::view::DealSummary>(&doc);
+    assert_own_schema::<server::moderation::view::DealStatusCounts>(&doc);
+    assert_own_schema::<server::jobs::JobReport>(&doc);
+
+    // The overview's deal totals are `{total, by_status}`, not the deal list item.
+    let schemas = &doc["components"]["schemas"];
+    let deals_ref = schemas["PlatformOverview"]["properties"]["deals"]["$ref"]
+        .as_str()
+        .unwrap();
+    let deals = &schemas[deals_ref.trim_start_matches("#/components/schemas/")];
+    let mut keys: Vec<&String> = deals["properties"].as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(keys, ["by_status", "total"]);
+    // Log fields are a string-keyed map of any JSON value.
+    let fields = &schemas["PlatformLogItem"]["properties"]["fields"];
+    assert_eq!(fields["type"], "object", "{fields}");
+    assert!(fields.get("additionalProperties").is_some(), "{fields}");
+    // The owner console cookie scheme.
+    let owner = &doc["components"]["securitySchemes"]["owner"];
+    assert_eq!(owner["in"], "cookie");
+    assert_eq!(owner["name"], "dp_owner");
 }
 
 // ---------------------------------------------------------------- request handling
@@ -494,7 +580,7 @@ async fn every_table_has_timestamps_and_an_updated_at_trigger(db: PgPool) {
     .fetch_one(&db)
     .await
     .unwrap();
-    assert_eq!(tables, 20, "every v1 table exists and the waitlist is gone");
+    assert_eq!(tables, 24, "every v1 table exists and the waitlist is gone");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

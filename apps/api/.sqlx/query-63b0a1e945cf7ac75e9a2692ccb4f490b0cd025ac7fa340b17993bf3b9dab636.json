@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO traffic_daily (day, kind, count)\n        SELECT $1, 'page_views', COALESCE(sum(count), 0)::bigint\n        FROM traffic_hourly\n        WHERE kind = 'page' AND hour >= $2 AND hour < $3\n        ON CONFLICT (day, kind) DO UPDATE SET count = EXCLUDED.count\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "63b0a1e945cf7ac75e9a2692ccb4f490b0cd025ac7fa340b17993bf3b9dab636"
+}

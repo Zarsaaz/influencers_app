@@ -73,7 +73,35 @@ pub fn test_config_with(redis_url: &str, overrides: &[(&'static str, &str)]) -> 
     for (key, value) in overrides {
         vars.insert(key, (*value).to_owned());
     }
-    Config::from_lookup(|key| vars.get(key).cloned()).expect("test config is valid")
+    let mut config =
+        Config::from_lookup(|key| vars.get(key).cloned()).expect("test config is valid");
+    // Tests share one Redis: each app gets its own console keys (traffic counters,
+    // rollup markers, cached responses, the global console sign-in budget).
+    config.console_key_prefix = format!("trt{}", Uuid::new_v4().simple());
+    config
+}
+
+/// The development owner console login (`.env.example`).
+pub const OWNER_EMAIL: &str = "owner@demo.pk";
+pub const OWNER_PASSWORD: &str = "DealPakki-owner-1";
+pub const OWNER_EMAIL_HASH: &str =
+    "eb4a849ddd9ea348d0e952cf1059f6a5020f616986b9a693b3876fbe4a62ebf5";
+pub const OWNER_PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$gXsLN1ybdY9775zGFAWjFw$Si8ADEq8LUBQAJoulw0RFtKEiRRFbDV0ZsvZjkGvojk";
+
+/// A test config with the owner console enabled (the development login).
+pub fn owner_config() -> Config {
+    test_config_with(
+        &redis_url(),
+        &[
+            ("PLATFORM_ADMIN_EMAIL_HASH", OWNER_EMAIL_HASH),
+            ("PLATFORM_ADMIN_PASSWORD_HASH", OWNER_PASSWORD_HASH),
+        ],
+    )
+}
+
+/// An app with the owner console enabled.
+pub async fn spawn_owner_app(db: PgPool) -> TestApp {
+    spawn_app_with_config(db, owner_config()).await
 }
 
 /// A config for a deployed environment (real-looking key, optional extra variables).
@@ -125,6 +153,22 @@ impl TestResponse {
             .iter()
             .filter_map(|v| v.to_str().ok())
             .find(|v| v.starts_with("dp_session="))
+    }
+
+    /// The raw `Set-Cookie` header for `dp_owner`, if any.
+    pub fn owner_set_cookie(&self) -> Option<&str> {
+        self.headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .find(|v| v.starts_with("dp_owner="))
+    }
+
+    /// The new `dp_owner` token, if the response set a non-empty one.
+    pub fn owner_token(&self) -> Option<String> {
+        let cookie = self.owner_set_cookie()?;
+        let value = cookie.strip_prefix("dp_owner=")?.split(';').next()?;
+        (!value.is_empty()).then(|| value.to_owned())
     }
 
     /// The new `dp_session` token, if the response set a non-empty one.
@@ -196,6 +240,11 @@ impl ApiRequest {
     pub fn cookie(mut self, token: &str) -> Self {
         self.cookie = Some(token.to_owned());
         self
+    }
+
+    /// Sends the owner console cookie (`dp_owner`).
+    pub fn owner(self, token: &str) -> Self {
+        self.header("cookie", &format!("lang=ur; dp_owner={token}"))
     }
 
     pub fn origin(mut self, origin: Option<&str>) -> Self {
@@ -399,6 +448,32 @@ impl TestApp {
             password: PASSWORD.to_owned(),
             token: res.session_token().expect("session cookie"),
         }
+    }
+
+    /// `POST /platform/signin`.
+    pub async fn owner_signin(&self, email: &str, password: &str) -> TestResponse {
+        self.post_json(
+            "/api/v1/platform/signin",
+            &json!({"email": email, "password": password}),
+        )
+        .await
+    }
+
+    /// Signs the owner in (development login); asserts 200 and returns the token.
+    pub async fn owner(&self) -> String {
+        let res = self.owner_signin(OWNER_EMAIL, OWNER_PASSWORD).await;
+        assert_eq!(
+            res.status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&res.body)
+        );
+        res.owner_token().expect("owner cookie")
+    }
+
+    /// `GET` an owner console route with the owner cookie.
+    pub async fn owner_get(&self, token: &str, uri: &str) -> TestResponse {
+        self.call(ApiRequest::get(uri).owner(token)).await
     }
 
     pub async fn signin(&self, email: &str, password: &str) -> TestResponse {

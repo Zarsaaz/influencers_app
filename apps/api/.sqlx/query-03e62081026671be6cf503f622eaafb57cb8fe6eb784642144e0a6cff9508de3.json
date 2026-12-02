@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO traffic_hourly (hour, kind, key, count)\n        VALUES ($1, 'page', $2, $3)\n        ON CONFLICT (hour, kind, key, (COALESCE(status_class, 0))) DO UPDATE SET\n            count = traffic_hourly.count + EXCLUDED.count\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "03e62081026671be6cf503f622eaafb57cb8fe6eb784642144e0a6cff9508de3"
+}

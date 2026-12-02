@@ -254,13 +254,19 @@ fn user_sessions_key(user_id: Uuid) -> String {
 
 /// The `dp_session` value from the request's `Cookie` header(s), if present.
 pub fn cookie_token(headers: &HeaderMap) -> Option<&str> {
+    named_cookie(headers, SESSION_COOKIE)
+}
+
+/// The value of cookie `cookie` from the request's `Cookie` header(s), if present and
+/// not empty.
+pub fn named_cookie<'h>(headers: &'h HeaderMap, cookie: &str) -> Option<&'h str> {
     headers
         .get_all(COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
-        .find(|(name, _)| *name == SESSION_COOKIE)
+        .find(|(name, _)| *name == cookie)
         .map(|(_, value)| value.trim().trim_matches('"'))
         .filter(|value| !value.is_empty())
 }

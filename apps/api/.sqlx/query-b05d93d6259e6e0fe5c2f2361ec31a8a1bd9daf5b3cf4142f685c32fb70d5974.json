@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE job_runs\n        SET finished_at = GREATEST(now(), started_at), ok = $2, report = $3\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b05d93d6259e6e0fe5c2f2361ec31a8a1bd9daf5b3cf4142f685c32fb70d5974"
+}

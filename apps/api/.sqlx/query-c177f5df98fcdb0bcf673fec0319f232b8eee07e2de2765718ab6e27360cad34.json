@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COALESCE(sum(amount_paisa) FILTER (WHERE paid_at >= $1), 0)::bigint AS \"today!\",\n               COALESCE(sum(amount_paisa) FILTER (WHERE paid_at >= now() - interval '7 days'), 0)::bigint\n                   AS \"last_7d!\",\n               COALESCE(sum(amount_paisa) FILTER (WHERE paid_at >= now() - interval '30 days'), 0)::bigint\n                   AS \"last_30d!\",\n               COALESCE(sum(amount_paisa), 0)::bigint AS \"all_time!\",\n               count(*) AS \"paid_orders!\"\n        FROM orders\n        WHERE status = 'paid'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "today!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_7d!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "last_30d!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "all_time!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "paid_orders!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c177f5df98fcdb0bcf673fec0319f232b8eee07e2de2765718ab6e27360cad34"
+}

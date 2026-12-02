@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) FILTER (WHERE created_at >= $1) AS \"sent_today!\",\n               count(*) FILTER (WHERE created_at >= now() - interval '7 days') AS \"sent_7d!\",\n               count(*) AS \"sent_30d!\",\n               count(*) FILTER (WHERE accepted_at IS NOT NULL) AS \"accepted_30d!\",\n               count(*) FILTER (WHERE status <> 'offered') AS \"decided_30d!\"\n        FROM deals\n        -- `$1` (today's Asia/Karachi midnight) is always within the last 30 days.\n        WHERE created_at >= now() - interval '30 days'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sent_today!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "sent_7d!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "sent_30d!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "accepted_30d!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "decided_30d!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4008b193bf06cc92794b9fbc5cb570b588bbf56ff79fccc5b67a95bf6a2e1e8c"
+}

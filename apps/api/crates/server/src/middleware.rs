@@ -1,6 +1,8 @@
 //! The HTTP middleware stack shared by every route.
 //!
 //! Order (outermost first):
+//! 0. count the response in memory for the owner console (`analytics::record_request`;
+//!    no I/O)
 //! 1. mark `authorization` / `cookie` / `set-cookie` as sensitive (never logged)
 //! 2. drop client-supplied request ids that are oversized or contain odd characters
 //! 3. set `x-request-id` (UUIDv7) when absent
@@ -15,6 +17,7 @@
 //! 12. request body size limit → 413 problem+json
 
 use std::any::Any;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::BoxError;
@@ -43,14 +46,19 @@ use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::{DefaultOnFailure, DefaultOnRequest, DefaultOnResponse, TraceLayer};
 use tracing::Level;
 
+use crate::analytics::Analytics;
 use crate::config::Config;
 use crate::error::Problem;
 
 pub const X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 
 /// Wraps `router` in the full middleware stack.
-pub fn apply(router: Router, config: &Config) -> anyhow::Result<Router> {
+pub fn apply(router: Router, config: &Config, analytics: Arc<Analytics>) -> anyhow::Result<Router> {
     let stack = ServiceBuilder::new()
+        .layer(axum::middleware::from_fn_with_state(
+            analytics,
+            crate::analytics::record_request,
+        ))
         .layer(SetSensitiveHeadersLayer::new([
             AUTHORIZATION,
             PROXY_AUTHORIZATION,

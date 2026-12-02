@@ -76,7 +76,7 @@ Pehle ka kaam (cloud session):
 | C7 | Campaigns | Campaigns, applications (monthly quota), offer mein convert | ✅ |
 | C8 | Reports + admin | Reports, admin panel, suspend, audit log | ✅ |
 | C9 | Production hardening | Dockerfiles, CSP, e2e tests, prod compose + Caddy, `docs/DEPLOY.md` | ⏳ |
-| C10 | Platform owner console | Sirf owner ka dashboard (email aur password hash env mein): users, kamai (money flow), traffic, activity, logs, system. Traffic ka hisaab halka, taake server na baithe. C9 se pehle banega taake C9 ki security review aur e2e ise bhi cover karein | ⏳ |
+| C10 | Platform owner console | Sirf owner ka dashboard (email aur password hash env mein): users, kamai (money flow), traffic, activity, logs, system. Traffic ka hisaab halka, taake server na baithe. C9 se pehle banega taake C9 ki security review aur e2e ise bhi cover karein | ✅ |
 
 ## Bahar ke kaam (owner ki taraf se)
 

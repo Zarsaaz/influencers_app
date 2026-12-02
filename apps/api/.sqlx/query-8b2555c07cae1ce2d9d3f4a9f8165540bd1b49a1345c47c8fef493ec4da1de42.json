@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT ((paid_at AT TIME ZONE 'UTC') + interval '5 hours')::date AS \"day!\",\n               sum(amount_paisa)::bigint AS \"revenue!\",\n               count(*) AS \"orders!\"\n        FROM orders\n        WHERE status = 'paid' AND paid_at >= $1\n        GROUP BY 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "revenue!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "orders!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8b2555c07cae1ce2d9d3f4a9f8165540bd1b49a1345c47c8fef493ec4da1de42"
+}

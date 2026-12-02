@@ -560,6 +560,17 @@ A private, read-only console for the platform owner, separate from the moderatio
 
 **API (`/api/v1/platform`, owner only):** `POST signin`, `POST signout`, `GET me`, `GET overview`, `GET money?range`, `GET users?range`, `GET traffic?range&granularity`, `GET activity?kind&page`, `GET logs?level&q&page`, `GET system`. Public: `POST /api/v1/t` (page-view beacon).
 
+**As built (C10):**
+- Routes are `/owner/signin` and `/owner`, `/owner/{money,users,traffic,activity,logs,system}` (noindex, `X-Robots-Tag`), guarded by `proxy.ts` (cookie) and a server-side `GET /platform/me`.
+- Sign-in returns `{signed_in, expires_at, idle_timeout_secs}`; signout is 204 even without a session. The audit meta of a sign-in attempt holds the IP (IPv6 as /64), never the email. operationIds use a `platform_` prefix and every schema starts with `Platform`.
+- Activity and logs page with `before` + `limit` (`next_before` is opaque: a time for activity, an entry id for logs) instead of `page`.
+- Counters: an outermost middleware counts per minute × route template × status class (+ 7 latency buckets, latency sum, 429s) in 16 sharded in-memory maps; DAU ids collect in memory from `AuthUser`. Every 60 s one Redis pipeline writes `HINCRBY tr:api:{yyyymmddHHMM}`, `PFADD tr:dau:{yyyymmdd}` (minute keys live 48 h, day keys 72 h); on Redis failure the counts wait in memory (bounded).
+- The beacon is one Lua call (60/min per IP rate limit, `HINCRBY tr:pv:{yyyymmddHH}`, `PFADD tr:uv:{yyyymmdd}` and hourly `tr:uvh:{hour}`); it always returns 204 but keeps the CSRF origin check (403 without `Origin`). Visitor id = 128-bit hex of HMAC(`derive_key(TOKEN_ENCRYPTION_KEY, "dealpakki/visitor/"+date)`, ip|ua).
+- `traffic_rollup` runs every 15 min (not hourly): API minutes at least 5 min old go into `traffic_hourly` (upsert-add), finished page hours into `page` rows and an extra `visitors` kind, today's and yesterday's uniques into `traffic_daily`; `tr:done:*` markers make reruns idempotent. Reads merge Postgres rollups with Redis buckets not yet rolled up (`live: false` when Redis cannot be read). `retention` runs daily. Every job run is recorded in `job_runs` (lock-skipped runs are not).
+- Owner responses are cached in Redis (`tr:cache:*`, 60 s; logs 10 s) and carry an `x-cache: hit|miss` header.
+- The log layer captures WARN/ERROR into a 10k channel with `try_send`, redacts sensitive field names, takes request id/route/method from the span and batch-inserts every 2 s; the writer's own events are not captured (no recursion).
+- Dev note: with `TRUST_PROXY=false` behind the Next dev proxy, every client is `127.0.0.1`, so per-IP sign-in limits are shared locally. In production Caddy forwards to the API with `TRUST_PROXY=true`.
+
 ## 18. Out of scope for v1 (later)
 
 - Escrow (holding deal money; needs SBP licensing advice)

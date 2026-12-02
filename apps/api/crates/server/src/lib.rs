@@ -1,6 +1,7 @@
 //! HTTP API for the DealPakki platform.
 
 pub mod admin;
+pub mod analytics;
 pub mod auth;
 pub mod billing;
 pub mod campaigns;
@@ -13,10 +14,12 @@ pub mod error;
 pub mod extract;
 pub mod instagram;
 pub mod jobs;
+pub mod logs;
 pub mod middleware;
 pub mod moderation;
 pub mod openapi;
 pub mod pagination;
+pub mod platform;
 pub mod rate_limit;
 pub mod repo;
 pub mod routes;
@@ -58,7 +61,7 @@ pub fn router(state: &AppState) -> anyhow::Result<Router> {
             auth::csrf::guard,
         ))
         .with_state(state.clone());
-    middleware::apply(router, &state.config)
+    middleware::apply(router, &state.config, state.analytics.clone())
 }
 
 /// Loads `.env` (then `../.env`) for local development only. Real environments set
@@ -107,6 +110,8 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let state = AppState::new(Arc::clone(&config), db.clone(), redis, mailer)?;
     let app = router(&state)?;
     let jobs = jobs::spawn(&state);
+    analytics::spawn_flusher(&state, jobs.clone());
+    logs::spawn_writer(&state, jobs.clone());
 
     let listener = TcpListener::bind(config.bind_addr)
         .await
