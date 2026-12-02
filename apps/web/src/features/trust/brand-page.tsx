@@ -15,6 +15,7 @@ import { fmtNode } from "@/i18n/format-node";
 import type { BrandReview, Options, PublicBrand } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatCount, formatKarachiDate } from "@/lib/numbers";
+import { safeExternalHref } from "@/lib/safe-url";
 import { useBrand } from "./api";
 import { STAR_ON, StarRow, formatStars, useRatingSummary } from "./rating";
 
@@ -54,6 +55,7 @@ export function BrandPage({ initialBrand, initialOptions }: { initialBrand: Publ
   const t = all.brandPage;
   const query = useBrand(initialBrand.id, initialBrand);
   const b = query.data ?? initialBrand;
+  const websiteHref = safeExternalHref(b?.website);
   const options = useOptions(initialOptions);
   const city = keyLabel(b.city, options.data?.cities, lang);
   const industry = keyLabel(b.industry, options.data?.industries, lang);
@@ -89,9 +91,9 @@ export function BrandPage({ initialBrand, initialOptions }: { initialBrand: Publ
                   <MapPin className="size-4" aria-hidden /> {city}
                 </span>
               )}
-              {b.website && (
+              {websiteHref && b.website && (
                 <a
-                  href={b.website}
+                  href={websiteHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-10 items-center gap-1 underline-offset-4 hover:text-fg hover:underline"

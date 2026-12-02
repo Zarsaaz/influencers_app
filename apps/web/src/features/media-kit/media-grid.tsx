@@ -7,6 +7,7 @@ import { fmt } from "@/i18n/format";
 import type { IgMedia } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatCompact, formatCount } from "@/lib/numbers";
+import { safeExternalHref } from "@/lib/safe-url";
 
 const TYPE_ICON: Record<string, LucideIcon> = {
   VIDEO: Film,
@@ -66,7 +67,7 @@ function MediaTile({ media, fill }: { media: IgMedia; fill: string }) {
   return (
     <li>
       <a
-        href={media.permalink}
+        href={safeExternalHref(media.permalink) ?? undefined}
         target="_blank"
         rel="noopener noreferrer"
         aria-label={label}

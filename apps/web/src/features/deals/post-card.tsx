@@ -10,6 +10,7 @@ import { fmtNode } from "@/i18n/format-node";
 import type { Deal } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatCount, formatKarachiDate, formatKarachiTime } from "@/lib/numbers";
+import { safeExternalHref } from "@/lib/safe-url";
 
 /** "www.instagram.com/reel/C0deAbc123x" for display (the link itself keeps the full URL). */
 function shortUrl(url: string): string {
@@ -38,13 +39,14 @@ export function PostCard({ deal, className }: { deal: Deal; className?: string }
   if (!deal.post_url) return null;
   const m = deal.post_metrics;
   const previous = deal.status === "accepted" && Boolean(deal.revision_note);
+  const postHref = safeExternalHref(deal.post_url) ?? undefined;
   const type = m ? (t.mediaTypes[m.media_type] ?? null) : null;
 
   return (
     <Panel title={previous ? t.lastPostTitle : t.postTitle} className={cn("@container", className)}>
       <div className="flex gap-4 @lg:gap-5">
         <a
-          href={deal.post_url}
+          href={postHref}
           target="_blank"
           rel="noopener noreferrer"
           tabIndex={-1}
@@ -69,7 +71,7 @@ export function PostCard({ deal, className }: { deal: Deal; className?: string }
           </div>
 
           <a
-            href={deal.post_url}
+            href={postHref}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-2 inline-flex max-w-full items-center gap-1.5 font-semibold underline decoration-2 underline-offset-4 hover:text-accent-text"
