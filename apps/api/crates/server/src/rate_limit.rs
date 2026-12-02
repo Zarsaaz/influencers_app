@@ -169,6 +169,15 @@ pub const EMAIL_CHANGE_USER: RateLimitPolicy = RateLimitPolicy {
     on_backend_error: FailureMode::Closed,
 };
 
+/// `DELETE /api/v1/me`: 5 per hour per user (a brand's attempt verifies a password, so
+/// a stolen session can't use it to guess one).
+pub const ACCOUNT_DELETE_USER: RateLimitPolicy = RateLimitPolicy {
+    name: "account_delete_user",
+    max_requests: 5,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
 /// `POST /api/v1/billing/checkout`: 20 per hour per user (each one creates an order).
 pub const CHECKOUT_USER: RateLimitPolicy = RateLimitPolicy {
     name: "checkout_user",
@@ -477,6 +486,7 @@ mod tests {
             INSTAGRAM_START_IP,
             INSTAGRAM_REFRESH_USER,
             EMAIL_CHANGE_USER,
+            ACCOUNT_DELETE_USER,
             CHECKOUT_USER,
             OFFER_BRAND,
             POST_VERIFY_USER,

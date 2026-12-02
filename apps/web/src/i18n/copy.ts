@@ -140,8 +140,16 @@ const en = {
     made: "Made in Pakistan",
     privacy: "Privacy",
     terms: "Terms",
+    deletion: "Data deletion",
     design: "Design system",
     navLabel: "Footer",
+  },
+  /** The homepage after `DELETE /me` (`/?deleted=1`). */
+  deleted: {
+    title: "Your account is deleted.",
+    body: "Your personal details and Instagram data are gone, and you're signed out everywhere. Thanks for giving DealPakki a try.",
+    link: "What was deleted",
+    close: "Close",
   },
   ...appEn,
 };
@@ -275,8 +283,15 @@ const ur: Copy = {
     made: "Made in Pakistan",
     privacy: "Privacy",
     terms: "Terms",
+    deletion: "Data deletion",
     design: "Design system",
     navLabel: "Footer",
+  },
+  deleted: {
+    title: "Aap ka account delete ho gaya.",
+    body: "Aap ki personal details aur Instagram data hata diya gaya hai, aur aap har jagah se sign out ho gaye ho. DealPakki try karne ka shukriya.",
+    link: "Kya delete hua",
+    close: "Band karo",
   },
   ...appUr,
 };

@@ -34,6 +34,7 @@ import { fmt } from "@/i18n/format";
 import type { ReportStatus, UserRef } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatKarachiDate, formatKarachiTime } from "@/lib/numbers";
+import { useLeaveSafeTimeout } from "@/lib/use-leave-safe-timeout";
 import { ADMIN_PER_PAGE, useAdminUser } from "./api";
 
 /* ------------------------------------------------------------------ URL state */
@@ -156,15 +157,16 @@ export function SearchBox({
     }
   }, [value]);
 
+  // Dropped when the admin opens a result first (see useLeaveSafeTimeout).
+  const later = useLeaveSafeTimeout();
   useEffect(() => {
     const next = draft.replace(/\s+/g, " ").trim().slice(0, 100);
     if (next === committed.current) return;
-    const timer = window.setTimeout(() => {
+    return later(() => {
       committed.current = next;
       onCommit(next);
     }, 350);
-    return () => window.clearTimeout(timer);
-  }, [draft, onCommit]);
+  }, [draft, onCommit, later]);
 
   return (
     <form

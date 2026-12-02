@@ -25,7 +25,8 @@ function writeCookie(name: string, value: string) {
 
 /**
  * A session that expired mid-visit sends the user back to sign in, then right back here. A suspended
- * account (the API revokes its sessions) goes to sign-in with the suspended message instead.
+ * account (403 `account_suspended`, which also ends that session) goes to sign-in with the suspended
+ * message instead.
  */
 function onApiError(error: unknown) {
   if (!(error instanceof ApiError)) return;

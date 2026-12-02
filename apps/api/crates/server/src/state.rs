@@ -22,7 +22,7 @@ use crate::analytics::Analytics;
 use crate::auth::SessionStore;
 use crate::auth::oauth_state::OAuthStateStore;
 use crate::auth::password::PasswordHasher;
-use crate::config::{Config, DatabaseConfig, ProviderMode};
+use crate::config::{Config, DatabaseConfig, PaymentMode, ProviderMode};
 use crate::crypto::{self, TokenCipher};
 use crate::platform::session::OwnerSessionStore;
 use crate::rate_limit::RateLimiter;
@@ -227,7 +227,8 @@ pub const MOCK_PAYMENTS_PATH: &str = "/api/v1/dev/payments";
 /// The payment providers, chosen by `PAYMENT_PROVIDER` (SPEC §7):
 /// - `mock`: the mock checkout for every method;
 /// - `live`: JazzCash for `jazzcash`; easypaisa and card are
-///   [`UnavailablePaymentProvider`] slots (503 `provider_unavailable`).
+///   [`UnavailablePaymentProvider`] slots (503 `provider_unavailable`);
+/// - `off`: no provider at all (purchases are closed).
 #[derive(Clone)]
 pub struct PaymentProviders {
     mock: Option<Arc<MockPaymentProvider>>,
@@ -235,6 +236,19 @@ pub struct PaymentProviders {
 }
 
 impl PaymentProviders {
+    /// Off mode: nothing can be bought (every checkout is 503 `provider_unavailable`).
+    pub const fn off() -> Self {
+        Self {
+            mock: None,
+            jazzcash: None,
+        }
+    }
+
+    /// Whether anything can be bought at all (`false` with `PAYMENT_PROVIDER=off`).
+    pub const fn purchases_enabled(&self) -> bool {
+        self.mock.is_some() || self.jazzcash.is_some()
+    }
+
     /// Mock mode: every method goes to `mock`.
     pub fn mock(mock: MockPaymentProvider) -> Self {
         Self {
@@ -306,11 +320,15 @@ pub fn mock_payment_provider(config: &Config) -> anyhow::Result<MockPaymentProvi
 
 fn build_payments(config: &Config) -> anyhow::Result<PaymentProviders> {
     match config.payments.provider {
-        ProviderMode::Mock => {
+        PaymentMode::Off => {
+            tracing::info!("PAYMENT_PROVIDER=off: purchases are closed");
+            Ok(PaymentProviders::off())
+        }
+        PaymentMode::Mock => {
             ensure_mock_allowed(config, "PAYMENT_PROVIDER")?;
             Ok(PaymentProviders::mock(mock_payment_provider(config)?))
         }
-        ProviderMode::Live => {
+        PaymentMode::Live => {
             // Config validation already requires the credentials in live mode.
             let Some(settings) = config.payments.jazzcash.clone() else {
                 bail!(

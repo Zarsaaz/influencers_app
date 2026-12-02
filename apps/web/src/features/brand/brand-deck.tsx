@@ -23,6 +23,7 @@ import { hasCode } from "@/lib/api/problem";
 import type { CreatorCard, Options, Product } from "@/lib/api/types";
 import { formatPkrCompact } from "@/lib/money";
 import { formatCompact, formatPercent } from "@/lib/numbers";
+import { announceLeavingPage } from "@/lib/use-leave-safe-timeout";
 import { offerHref, useCreatorDeck } from "./api";
 import { BandChip, BoostedMark, creatorHref, lowestRate, ThumbStrip } from "./creator-card";
 import type { FilterChange } from "./filter-bar";
@@ -135,7 +136,10 @@ export function BrandDeck({
       setExitDir(dir);
       setPos(pos + 1);
       writePosition(key, pos + 1);
-      if (dir === 1) router.push(offerHref(top.username));
+      if (dir === 1) {
+        announceLeavingPage();
+        router.push(offerHref(top.username));
+      }
     },
     [top, pos, key, router],
   );

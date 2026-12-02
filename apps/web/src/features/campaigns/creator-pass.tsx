@@ -1,10 +1,10 @@
 "use client";
 
 import { ArrowRight, CircleCheck, Rocket } from "lucide-react";
-import Link from "next/link";
 import { usePrefs } from "@/components/providers";
 import { buttonClasses } from "@/components/ui/button";
 import { CREATOR_PASS_HREF } from "@/features/billing/links";
+import { PurchaseLink } from "@/features/billing/purchases";
 import { fmtNode } from "@/i18n/format-node";
 import type { ApplicationQuota, Me, Options, Pass, Product } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
@@ -78,9 +78,9 @@ export function CreatorPassUpsell({
             </p>
             {price && <p className="mt-0.5 text-sm font-semibold">{price}</p>}
           </div>
-          <Link href={CREATOR_PASS_HREF} className={ctaClass}>
+          <PurchaseLink href={CREATOR_PASS_HREF} className={ctaClass}>
             {t.cta} <ArrowRight className="size-4" strokeWidth={2.5} aria-hidden />
-          </Link>
+          </PurchaseLink>
         </div>
       </section>
     );
@@ -109,9 +109,13 @@ export function CreatorPassUpsell({
           ))}
         </ul>
         {price && <p className="mt-4 text-sm font-semibold">{price}</p>}
-        <Link href={CREATOR_PASS_HREF} className={cn(ctaClass, "mt-3 h-11 w-full text-base")}>
+        <PurchaseLink
+          href={CREATOR_PASS_HREF}
+          className={cn(ctaClass, "mt-3 h-11 w-full text-base")}
+          soonClassName="mt-3 w-full justify-center"
+        >
           {t.cta} <ArrowRight className="size-4" strokeWidth={2.5} aria-hidden />
-        </Link>
+        </PurchaseLink>
       </section>
     );
   }
@@ -137,9 +141,9 @@ export function CreatorPassUpsell({
       </ul>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         {price ? <p className="text-sm font-semibold">{price}</p> : <span />}
-        <Link href={CREATOR_PASS_HREF} className={buttonClasses("volt", "sm")}>
+        <PurchaseLink href={CREATOR_PASS_HREF} className={buttonClasses("volt", "sm")} soonClassName="text-muted">
           {t.cta} <ArrowRight className="size-4" strokeWidth={2.5} aria-hidden />
-        </Link>
+        </PurchaseLink>
       </div>
     </section>
   );

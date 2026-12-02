@@ -11,6 +11,7 @@ import { fmt } from "@/i18n/format";
 import type { Options, Product } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatCompact } from "@/lib/numbers";
+import { useLeaveSafeTimeout } from "@/lib/use-leave-safe-timeout";
 import {
   activeFilterCount,
   CLEARED,
@@ -78,12 +79,13 @@ export function FilterBar({
     setSeenQ(filters.q);
     if (normalizeQ(q) !== filters.q) setQ(filters.q);
   }
+  // A search still waiting to apply never outlives the page: a card clicked right after typing wins.
+  const later = useLeaveSafeTimeout();
   useEffect(() => {
     const next = normalizeQ(q);
     if (next === filters.q) return;
-    const id = setTimeout(() => onChange({ q: next }, "replace"), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(id);
-  }, [q, filters.q, onChange]);
+    return later(() => onChange({ q: next }, "replace"), SEARCH_DEBOUNCE_MS);
+  }, [q, filters.q, onChange, later]);
 
   function set<K extends keyof Filters>(key: K, value: Filters[K]) {
     onChange({ q: normalizeQ(q), [key]: value }, "push");

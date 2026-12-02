@@ -77,7 +77,7 @@ export function ActionDialog({
   // The API error the user has typed past (it no longer describes what is in the field).
   const [editedPast, setEditedPast] = useState<unknown>(null);
 
-  useModalDialog(ref, open);
+  useModalDialog(ref, open, onClose);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -105,7 +105,6 @@ export function ActionDialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
       onCancel={(e) => {
         // Escape must not close it mid-request: the result still has to land somewhere.
         if (pending) e.preventDefault();

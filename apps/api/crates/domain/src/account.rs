@@ -1,10 +1,12 @@
-//! Account rules: brand signup, sign-in input, password changes and account status.
+//! Account rules: brand signup, sign-in input, password changes, account status and
+//! account deletion.
 
 use std::fmt;
 use std::str::FromStr;
 
 use crate::email::Email;
 use crate::password::Password;
+use crate::role::Role;
 use crate::text::{CONTROL_CHARS_MESSAGE, has_control_chars, normalize_single_line};
 use crate::validation::ValidationErrors;
 
@@ -15,7 +17,7 @@ pub const BRAND_NAME_MAX_LEN: usize = 80;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AccountStatus {
     Active,
-    /// Sessions revoked, sign-in returns 403 `account_suspended`, hidden from discovery.
+    /// Every request and sign-in returns 403 `account_suspended`; hidden from discovery.
     Suspended,
 }
 
@@ -216,6 +218,62 @@ pub fn parse_email(field: &str, raw: &str) -> Result<Email, ValidationErrors> {
     })
 }
 
+/// What a creator types to confirm `DELETE /me` (they have no password to re-enter).
+pub const DELETE_CONFIRMATION: &str = "DELETE";
+
+/// Untrusted `DELETE /me` input: brands re-enter their password, creators type
+/// [`DELETE_CONFIRMATION`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AccountDeletion {
+    pub password: Option<String>,
+    pub confirm: Option<String>,
+}
+
+/// A deletion request with the right kind of proof for the role. A password still has
+/// to be checked against the stored hash.
+#[derive(Clone, PartialEq, Eq)]
+pub enum DeletionProof {
+    /// Brands (and any role that signs in with a password).
+    Password(String),
+    /// Creators typed the confirmation word.
+    Confirmed,
+}
+
+impl fmt::Debug for DeletionProof {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Password(_) => f.write_str("Password(<redacted>)"),
+            Self::Confirmed => f.write_str("Confirmed"),
+        }
+    }
+}
+
+impl AccountDeletion {
+    /// Brands need a non-empty `password` (never trimmed); creators need `confirm` to
+    /// be exactly `DELETE` (surrounding spaces are ignored, case is not).
+    pub fn validate(self, role: Role) -> Result<DeletionProof, ValidationErrors> {
+        let mut errors = ValidationErrors::new();
+        if role.uses_password() {
+            match self.password {
+                Some(password) if !password.is_empty() => {
+                    return Ok(DeletionProof::Password(password));
+                }
+                _ => errors.push("password", "Enter your password to delete your account."),
+            }
+        } else if self.confirm.as_deref().map(str::trim) == Some(DELETE_CONFIRMATION) {
+            return Ok(DeletionProof::Confirmed);
+        } else {
+            errors.push(
+                "confirm",
+                format!(
+                    "Type {DELETE_CONFIRMATION} to confirm that you want to delete your account."
+                ),
+            );
+        }
+        Err(errors)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,6 +417,44 @@ mod tests {
         assert_eq!(
             errors.message_for("email"),
             Some("Enter a valid email address.")
+        );
+    }
+
+    #[test]
+    fn account_deletion_needs_the_password_or_the_confirmation_word() {
+        let brand = |password: Option<&str>| {
+            AccountDeletion {
+                password: password.map(str::to_owned),
+                confirm: Some("DELETE".into()),
+            }
+            .validate(Role::Brand)
+        };
+        assert_eq!(
+            brand(Some(" pass word ")),
+            Ok(DeletionProof::Password(" pass word ".into())),
+            "never trimmed"
+        );
+        for missing in [None, Some("")] {
+            let errors = brand(missing).unwrap_err();
+            assert_eq!(errors.iter().next().unwrap().field, "password");
+        }
+
+        let creator = |confirm: Option<&str>| {
+            AccountDeletion {
+                password: Some("ignored".into()),
+                confirm: confirm.map(str::to_owned),
+            }
+            .validate(Role::Creator)
+        };
+        assert_eq!(creator(Some("DELETE")), Ok(DeletionProof::Confirmed));
+        assert_eq!(creator(Some("  DELETE ")), Ok(DeletionProof::Confirmed));
+        for wrong in [None, Some(""), Some("delete"), Some("DELETE ME")] {
+            let errors = creator(wrong).unwrap_err();
+            assert_eq!(errors.iter().next().unwrap().field, "confirm");
+        }
+        assert_eq!(
+            format!("{:?}", DeletionProof::Password("secret".into())),
+            "Password(<redacted>)"
         );
     }
 }

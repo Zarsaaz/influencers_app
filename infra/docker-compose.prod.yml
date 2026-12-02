@@ -149,6 +149,8 @@ services:
       args:
         # Baked into the build (canonical URLs, Open Graph).
         NEXT_PUBLIC_SITE_URL: ${APP_BASE_URL:-https://${DOMAIN:?set DOMAIN in .env.production}}
+        # Contact address on the legal pages and billing (empty = support@dealpakki.pk).
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-support@dealpakki.pk}
         API_INTERNAL_URL: http://api:8080
     restart: unless-stopped
     environment:

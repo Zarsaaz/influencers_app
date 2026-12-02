@@ -244,6 +244,8 @@ async fn summary_lists_what_the_caller_can_buy(db: PgPool) {
         .collect();
     assert_eq!(ids, ["creator_pass"]);
 
+    assert_eq!(body["purchases_enabled"], true, "mock mode sells");
+
     let admin = app.admin().await;
     assert_eq!(summary(&app, &admin.token).await["products"], json!([]));
     app.get("/api/v1/billing/summary")
@@ -832,4 +834,105 @@ async fn live_mode_routes_methods_to_providers(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(provider, "jazzcash");
+}
+
+// ---------------------------------------------------------------- PAYMENT_PROVIDER=off
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn payments_off_closes_every_checkout(db: PgPool) {
+    // Allowed when deployed, without any JazzCash settings (the mock Instagram used by
+    // the test helpers is what needs ALLOW_MOCK_PROVIDERS here).
+    let config = deployed_config(
+        "production",
+        &[
+            ("PAYMENT_PROVIDER", "off"),
+            ("INSTAGRAM_PROVIDER", "mock"),
+            ("ALLOW_MOCK_PROVIDERS", "true"),
+        ],
+    );
+    let app = spawn_app_with_config(db.clone(), config).await;
+    assert!(!app.state.payments.purchases_enabled());
+    let brand = app.verified_brand("off").await;
+
+    // The summary still lists balance, passes and products, with purchases closed.
+    let body = summary(&app, &brand.token).await;
+    assert_eq!(body["purchases_enabled"], false);
+    assert_eq!(body["products"].as_array().unwrap().len(), 3);
+
+    for method in ["jazzcash", "easypaisa", "card"] {
+        let res = app.checkout(&brand.token, "spark_5", method).await;
+        res.assert_problem(StatusCode::SERVICE_UNAVAILABLE, "provider_unavailable");
+        assert!(
+            res.json()["detail"]
+                .as_str()
+                .is_some_and(|d| d.contains("coming soon")),
+            "{method}"
+        );
+    }
+    // Input rules still come first.
+    app.checkout(&brand.token, "spark_99", "jazzcash")
+        .await
+        .assert_problem(StatusCode::UNPROCESSABLE_ENTITY, "validation_failed");
+    assert_eq!(app.count("SELECT count(*) FROM orders").await, 0);
+
+    // No payment pages or returns either.
+    let order = Uuid::now_v7();
+    app.get(&format!("/api/v1/dev/payments/{order}"))
+        .await
+        .assert_problem(StatusCode::NOT_FOUND, "not_found");
+    app.post_form(
+        "/api/v1/payments/jazzcash/return",
+        &[("ppmpf_1".into(), order.to_string())],
+    )
+    .await
+    .assert_problem(StatusCode::NOT_FOUND, "not_found");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn payments_off_keeps_history_admin_grants_and_old_orders(db: PgPool) {
+    let config = common::test_config_with(&common::redis_url(), &[("PAYMENT_PROVIDER", "off")]);
+    let app = spawn_app_with_config(db, config).await;
+    let brand = app.verified_brand("off-history").await;
+    // An order left pending from before payments were switched off.
+    let old_order = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO orders (id, user_id, product, amount_paisa, method, provider, status, created_at)
+         VALUES ($1, $2, 'spark_5', 49900, 'jazzcash', 'jazzcash', 'pending', now() - interval '2 days')",
+    )
+    .bind(old_order)
+    .bind(brand.user_id)
+    .execute(&app.db)
+    .await
+    .unwrap();
+
+    // The reconcile job leaves it alone (it may have been paid).
+    let report = server::jobs::run(&app.state, server::jobs::Job::PaymentReconcile)
+        .await
+        .unwrap();
+    assert_eq!(report.processed, 0);
+    assert_eq!(app.order_status(old_order).await, "pending");
+
+    // Admins can still grant Sparks, and the history stays readable.
+    let admin = app.admin().await;
+    let res = app
+        .call(
+            ApiRequest::post(&format!("/api/v1/admin/users/{}/sparks", brand.user_id))
+                .cookie(&admin.token)
+                .json(&json!({"delta": 5, "note": "Launch gift while payments are off"})),
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&res.body)
+    );
+    let body = summary(&app, &brand.token).await;
+    assert_eq!(body["sparks"], 5);
+    assert_eq!(body["purchases_enabled"], false);
+    let ledger = get_json(&app, &brand.token, "/api/v1/billing/ledger").await;
+    assert_eq!(ledger["total"], 1);
+    let orders = get_json(&app, &brand.token, "/api/v1/billing/orders").await;
+    assert_eq!(orders["total"], 1);
+    assert_eq!(app.sparks(brand.user_id).await, 5);
 }

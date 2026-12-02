@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 import { formatKarachiDate } from "@/lib/numbers";
 import { useNow } from "@/lib/use-now";
 import { activePass, daysLeft } from "./api";
+import { SoonChip } from "./purchases";
 
 const formatSparks = (n: number) => Math.round(n).toLocaleString("en-PK");
 
@@ -50,11 +51,14 @@ export function SparksBox({ sparks, className }: { sparks: number; className?: s
 export function PassPanel({
   kind,
   passes,
+  purchasesEnabled = true,
   onChoose,
   className,
 }: {
   kind: PassKind;
   passes: Pass[];
+  /** While purchases are closed, the buy and extend buttons give way to "opens soon". */
+  purchasesEnabled?: boolean;
   onChoose: () => void;
   className?: string;
 }) {
@@ -89,17 +93,23 @@ export function PassPanel({
               </span>
             )}
           </p>
-          <button type="button" onClick={onChoose} className={buttonClasses("outline", "sm", "mt-5")}>
-            {fmt(t.extendPass, { name })}
-          </button>
+          {purchasesEnabled && (
+            <button type="button" onClick={onChoose} className={buttonClasses("outline", "sm", "mt-5")}>
+              {fmt(t.extendPass, { name })}
+            </button>
+          )}
         </>
       ) : (
         <>
           <p className="mt-3 text-sm font-semibold">{t.noPass}</p>
           <p className="mt-1 text-sm leading-relaxed text-muted">{t.noPassBody[kind]}</p>
-          <button type="button" onClick={onChoose} className={buttonClasses("outline", "sm", "mt-5")}>
-            {fmt(t.choosePass, { name })}
-          </button>
+          {purchasesEnabled ? (
+            <button type="button" onClick={onChoose} className={buttonClasses("outline", "sm", "mt-5")}>
+              {fmt(t.choosePass, { name })}
+            </button>
+          ) : (
+            <SoonChip label={t.soon.chip} className="mt-5 text-muted" />
+          )}
         </>
       )}
     </Panel>

@@ -78,7 +78,7 @@ function ReportDialog({ target, onClose }: { target: ReportTarget & { userId: st
   const pending = mutation.isPending;
   const vars = { name: target.name };
 
-  useModalDialog(ref);
+  useModalDialog(ref, true, onClose);
 
   function close() {
     if (!pending) onClose();
@@ -123,7 +123,6 @@ function ReportDialog({ target, onClose }: { target: ReportTarget & { userId: st
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
       onCancel={(e) => {
         if (pending) e.preventDefault();
       }}

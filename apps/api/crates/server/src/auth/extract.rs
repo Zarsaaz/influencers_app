@@ -22,11 +22,17 @@ use crate::state::AppState;
 
 /// The signed-in account behind a valid `dp_session` cookie.
 ///
-/// Rejections: 401 `unauthenticated` (no, unknown, expired or revoked session), 403
-/// `account_suspended`, 503 `service_unavailable` (session store down: fail closed).
+/// Rejections: 401 `unauthenticated` (no, unknown, expired or revoked session, or an
+/// anonymized account), 403 `account_suspended`, 503 `service_unavailable` (session
+/// store down: fail closed).
 ///
 /// A session created before `users.sessions_valid_after` (set when every session of
 /// the account is revoked) is deleted and refused, even if Redis still has it.
+///
+/// Suspension does not revoke sessions: a still-valid session of a suspended account
+/// gets 403 `account_suspended` (so the browser can say why) and is deleted on the
+/// spot, so each open session sees the notice once. Unsuspending revokes every older
+/// session, so none of them can come back.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AuthUser {
     pub id: Uuid,
@@ -83,10 +89,12 @@ impl FromRequestParts<AppState> for AuthUser {
             state.sessions.destroy(&session.key, Some(user_id)).await?;
             return Err(AppError::Unauthenticated);
         }
+        // Only a session that is valid in every other respect learns about the
+        // suspension (a session revoked by a password reset stays a plain 401).
         let status: AccountStatus = account.status.parse().map_err(anyhow::Error::msg)?;
         if status == AccountStatus::Suspended {
-            // Suspension revokes sessions; this catches any that slipped through.
-            state.sessions.revoke_all(user_id).await?;
+            tracing::info!(user_id = %user_id, "refusing a session of a suspended account");
+            state.sessions.destroy(&session.key, Some(user_id)).await?;
             return Err(AppError::Forbidden(Forbidden::AccountSuspended));
         }
         let role: Role = account.role.parse().map_err(anyhow::Error::new)?;

@@ -167,6 +167,7 @@ async fn openapi_document_is_served(db: PgPool) {
         "CreatorCard",
         "Page_CreatorCard",
         "BillingSummary",
+        "DeleteAccountRequest",
         "CheckoutRequest",
         "CheckoutResponse",
         "CheckoutAction",

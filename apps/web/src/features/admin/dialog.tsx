@@ -47,7 +47,7 @@ export function AdminDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
-  useModalDialog(ref);
+  useModalDialog(ref, true, onClose);
 
   function close() {
     if (!pending) onClose();
@@ -62,7 +62,6 @@ export function AdminDialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
       onCancel={(e) => {
         if (pending) e.preventDefault();
       }}

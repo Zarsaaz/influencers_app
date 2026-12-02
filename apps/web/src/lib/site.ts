@@ -7,6 +7,8 @@ export const site = {
   description:
     "Pakistan's marketplace for micro-creators (2k–50k followers) and the brands that need them. Verified stats, clear offers, on-time pay.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  /** Where people write for help, privacy requests and data deletion (build time). */
+  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@dealpakki.pk",
 } as const;
 
 export type Lang = "ur" | "en";

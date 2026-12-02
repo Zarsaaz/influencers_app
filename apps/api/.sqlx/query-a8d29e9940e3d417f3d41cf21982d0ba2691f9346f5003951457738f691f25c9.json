@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT u.id AS user_id, i.username::text AS \"username!\", c.display_name, c.paid_only\n        FROM instagram_accounts i\n        JOIN users u ON u.id = i.user_id\n        JOIN creator_profiles c ON c.user_id = u.id\n        WHERE i.username = $1::text::citext\n          AND u.role = 'creator'\n          AND u.status = 'active'\n          AND u.deleted_at IS NULL\n          AND c.onboarded_at IS NOT NULL\n        ",
+  "query": "\n        SELECT u.id AS user_id, i.username::text AS \"username!\", c.display_name, c.paid_only\n        FROM instagram_accounts i\n        JOIN users u ON u.id = i.user_id\n        JOIN creator_profiles c ON c.user_id = u.id\n        WHERE i.username = $1::text::citext\n          AND u.role = 'creator'\n          AND u.status = 'active'\n          AND u.deleted_at IS NULL\n          AND c.onboarded_at IS NOT NULL\n        FOR SHARE OF u\n        ",
   "describe": {
     "columns": [
       {
@@ -55,5 +55,5 @@
       false
     ]
   },
-  "hash": "208f1ca2a0b50d0c57e4f4cb96663ac0eb3be60e2b22118cc619d489d4684dea"
+  "hash": "a8d29e9940e3d417f3d41cf21982d0ba2691f9346f5003951457738f691f25c9"
 }

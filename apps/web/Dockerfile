@@ -8,6 +8,8 @@
 #
 # Build args (baked in at build time):
 #   NEXT_PUBLIC_SITE_URL  public https URL of the site (canonical links, Open Graph). Required.
+#   NEXT_PUBLIC_SUPPORT_EMAIL  contact address on the legal and billing pages
+#                         (default support@dealpakki.pk).
 #   API_INTERNAL_URL      where the Next.js /api/* rewrite points (default http://api:8080).
 #                         In production Caddy sends /api/* to the API directly, so this
 #                         is only a fallback.
@@ -35,9 +37,11 @@ RUN --mount=type=cache,id=dealpakki-pnpm-store,target=/pnpm/store \
 # ---- builder: next build -> .next/standalone ----
 FROM deps AS builder
 ARG NEXT_PUBLIC_SITE_URL
+ARG NEXT_PUBLIC_SUPPORT_EMAIL=support@dealpakki.pk
 ARG API_INTERNAL_URL=http://api:8080
 ENV NODE_ENV=production \
     NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} \
+    NEXT_PUBLIC_SUPPORT_EMAIL=${NEXT_PUBLIC_SUPPORT_EMAIL} \
     API_INTERNAL_URL=${API_INTERNAL_URL}
 RUN test -n "$NEXT_PUBLIC_SITE_URL" \
     || { echo "error: pass --build-arg NEXT_PUBLIC_SITE_URL=https://<your domain>" >&2; exit 1; }

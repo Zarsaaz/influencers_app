@@ -21,6 +21,7 @@ import { fmtNode } from "@/i18n/format-node";
 import type { Campaign, CampaignPage, MyApplication, MyApplications, Options } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatKarachiDate } from "@/lib/numbers";
+import { useLeaveSafeTimeout } from "@/lib/use-leave-safe-timeout";
 import { MY_APPLICATIONS_PER_PAGE, useCampaigns, useMyApplications } from "./api";
 import { activeCreatorPass, creatorPassProduct } from "./creator-pass";
 import {
@@ -294,12 +295,13 @@ function CampaignFilterBar({
     setSeenQ(filters.q);
     if (normalizeQ(q) !== filters.q) setQ(filters.q);
   }
+  // Dropped when the user opens a campaign first (see useLeaveSafeTimeout).
+  const later = useLeaveSafeTimeout();
   useEffect(() => {
     const next = normalizeQ(q);
     if (next === filters.q) return;
-    const id = setTimeout(() => onChange({ q: next }, "replace"), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(id);
-  }, [q, filters.q, onChange]);
+    return later(() => onChange({ q: next }, "replace"), SEARCH_DEBOUNCE_MS);
+  }, [q, filters.q, onChange, later]);
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

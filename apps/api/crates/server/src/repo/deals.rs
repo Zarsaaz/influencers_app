@@ -6,7 +6,10 @@ use sqlx::{PgConnection, PgExecutor};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-/// A creator an offer can go to: active, onboarded, not deleted.
+/// A creator an offer can go to: active, onboarded, not deleted. The lookups below lock
+/// the creator's `users` row (`FOR SHARE`) for the caller's transaction, so a
+/// concurrent account deletion (which locks it `FOR UPDATE` and then checks for open
+/// deals) either waits for the offer and sees it, or wins and the offer finds no one.
 #[derive(Debug, Clone)]
 pub struct OfferTarget {
     pub user_id: Uuid,
@@ -31,6 +34,7 @@ pub async fn offer_target<'e>(
           AND u.status = 'active'
           AND u.deleted_at IS NULL
           AND c.onboarded_at IS NOT NULL
+        FOR SHARE OF u
         "#,
         username,
     )
@@ -55,6 +59,7 @@ pub async fn offer_target_by_id<'e>(
           AND u.status = 'active'
           AND u.deleted_at IS NULL
           AND c.onboarded_at IS NOT NULL
+        FOR SHARE OF u
         "#,
         user_id,
     )

@@ -1,13 +1,13 @@
-//! `/api/v1/me*`: the signed-in account (SPEC §9): `GET /me`, password change, brand
-//! profile editing, and for creators profile editing, email, Instagram refresh and
-//! dashboard stats.
+//! `/api/v1/me*`: the signed-in account (SPEC §9): `GET /me`, password change, account
+//! deletion, brand profile editing, and for creators profile editing, email, Instagram
+//! refresh and dashboard stats.
 
 use std::time::Duration;
 
 use axum::extract::State;
 use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderName, HeaderValue, StatusCode};
-use domain::account::{PasswordChange, parse_email};
+use domain::account::{AccountDeletion, DeletionProof, PasswordChange, parse_email};
 use domain::brand::BrandProfilePatch;
 use domain::calendar::{karachi_date, karachi_midnight, month_key, recent_month_starts};
 use domain::creator::CreatorProfilePatch;
@@ -23,7 +23,8 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
-use crate::auth::session::{revocation_instant, session_cookie};
+use crate::accounts;
+use crate::auth::session::{clear_session_cookie, revocation_instant, session_cookie};
 use crate::auth::token::OpaqueToken;
 use crate::auth::{AuthUser, BrandUser, CreatorUser};
 use crate::emails::{self, EmailContext};
@@ -42,7 +43,7 @@ const REFRESH_TIMEOUT: Duration = Duration::from_mins(1);
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(get_me))
+        .routes(routes!(get_me, delete_account))
         .routes(routes!(change_password))
         .routes(routes!(update_creator_profile))
         .routes(routes!(update_brand_profile))
@@ -134,6 +135,85 @@ pub async fn load_me(db: &PgPool, user_id: Uuid) -> Result<Me, AppError> {
 )]
 pub async fn get_me(State(state): State<AppState>, user: AuthUser) -> Result<Json<Me>, AppError> {
     Ok(Json(load_me(&state.db, user.id).await?))
+}
+
+// ---------------------------------------------------------------- DELETE /me
+
+/// Proof that the account owner wants it gone: brands send their `password`, creators
+/// send `confirm: "DELETE"`.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct DeleteAccountRequest {
+    /// Brands: the current password.
+    #[serde(default)]
+    #[schema(format = Password)]
+    pub password: Option<String>,
+    /// Creators: the word `DELETE`.
+    #[serde(default)]
+    #[schema(example = "DELETE")]
+    pub confirm: Option<String>,
+}
+
+/// Delete the account (brands and creators).
+///
+/// Anonymizes it for good: the email, password and the profile's personal details are
+/// removed, and so is all Instagram data (the connected account and its token, recent
+/// posts and daily stats). The brand's open campaigns close. Deals, messages, reviews,
+/// orders and the Sparks ledger stay for the other party, who sees "Deleted account"
+/// (or "Deleted brand"). Every session ends and the cookie is cleared. A later
+/// Instagram login with the same account starts a fresh creator account.
+///
+/// Brands confirm with their `password` (wrong → 422 with a `password` field error,
+/// like a password change); creators with `confirm: "DELETE"`. Open deals (offered,
+/// accepted, submitted, approved, paid or disputed) → 409 `active_deals`.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/me",
+    tag = "me",
+    security(("session" = [])),
+    request_body = DeleteAccountRequest,
+    responses(
+        (status = 204, description = "Deleted; signed out everywhere",
+            headers(("Set-Cookie" = String, description = "Expires the `dp_session` cookie"))),
+        (status = 400, description = "Malformed JSON", body = Problem, content_type = "application/problem+json"),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (admins), `account_suspended` or `bad_origin`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`active_deals`: finish or close the open deals first", body = Problem, content_type = "application/problem+json"),
+        (status = 415, description = "Body is not `application/json`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Missing or wrong `password` (brands) or `confirm` (creators); see `errors`", body = Problem, content_type = "application/problem+json"),
+        (status = 429, description = "Too many attempts (5/hour per user)", body = Problem, content_type = "application/problem+json",
+            headers(("Retry-After" = u64, description = "Seconds until the client may retry"))),
+        (status = 503, description = "Session store or rate limiter unavailable, or password hashing busy (nothing changed)", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn delete_account(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(body): Json<DeleteAccountRequest>,
+) -> Result<(StatusCode, [(HeaderName, HeaderValue); 1]), AppError> {
+    // Admins are removed by another admin, not by themselves.
+    if user.role == Role::Admin {
+        return Err(AppError::Forbidden(Forbidden::NotAllowed));
+    }
+    state
+        .rate_limiter
+        .enforce(&rate_limit::ACCOUNT_DELETE_USER, &user.id.to_string())
+        .await?;
+    let proof = AccountDeletion {
+        password: body.password,
+        confirm: body.confirm,
+    }
+    .validate(user.role)?;
+    if let DeletionProof::Password(password) = proof {
+        let stored = repo::users::password_hash(&state.db, user.id).await?;
+        if !state.passwords.verify(password, stored).await? {
+            let mut errors = ValidationErrors::new();
+            errors.push("password", "Your password is incorrect.");
+            return Err(errors.into());
+        }
+    }
+    accounts::delete_account(&state, &user).await?;
+    let cookie = clear_session_cookie(state.config.app_env.secure_cookies());
+    Ok((StatusCode::NO_CONTENT, [(SET_COOKIE, cookie)]))
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]

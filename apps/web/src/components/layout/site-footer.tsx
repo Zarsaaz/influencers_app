@@ -14,12 +14,15 @@ export function SiteFooter() {
           <Link href="/design" className="hover:text-fg hover:underline">
             {t.design}
           </Link>
-          <a href="#" className="hover:text-fg hover:underline">
+          <Link href="/privacy" className="hover:text-fg hover:underline">
             {t.privacy}
-          </a>
-          <a href="#" className="hover:text-fg hover:underline">
+          </Link>
+          <Link href="/terms" className="hover:text-fg hover:underline">
             {t.terms}
-          </a>
+          </Link>
+          <Link href="/data-deletion" className="hover:text-fg hover:underline">
+            {t.deletion}
+          </Link>
           <span>{t.made}</span>
           <span>
             © {new Date().getFullYear()} {site.name}

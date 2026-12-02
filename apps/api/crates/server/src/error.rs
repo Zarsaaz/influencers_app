@@ -197,6 +197,9 @@ pub enum Conflict {
     /// `insufficient_sparks` (409): an admin adjustment would take the balance below
     /// zero.
     BalanceTooLow,
+    /// `active_deals`: `DELETE /me` while the account still has open deals (offered,
+    /// accepted, submitted, approved, paid or disputed).
+    ActiveDeals,
 }
 
 impl Conflict {
@@ -215,6 +218,7 @@ impl Conflict {
             Self::BalanceTooLow => "insufficient_sparks",
             Self::AlreadyReviewed => "already_reviewed",
             Self::AlreadyApplied => "already_applied",
+            Self::ActiveDeals => "active_deals",
         }
     }
 
@@ -245,6 +249,9 @@ impl Conflict {
             Self::AdminTarget => "Admin accounts can't be suspended here.",
             Self::BalanceTooLow => {
                 "That would take the Sparks balance below zero. Remove fewer Sparks."
+            }
+            Self::ActiveDeals => {
+                "You still have open deals (offers waiting for a reply, deals in progress, awaiting payment or in dispute). Finish, withdraw, decline or cancel them first, then delete your account."
             }
         }
     }
@@ -310,6 +317,10 @@ pub enum AppError {
     /// The chosen payment method has no provider yet (503 `provider_unavailable`).
     #[error("payment provider unavailable")]
     ProviderUnavailable,
+    /// Purchases are switched off (`PAYMENT_PROVIDER=off`): 503 `provider_unavailable`
+    /// for every method.
+    #[error("purchases are switched off")]
+    PurchasesOff,
     /// Instagram could not be asked right now, e.g. to verify a post (503
     /// `provider_unavailable`).
     #[error("instagram unavailable: {0}")]
@@ -341,6 +352,7 @@ impl AppError {
             Self::Unavailable(_)
             | Self::Busy(_)
             | Self::ProviderUnavailable
+            | Self::PurchasesOff
             | Self::InstagramUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -395,6 +407,11 @@ impl AppError {
                 "provider_unavailable",
                 "This payment method is not available yet. Please choose another one.",
             ),
+            Self::PurchasesOff => Problem::new(
+                status,
+                "provider_unavailable",
+                "Purchases aren't open yet. Payments are coming soon.",
+            ),
             Self::QuotaExceeded { limit, resets_on } => {
                 let upsell = if *limit < domain::campaign::PASS_MONTHLY_APPLICATIONS {
                     format!(
@@ -434,7 +451,10 @@ impl IntoResponse for AppError {
         if status.is_server_error()
             && !matches!(
                 self,
-                Self::ProviderUnavailable | Self::InstagramUnavailable(_) | Self::Busy(_)
+                Self::ProviderUnavailable
+                    | Self::PurchasesOff
+                    | Self::InstagramUnavailable(_)
+                    | Self::Busy(_)
             )
         {
             // Logged inside the request span, so the entry carries the request id.
@@ -572,6 +592,11 @@ mod tests {
                 "provider_unavailable",
             ),
             (
+                AppError::PurchasesOff,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "provider_unavailable",
+            ),
+            (
                 AppError::Conflict(Conflict::InvalidState),
                 StatusCode::CONFLICT,
                 "invalid_state",
@@ -623,6 +648,7 @@ mod tests {
             (Conflict::AccountState, "invalid_state"),
             (Conflict::AdminTarget, "invalid_state"),
             (Conflict::BalanceTooLow, "insufficient_sparks"),
+            (Conflict::ActiveDeals, "active_deals"),
         ] {
             let (status, _, body) = render(AppError::Conflict(error)).await;
             assert_eq!(status, StatusCode::CONFLICT, "{code}");

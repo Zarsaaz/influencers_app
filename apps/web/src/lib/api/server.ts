@@ -35,7 +35,7 @@ const serverApi = createClient<paths>({ baseUrl: API_INTERNAL_URL });
 export type MeResult =
   | { status: "ok"; me: Me }
   | { status: "signed-out" }
-  /** 403 `account_suspended`: an admin suspended the account (the API revokes the session too). */
+  /** 403 `account_suspended`: an admin suspended the account (the API ends this session as it answers). */
   | { status: "suspended" }
   | { status: "unavailable"; httpStatus: number };
 

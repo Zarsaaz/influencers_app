@@ -172,11 +172,14 @@ async fn admin_endpoints_need_an_admin(db: PgPool) {
 // ---------------------------------------------------------------- suspension
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn suspending_a_creator_revokes_sessions_and_hides_them(db: PgPool) {
+async fn suspending_a_creator_locks_them_out_and_hides_them(db: PgPool) {
     let app = spawn_app(db).await;
     let admin = app.admin().await;
     let brand = app.brand_with_sparks("brand", 2).await;
     let creator = app.onboarded_creator(0).await;
+    // A second device that stays untouched while the account is suspended.
+    let other_device = app.creator(0).await;
+    assert_eq!(other_device.user_id, creator.user_id);
     let profile_uri = format!("/api/v1/creators/{}", creator.username);
     let listed = |page: &Value| {
         page["items"]
@@ -198,7 +201,11 @@ async fn suspending_a_creator_revokes_sessions_and_hides_them(db: PgPool) {
     assert_eq!(user["role"], "creator");
     assert_eq!(user["display"], creator.username.as_str());
 
-    // Their session is gone, and Instagram sign-in is refused.
+    // The open session learns why it stops working (once: it is ended on the spot),
+    // and Instagram sign-in is refused.
+    app.me(&creator.token)
+        .await
+        .assert_problem(StatusCode::FORBIDDEN, "account_suspended");
     app.me(&creator.token)
         .await
         .assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");
@@ -238,8 +245,13 @@ async fn suspending_a_creator_revokes_sessions_and_hides_them(db: PgPool) {
     )
     .await)));
     ok(&admin_get(&app, &brand.token, &profile_uri).await);
+    // Sessions from before the unsuspension never come back; signing in works again.
+    app.me(&other_device.token)
+        .await
+        .assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");
     let again = app.creator(0).await;
     assert_eq!(again.user_id, creator.user_id);
+    assert_eq!(app.me(&again.token).await.status, StatusCode::OK);
 
     assert_eq!(
         audit(&app)
@@ -281,7 +293,14 @@ async fn suspending_a_brand_blocks_sign_in_and_hides_its_campaigns(db: PgPool) {
     assert_eq!(campaign_ids(&list), [campaign.to_string()]);
 
     ok(&suspend(&app, &admin, brand.user_id).await);
-    // The existing cookie stops working; signing in is refused.
+    // The existing cookie stops working, with the reason; signing in is refused.
+    let res = app.me(&brand.token).await;
+    res.assert_problem(StatusCode::FORBIDDEN, "account_suspended");
+    assert!(
+        res.json()["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("suspended"))
+    );
     app.me(&brand.token)
         .await
         .assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");

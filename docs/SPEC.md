@@ -22,7 +22,7 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
 - **Admin:** email + password, created by the `server create-admin --email … --password …` CLI. No public signup.
 - **Statuses:**
   - `active`
-  - `suspended`: all sessions are revoked, sign-in returns 403 `account_suspended`, and the user is hidden from discovery and public profiles (404).
+  - `suspended`: each request on an open session gets 403 `account_suspended` and that session ends (so every device sees the notice once); sign-in returns 403 `account_suspended`; the user is hidden from discovery and public profiles (404). Unsuspending revokes every earlier session (`sessions_valid_after`).
 - **Onboarding:** a creator is onboarded once `creator_profiles.onboarded_at` is set (niche, city and at least one rate, or `paid_only = false`). `Me.onboarding_complete` is `true` for brands and admins.
 
 ## 2. Sessions and security
@@ -37,7 +37,7 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
 - **CSRF:** every non-GET `/api/v1/*` request (except provider callbacks and the dev-only mock pages) must carry an `Origin` (or `Referer`) equal to `APP_BASE_URL`, otherwise 403 `bad_origin`.
 - **Passwords:** argon2id, 10–128 characters, rejected if they appear in a small embedded common-password list. Passwords are never trimmed; a single repeated character counts as common. Unknown emails are still checked against a dummy hash, so timing does not reveal which emails exist.
 - **Password change:** a wrong `current_password` returns 422 `validation_failed` with a `current_password` field error (not 401, which would look like an expired session).
-- **Suspended user with a live session:** any authenticated request returns 403 `account_suspended`, and all of that user's sessions are revoked.
+- **Suspended user with a live session:** any authenticated request returns 403 `account_suspended` and that session is deleted (a session already revoked for another reason stays a plain 401).
 - **Email tokens** (verify/reset):
   - 32 random bytes; only the SHA-256 hash is stored
   - single use
@@ -48,7 +48,7 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
 - **CSRF scope:** the origin check also wraps unknown routes, so a POST without `Origin` to a missing path returns 403 `bad_origin`, not 404.
 - **Security hardening (C9, from the security audit):**
   - Every argon2 hash/verify (signup, sign-in incl. the dummy verify, password change, reset, owner sign-in) runs behind a per-process semaphore (`ARGON2_MAX_CONCURRENCY`, default 3) in `spawn_blocking`; waiting more than 2 s → 503 `service_unavailable` with `Retry-After: 1`. `reset-password` looks the token up before hashing, so a bogus token costs no argon2 work.
-  - `users.sessions_valid_after` is set whenever all sessions are revoked (reset, password change, suspension, create-admin reset); `AuthUser` rejects older sessions even if Redis lost the `user_sess` set.
+  - `users.sessions_valid_after` is set whenever all sessions are revoked (reset, password change, unsuspension, account deletion, create-admin reset); `AuthUser` rejects older sessions even if Redis lost the `user_sess` set.
   - Admin sessions: 2 h idle, 12 h absolute. TOTP for admins is future work.
   - In staging/production the client's `X-Request-Id` is ignored and a fresh id is generated.
   - `sanitize_next` (API) and `safeNext` (web) reject dot segments, `//`, encoded `.`/`/`/`\`, backslashes and control characters.
@@ -72,6 +72,7 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   | Campaign creation | 10 / day per brand |
   | Campaign applications | 30 / hour per creator (plus the monthly quota) |
   | Reports | 10 / day per user |
+  | Account deletion (`DELETE /me`) | 5 / hour per user |
   | Chat | 30 / min per user |
   | Offer creation | 20 / hour per brand |
   | Instagram refresh | 1 / 10 min per user |
@@ -270,6 +271,7 @@ Prices are in paisa. **The owner still has to confirm them.**
   - Both ledger rows from an order (`purchase`, `pass_grant`) reference `('order', order_id)`, unique per reason. Extending a pass moves `ends_at` by 30 days and clears `reminded_at`.
   - `GET /billing/orders/{id}` returns the caller's order (the web polls it after the redirect). An unknown product or method gives 422; a product the role may not buy gives 403.
   - Notifications are written for `order_paid` and `pass_expiring`.
+- **`PAYMENT_PROVIDER=off` (final):** a third mode (`mock|live|off`) for launching before a merchant account exists. It needs no JazzCash settings and is allowed in production. Checkout answers 503 `provider_unavailable` ("coming soon") for every method and creates no order; `GET /billing/summary` has `purchases_enabled: false`; the reconcile job does nothing; mock pages and the JazzCash return answer 404; admins can still grant Sparks. The web shows a "Payments are coming soon" panel and "Purchases open soon" on upsells.
 - **As built (C9):** `PaymentProvider::inquire(order)`: a browser return that says "paid" is credited only after JazzCash's Status Inquiry API confirms it server to server (signed request, verified response hash, no redirects, 8 s timeout; `000` paid, `124`/`157` pending, other codes failed). Transport errors leave the order pending. The `payment_reconcile` job (every 10 min) inquires about orders pending > 5 min and cancels them after 24 h. `JAZZCASH_ENDPOINT` is required in live mode; a sandbox host is refused when deployed unless `ALLOW_JAZZCASH_SANDBOX=true`; `JAZZCASH_INQUIRY_ENDPOINT` defaults to the endpoint's host + `/ApplicationAPI/API/PaymentInquiry/Inquire`. Posts that fail signature verification are stored as metadata only (no payload, a reason) and purged after 30 days. **All of the inquiry details need sandbox verification.**
 - **For every provider:**
   - Store the raw payload in `payment_events`.
@@ -324,7 +326,7 @@ Prefix `/api/v1`. JSON in and out; problem+json errors; every endpoint is docume
 - `POST /me/password {current_password,new_password}`
 - `POST /me/instagram/refresh` → 202
 - `GET /me/creator-stats` (creator) → `{snapshots[] (last 90 days: taken_on, followers_count, engagement_rate, realness), realness_breakdown, recent_media[]}` for the dashboard chart (**Refinement**, C2)
-- `DELETE /me` (anonymize; 409 `active_deals` if there are active deals)
+- `DELETE /me` (anonymize; 409 `active_deals` if there are active deals). **As built:** brands send `{password}` (422 on `password` when wrong), creators `{confirm: "DELETE"}`; admins 403; any offered/accepted/submitted/approved/paid/disputed deal on either side → 409 `active_deals`. One transaction (user row locked): close the brand's open campaigns, set `deleted_at`, clear email/password, anonymize the profile ("Deleted account" / "Deleted brand"), delete all Instagram data (account row, media, snapshots), notifications and email tokens, set `sessions_valid_after`, audit `user.delete` (actor = the user); then revoke sessions, 204, clear the cookie. Counterparties keep deals, messages, reviews and ledger rows showing "Deleted account". A later Instagram login with the same account creates a fresh account. Offer creation locks the creator row `FOR SHARE`, so an offer and a deletion cannot cross.
 
 **Options**
 - `GET /options` → `{niches[], cities[], products[], deliverable_kinds[]}` (public)
@@ -387,7 +389,7 @@ Prefix `/api/v1`. JSON in and out; problem+json errors; every endpoint is docume
   - New notification kinds `application_received`, `application_shortlisted`, `application_rejected`; the `campaign_title` param also appears on offers that come from an application. No emails for application events.
 
 **Billing**
-- `GET /billing/summary` → `{sparks, passes[], products[]}`
+- `GET /billing/summary` → `{sparks, passes[], products[], purchases_enabled}`
 - `POST /billing/checkout {product,method}` → `{order_id, action: CheckoutAction}`
 - `GET /billing/orders`
 - `GET /billing/ledger`
@@ -418,7 +420,7 @@ Prefix `/api/v1`. JSON in and out; problem+json errors; every endpoint is docume
   - Every `/admin/*` route: 401 anonymous, 403 for brands and creators. Every admin write records `audit_log` in the same transaction (`user.suspend`, `user.unsuspend`, `brand.verify`, `brand.unverify`, `sparks.adjust`, `report.resolve`, `deal.resolve`); filing a report records `report.create`.
   - Extra endpoints: `GET /admin/users/{id}` (detail with profiles, passes, deal counts, reports by/against, recent audit), `POST /admin/brands/{id}/unverify`, `GET /admin/deals/{id}` (`{deal, messages_count, reports, can_resolve}`), `GET /admin/audit?actor&action&target_type&target_id` (`action` matches exactly or by prefix). Extra filters: `verified` on users; `reporter_id`, `target_user_id`, `deal_id` on reports; `user_id` on orders and deals.
   - Parties appear as `UserRef {id, role, display, email, username, status, deleted}`.
-  - Suspend: you cannot suspend yourself or another admin (409); sessions are revoked after commit; the user's deals stay as they are while the user is hidden from discovery, profiles, campaign lists and offers.
+  - Suspend: you cannot suspend yourself or another admin (409); suspension revokes nothing (each open session gets the 403 notice once), unsuspension revokes every earlier session; the user's deals stay as they are while the user is hidden from discovery, profiles, campaign lists and offers.
   - Sparks adjust: brands only (422 otherwise), `|delta| ≤ 1000`, below zero → 409 `insufficient_sparks` (the offer path keeps 402).
   - Verifying an already verified brand (or unverifying an unverified one) is a 200 no-op without an audit row.
   - Dispute resolution (actor Admin, no Spark movement): `completed` sets `completed_at`/`closed_at` and opens reviews; `cancelled` sets `closed_at` and copies the note into `cancel_reason`. Both parties get a notification and, with a verified email, a "Dispute resolved" email.
@@ -458,7 +460,7 @@ Every email event also creates an in-app notification.
 - **Public:**
   - `/` (landing; CTAs → `/signup?role=`; nav shows Dashboard when signed in)
   - `/signin`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`
-  - `/c/[username]` (public media kit), `/privacy`, `/terms`, `/design`
+  - `/c/[username]` (public media kit), `/privacy`, `/terms`, `/data-deletion`, `/design` (legal pages in EN + Roman Urdu; contact from `NEXT_PUBLIC_SUPPORT_EMAIL`; `/?deleted=1` shows the account-deleted confirmation)
 - **Creator:**
   - `/creator` (dashboard: Real-ness card, stats trend chart from snapshots, offers inbox, active deals, earnings summary)
   - `/creator/onboarding`, `/creator/offers`, `/creator/deals/[id]`
@@ -589,7 +591,7 @@ A private, read-only console for the platform owner, separate from the moderatio
 - The beacon is one Lua call (60/min per IP rate limit, `HINCRBY tr:pv:{yyyymmddHH}`, `PFADD tr:uv:{yyyymmdd}` and hourly `tr:uvh:{hour}`); it always returns 204 but keeps the CSRF origin check (403 without `Origin`). Visitor id = 128-bit hex of HMAC(`derive_key(TOKEN_ENCRYPTION_KEY, "dealpakki/visitor/"+date)`, ip|ua).
 - `traffic_rollup` runs every 15 min (not hourly): API minutes at least 5 min old go into `traffic_hourly` (upsert-add), finished page hours into `page` rows and an extra `visitors` kind, today's and yesterday's uniques into `traffic_daily`; `tr:done:*` markers make reruns idempotent. Reads merge Postgres rollups with Redis buckets not yet rolled up (`live: false` when Redis cannot be read). `retention` runs daily. Every job run is recorded in `job_runs` (lock-skipped runs are not).
 - Owner responses are cached in Redis (`tr:cache:*`, 60 s; logs 10 s) and carry an `x-cache: hit|miss` header.
-- **C9 hardening:** the beacon accepts only the app's known route patterns (an allowlist kept in sync with `apps/web/src/app` by a test) and at most 100 distinct pages per hour; owner sign-in keeps 5 / 15 min per IP, and the overall budget counts only failures (50 / hour), so successful sign-ins never lock the owner out.
+- **C9 hardening:** the beacon accepts only the app's known route patterns (an allowlist kept in sync with `apps/web/src/app` by a test, incl. the legal pages) and at most 100 distinct pages per hour; owner sign-in keeps 5 / 15 min per IP, and the overall budget counts only failures (50 / hour), so successful sign-ins never lock the owner out.
 - The log layer captures WARN/ERROR into a 10k channel with `try_send`, redacts sensitive field names, takes request id/route/method from the span and batch-inserts every 2 s; the writer's own events are not captured (no recursion).
 - Dev note: with `TRUST_PROXY=false` behind the Next dev proxy, every client is `127.0.0.1`, so per-IP sign-in limits are shared locally. In production Caddy forwards to the API with `TRUST_PROXY=true`.
 

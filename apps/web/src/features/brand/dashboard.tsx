@@ -8,6 +8,7 @@ import { usePrefs } from "@/components/providers";
 import { Alert } from "@/components/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
 import { BUY_SPARKS_HREF } from "@/features/billing/links";
+import { PurchaseLink } from "@/features/billing/purchases";
 import { useOptions } from "@/features/creator/api";
 import { DealsPreview } from "@/features/deals/dashboard-deals";
 import { fmt } from "@/i18n/format";
@@ -101,12 +102,13 @@ export function BrandDashboard({
               {me.wallet.sparks.toLocaleString("en-PK")}
             </p>
             <p className="mt-4 text-sm leading-relaxed">{t.sparksBody}</p>
-            <Link
+            <PurchaseLink
               href={BUY_SPARKS_HREF}
               className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-ink bg-ink px-5 font-display font-bold tracking-tight text-cream transition-transform duration-150 hover:-translate-y-0.5"
+              soonClassName="mt-6 w-full justify-center"
             >
               {t.buy} <ArrowRight className="size-4" strokeWidth={2.5} aria-hidden />
-            </Link>
+            </PurchaseLink>
           </section>
 
           <PassPanel options={options.data} className="order-5 xl:order-none" />
@@ -220,9 +222,9 @@ function PassPanel({ options, className }: { options: Options | undefined; class
               })}
             </p>
           )}
-          <Link href={BRAND_PASS_HREF} className={buttonClasses("outline", "sm", "mt-5")}>
+          <PurchaseLink href={BRAND_PASS_HREF} className={buttonClasses("outline", "sm", "mt-5")} soonClassName="mt-5 text-muted">
             {t.passCta} <ArrowRight className="size-4" aria-hidden />
-          </Link>
+          </PurchaseLink>
         </>
       )}
     </Panel>

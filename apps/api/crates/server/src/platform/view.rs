@@ -481,7 +481,7 @@ pub struct PlatformJobStatus {
 pub struct PlatformProviderModes {
     /// `mock` or `live`.
     pub instagram: String,
-    /// `mock` or `live`.
+    /// `mock`, `live` or `off`.
     pub payments: String,
 }
 

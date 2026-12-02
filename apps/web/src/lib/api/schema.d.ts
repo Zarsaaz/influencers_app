@@ -259,9 +259,10 @@ export interface paths {
         put?: never;
         /**
          * Suspend an account.
-         * @description Its sessions are revoked at once; sign-in then answers 403 `account_suspended`, and
-         *     the account is hidden from discovery, public profiles and campaign lists. Deals stay
-         *     as they are. Admins can't be suspended (nor can the caller).
+         * @description Its open sessions stop working at once: their next request answers 403
+         *     `account_suspended` (and ends that session), as does sign-in. The account is hidden
+         *     from discovery, public profiles and campaign lists. Deals stay as they are. Admins
+         *     can't be suspended (nor can the caller).
          */
         post: operations["admin_suspend_user"];
         delete?: never;
@@ -279,7 +280,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Make a suspended account active again (it can sign in again). */
+        /**
+         * Make a suspended account active again (it can sign in again).
+         * @description Every session from before the unsuspension is revoked, so the user signs in afresh.
+         */
         post: operations["admin_unsuspend_user"];
         delete?: never;
         options?: never;
@@ -575,7 +579,8 @@ export interface paths {
          *     send the buyer. Brands may buy `spark_5`, `spark_15` and `brand_pass` (verified
          *     email required); creators `creator_pass`. With `PAYMENT_PROVIDER=mock` every method
          *     opens the mock checkout page; in live mode `jazzcash` goes to JazzCash and
-         *     `easypaisa` / `card` answer 503 `provider_unavailable`. After paying, the buyer is
+         *     `easypaisa` / `card` answer 503 `provider_unavailable`; with `off` every method
+         *     answers 503 `provider_unavailable` (no order is created). After paying, the buyer is
          *     sent to `/{role}/billing?order={order_id}`; poll `GET /billing/orders/{id}` there.
          */
         post: operations["checkout"];
@@ -1262,7 +1267,20 @@ export interface paths {
         get: operations["get_me"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete the account (brands and creators).
+         * @description Anonymizes it for good: the email, password and the profile's personal details are
+         *     removed, and so is all Instagram data (the connected account and its token, recent
+         *     posts and daily stats). The brand's open campaigns close. Deals, messages, reviews,
+         *     orders and the Sparks ledger stay for the other party, who sees "Deleted account"
+         *     (or "Deleted brand"). Every session ends and the cookie is cleared. A later
+         *     Instagram login with the same account starts a fresh creator account.
+         *
+         *     Brands confirm with their `password` (wrong → 422 with a `password` field error,
+         *     like a password change); creators with `confirm: "DELETE"`. Open deals (offered,
+         *     accepted, submitted, approved, paid or disputed) → 409 `active_deals`.
+         */
+        delete: operations["delete_account"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1531,10 +1549,12 @@ export interface paths {
         /**
          * JazzCash return (Page Redirection).
          * @description JazzCash sends the buyer's browser here with the payment result as a form post. The
-         *     `pp_SecureHash` is verified (constant time), the raw payload is stored, and a verified
-         *     result is applied to the order (paid only for `pp_ResponseCode` `000` and a matching
-         *     amount; idempotent). Then `303` to `/{role}/billing?order={id}`. 404 unless
-         *     `PAYMENT_PROVIDER=live`.
+         *     `pp_SecureHash` is verified (constant time) and the raw payload is stored. A verified
+         *     "paid" is then confirmed with JazzCash's Status Inquiry API (server to server) and
+         *     credited only when that answer says `000` with a matching amount (idempotent); if
+         *     JazzCash can't confirm it yet, the order stays pending for the `payment_reconcile`
+         *     job. A verified failure is applied directly. Then `303` to
+         *     `/{role}/billing?order={id}`. 404 unless `PAYMENT_PROVIDER=live`.
          */
         post: operations["jazzcash_return"];
         delete?: never;
@@ -2170,6 +2190,12 @@ export interface components {
              *     the Creator Pass; admins: none). Prices are integer paisa.
              */
             products: components["schemas"]["Product"][];
+            /**
+             * @description `false` while purchases are switched off (`PAYMENT_PROVIDER=off`): show "coming
+             *     soon" instead of the buy flow; every checkout would answer 503
+             *     `provider_unavailable`.
+             */
+            purchases_enabled: boolean;
             /**
              * Format: int32
              * @description Current Sparks balance.
@@ -2957,6 +2983,22 @@ export interface components {
              * @example Fully booked this month, sorry!
              */
             reason?: string | null;
+        };
+        /**
+         * @description Proof that the account owner wants it gone: brands send their `password`, creators
+         *     send `confirm: "DELETE"`.
+         */
+        DeleteAccountRequest: {
+            /**
+             * @description Creators: the word `DELETE`.
+             * @example DELETE
+             */
+            confirm?: string | null;
+            /**
+             * Format: password
+             * @description Brands: the current password.
+             */
+            password?: string | null;
         };
         /** @description One deliverable as stored in `deals.deliverables` (jsonb) and returned by the API. */
         Deliverable: {
@@ -4582,7 +4624,7 @@ export interface components {
         PlatformProviderModes: {
             /** @description `mock` or `live`. */
             instagram: string;
-            /** @description `mock` or `live`. */
+            /** @description `mock`, `live` or `off`. */
             payments: string;
         };
         /** @description Revenue and paid orders of one product or payment method. */
@@ -6823,7 +6865,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Session store or rate limiter unavailable */
+            /** @description Session store or rate limiter unavailable, or password hashing busy (`Retry-After: 1`) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6890,7 +6932,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Too many requests (3/hour per email) */
+            /** @description Too many requests (3/hour per email, 10/hour per IP) */
             429: {
                 headers: {
                     /** @description Seconds until the client may retry */
@@ -7103,7 +7145,18 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Session store unavailable (nothing changed) */
+            /** @description Too many attempts from this IP (10/15 min) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable, or password hashing busy (nothing changed) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7183,7 +7236,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Too many attempts (10/15 min per IP, 5/15 min per email) */
+            /** @description Too many attempts (10/15 min per IP, 5/15 min per email and IP, 30/15 min per email) */
             429: {
                 headers: {
                     /** @description Seconds until the client may retry */
@@ -7194,7 +7247,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Session store or rate limiter unavailable */
+            /** @description Session store or rate limiter unavailable, or password hashing busy (`Retry-After: 1`) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7290,6 +7343,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Too many attempts from this IP (20/15 min) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     checkout: {
@@ -7370,7 +7443,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `provider_unavailable` (no provider for this method yet) or `service_unavailable` (session store or rate limiter down) */
+            /** @description `provider_unavailable` (no provider for this method yet, or purchases are switched off) or `service_unavailable` (session store or rate limiter down) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10161,6 +10234,104 @@ export interface operations {
             };
         };
     };
+    delete_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Deleted; signed out everywhere */
+            204: {
+                headers: {
+                    /** @description Expires the `dp_session` cookie */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `active_deals`: finish or close the open deals first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or wrong `password` (brands) or `confirm` (creators); see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts (5/hour per user) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable, or password hashing busy (nothing changed) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     my_applications: {
         parameters: {
             query?: {
@@ -10720,7 +10891,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Session store or rate limiter unavailable (nothing changed) */
+            /** @description Session store or rate limiter unavailable, or password hashing busy (nothing changed) */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10980,7 +11151,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Verified and applied: on to the buyer's billing page */
+            /** @description Verified (applied, or pending until JazzCash confirms it): on to the buyer's billing page */
             303: {
                 headers: {
                     /** @description `{APP_BASE_URL}/{role}/billing?order={id}` */
@@ -11421,7 +11592,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Too many attempts (5 / 15 min per IP, 20 / hour overall) */
+            /** @description Too many attempts (5 / 15 min per IP, 50 failed / hour overall) */
             429: {
                 headers: {
                     /** @description Seconds until the client may retry */
@@ -11432,7 +11603,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Session store or rate limiter unavailable */
+            /** @description Session store or rate limiter unavailable, or password hashing busy (`Retry-After: 1`) */
             503: {
                 headers: {
                     [name: string]: unknown;

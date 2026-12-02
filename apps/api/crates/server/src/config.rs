@@ -150,11 +150,48 @@ pub struct JazzCashSettings {
     pub inquiry_endpoint: Url,
 }
 
+/// `PAYMENT_PROVIDER`: who takes payments for Sparks and passes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaymentMode {
+    /// The local mock checkout for every method (development default).
+    Mock,
+    /// JazzCash for `jazzcash`; easypaisa and card answer 503 `provider_unavailable`.
+    Live,
+    /// No purchases at all (e.g. until the JazzCash merchant account is approved):
+    /// every checkout answers 503 `provider_unavailable`, no JazzCash settings are
+    /// needed, and admins can still grant Sparks. Allowed in production.
+    Off,
+}
+
+impl PaymentMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Mock => "mock",
+            Self::Live => "live",
+            Self::Off => "off",
+        }
+    }
+}
+
+impl FromStr for PaymentMode {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "mock" => Ok(Self::Mock),
+            "live" => Ok(Self::Live),
+            "off" => Ok(Self::Off),
+            other => Err(format!(
+                "unknown payment provider `{other}`; expected mock, live or off"
+            )),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct PaymentsConfig {
-    /// `mock`: the local mock checkout for every method. `live`: JazzCash for
-    /// `jazzcash`; easypaisa and card answer 503 `provider_unavailable`.
-    pub provider: ProviderMode,
+    /// `mock`, `live` or `off` (see [`PaymentMode`]).
+    pub provider: PaymentMode,
     /// Set (and required) when `provider` is `live`.
     pub jazzcash: Option<JazzCashSettings>,
 }
@@ -628,9 +665,9 @@ impl Reader<'_> {
     }
 
     fn payments(&mut self, app_env: AppEnv) -> Option<PaymentsConfig> {
-        let provider = self.parse_or("PAYMENT_PROVIDER", ProviderMode::Mock)?;
+        let provider = self.parse_or("PAYMENT_PROVIDER", PaymentMode::Mock)?;
         let allow_sandbox = self.bool_or("ALLOW_JAZZCASH_SANDBOX", false);
-        if provider == ProviderMode::Mock {
+        if matches!(provider, PaymentMode::Mock | PaymentMode::Off) {
             return Some(PaymentsConfig {
                 provider,
                 jazzcash: None,
@@ -1255,8 +1292,29 @@ mod tests {
         let mut vars = base();
         vars.insert("JAZZCASH_MERCHANT_ID", "MC1".into());
         let config = load(&vars).unwrap();
-        assert_eq!(config.payments.provider, ProviderMode::Mock);
+        assert_eq!(config.payments.provider, PaymentMode::Mock);
         assert!(config.payments.jazzcash.is_none(), "unused in mock mode");
+    }
+
+    #[test]
+    fn payments_can_be_switched_off_without_jazzcash_settings() {
+        let mut vars = base();
+        vars.insert("PAYMENT_PROVIDER", " OFF ".into());
+        let config = load(&vars).unwrap();
+        assert_eq!(config.payments.provider, PaymentMode::Off);
+        assert_eq!(config.payments.provider.as_str(), "off");
+        assert!(config.payments.jazzcash.is_none());
+
+        // Allowed in production, with no JazzCash variables at all.
+        let mut vars = production();
+        vars.insert("PAYMENT_PROVIDER", "off".into());
+        let config = load(&vars).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(config.payments.provider, PaymentMode::Off);
+        assert!(!config.mock_providers_allowed());
+
+        vars.insert("PAYMENT_PROVIDER", "paused".into());
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(err.contains("expected mock, live or off"), "{err}");
     }
 
     #[test]
@@ -1279,7 +1337,7 @@ mod tests {
         );
         let config = load(&vars).unwrap();
         let jazzcash = config.payments.jazzcash.as_ref().unwrap();
-        assert_eq!(config.payments.provider, ProviderMode::Live);
+        assert_eq!(config.payments.provider, PaymentMode::Live);
         assert_eq!(jazzcash.merchant_id, "MC12345");
         assert_eq!(
             jazzcash.endpoint.as_str(),

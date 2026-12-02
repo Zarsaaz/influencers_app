@@ -7,9 +7,10 @@
 //!   2 hours idle, 12 hours absolute (the role is in the session, so one atomic script
 //!   refreshes the right TTL).
 //! - `user_sess:{user_id}` is a set of that user's session hashes, so a password
-//!   reset, password change or suspension can revoke all of them. The same events
-//!   also set `users.sessions_valid_after` ([`revocation_instant`]), and the session
-//!   extractor refuses older sessions, so revocation holds even if Redis loses the set.
+//!   reset, password change, unsuspension or account deletion can revoke all of them.
+//!   The same events also set `users.sessions_valid_after` ([`revocation_instant`]),
+//!   and the session extractor refuses older sessions, so revocation holds even if
+//!   Redis loses the set.
 //!
 //! Every Redis call has a timeout. Callers treat errors as 503 (fail closed).
 

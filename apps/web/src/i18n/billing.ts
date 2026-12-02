@@ -57,6 +57,15 @@ export const billingEn = {
     useJazzCash: "Use JazzCash",
     rateLimited: "Too many checkout tries. Wait {n} min, then try again.",
     productsError: "We couldn't load prices.",
+    /** `PAYMENT_PROVIDER=off`: purchases are closed for now. */
+    soon: {
+      title: "Payments are coming soon.",
+      bodyBrand: "We're finishing our payment setup with JazzCash. Until then Sparks and Brand Pass can't be bought here. Your balance, pass and receipts stay right here.",
+      bodyCreator: "We're finishing our payment setup with JazzCash. Until then Creator Pass can't be bought here. Receiving offers stays free, as always.",
+      help: "Need Sparks for an offer before then? Write to {email} and we'll sort it out.",
+      chip: "Purchases open soon",
+      passNote: "Opens with payments, soon.",
+    },
 
     pendingTitle: "Confirming your payment…",
     pendingBody: "This usually takes a few seconds. Keep this page open.",
@@ -172,6 +181,14 @@ export const billingUr: BillingCopy = {
     useJazzCash: "JazzCash use karo",
     rateLimited: "Checkout ki bohat zyada tries. {n} min ruko, phir dobara try karo.",
     productsError: "Prices load nahi ho sakin.",
+    soon: {
+      title: "Payments jald aa rahi hain.",
+      bodyBrand: "JazzCash ke saath payment ka setup mukammal ho raha hai. Tab tak yahan Sparks aur Brand Pass nahi khareede ja sakte. Aap ka balance, pass aur receipts yahin rahenge.",
+      bodyCreator: "JazzCash ke saath payment ka setup mukammal ho raha hai. Tab tak yahan Creator Pass nahi khareeda ja sakta. Offers lena hamesha ki tarah free hai.",
+      help: "Us se pehle offer ke liye Sparks chahiye? {email} par likho, hum intezam kar denge.",
+      chip: "Khareedari jald khulegi",
+      passNote: "Payments ke saath khulega, jald.",
+    },
 
     pendingTitle: "Aap ki payment confirm ho rahi hai…",
     pendingBody: "Aam taur par kuch second lagte hain. Yeh page khula rakho.",

@@ -10,13 +10,16 @@ import { buttonClasses } from "@/components/ui/button";
 import type { BillingSummary, Order, PaymentMethod } from "@/lib/api/types";
 import { passKindFor, useBillingSummary, type BillingRole } from "./api";
 import { BuyPanel } from "./buy-panel";
+import { ComingSoonPanel } from "./coming-soon";
 import { History } from "./history";
 import { OrderReturn } from "./order-return";
+import { usePurchasesEnabled } from "./purchases";
 import { PassPanel, SparksBox } from "./wallet";
 
 /**
  * /brand/billing and /creator/billing (SPEC §6, §7, §12): the payment outcome when coming back from
- * checkout (`?order=`), balance and pass, buying (`?product=` preselects), and history.
+ * checkout (`?order=`), balance and pass, buying (`?product=` preselects), and history. While
+ * purchases are closed (`purchases_enabled: false`) a "coming soon" panel takes the buy panel's place.
  * Phones: outcome, Sparks (brands), buy, pass, history.
  */
 export function BillingView({
@@ -34,6 +37,8 @@ export function BillingView({
   const { t: all } = usePrefs();
   const t = all.billing;
   const summary = useBillingSummary(initialSummary);
+  const layoutSaysOpen = usePurchasesEnabled();
+  const purchasesEnabled = summary.data?.purchases_enabled ?? layoutSaysOpen;
   // Kept in state: the URL loses `?order=` once the outcome is known, the panel stays until dismissed.
   const [orderId, setOrderId] = useState(initialOrderId);
   const [productId, setProductId] = useState(initialProduct);
@@ -83,6 +88,8 @@ export function BillingView({
         <div ref={buyRef} className="order-2 scroll-mt-24 xl:order-none">
           {summary.isPending ? (
             <BuySkeleton />
+          ) : !purchasesEnabled ? (
+            <ComingSoonPanel role={role} products={products} />
           ) : summary.isError && products.length === 0 ? (
             <Alert
               title={t.productsError}
@@ -111,6 +118,7 @@ export function BillingView({
           <PassPanel
             kind={passKind}
             passes={passes}
+            purchasesEnabled={purchasesEnabled}
             onChoose={() => focusBuy(products.find((p) => p.id === passKind)?.id ?? null)}
             className={role === "brand" ? "order-3 xl:order-none" : "order-1 xl:order-none"}
           />

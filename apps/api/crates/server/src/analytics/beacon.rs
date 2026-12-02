@@ -43,13 +43,13 @@ pub const MAX_PAGES_PER_HOUR: usize = 100;
 
 /// Every page of the website (`apps/web/src/app`, owner console excluded: it sends no
 /// beacons) as the web's `routePattern()` reports it. Keep in sync with the web app;
-/// a test checks that every web page is listed. `/privacy` and `/terms` are in SPEC §12
-/// and accepted ahead of their pages.
-pub const PAGE_PATTERNS: [&str; 42] = [
+/// a test checks that every web page is listed.
+pub const PAGE_PATTERNS: [&str; 43] = [
     "/",
     "/design",
     "/privacy",
     "/terms",
+    "/data-deletion",
     "/signin",
     "/signup",
     "/verify-email",

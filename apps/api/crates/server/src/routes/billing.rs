@@ -48,6 +48,10 @@ pub struct BillingSummary {
     /// Products the caller may buy (brands: Spark packs and the Brand Pass; creators:
     /// the Creator Pass; admins: none). Prices are integer paisa.
     pub products: Vec<Product>,
+    /// `false` while purchases are switched off (`PAYMENT_PROVIDER=off`): show "coming
+    /// soon" instead of the buy flow; every checkout would answer 503
+    /// `provider_unavailable`.
+    pub purchases_enabled: bool,
 }
 
 /// Sparks balance, active passes and buyable products.
@@ -75,6 +79,7 @@ pub async fn summary(
         sparks,
         passes,
         products: rules::products_for(user.role),
+        purchases_enabled: state.payments.purchases_enabled(),
     }))
 }
 
@@ -150,7 +155,8 @@ pub struct CheckoutResponse {
 /// send the buyer. Brands may buy `spark_5`, `spark_15` and `brand_pass` (verified
 /// email required); creators `creator_pass`. With `PAYMENT_PROVIDER=mock` every method
 /// opens the mock checkout page; in live mode `jazzcash` goes to JazzCash and
-/// `easypaisa` / `card` answer 503 `provider_unavailable`. After paying, the buyer is
+/// `easypaisa` / `card` answer 503 `provider_unavailable`; with `off` every method
+/// answers 503 `provider_unavailable` (no order is created). After paying, the buyer is
 /// sent to `/{role}/billing?order={order_id}`; poll `GET /billing/orders/{id}` there.
 #[utoipa::path(
     post,
@@ -167,7 +173,7 @@ pub struct CheckoutResponse {
         (status = 422, description = "Unknown product or method; see `errors`", body = Problem, content_type = "application/problem+json"),
         (status = 429, description = "Too many checkouts (20/hour per user)", body = Problem, content_type = "application/problem+json",
             headers(("Retry-After" = u64, description = "Seconds until the client may retry"))),
-        (status = 503, description = "`provider_unavailable` (no provider for this method yet) or `service_unavailable` (session store or rate limiter down)", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "`provider_unavailable` (no provider for this method yet, or purchases are switched off) or `service_unavailable` (session store or rate limiter down)", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn checkout(
@@ -185,6 +191,9 @@ pub async fn checkout(
     .validate()?;
     if !rules::may_buy(user.role, wanted.product) {
         return Err(AppError::Forbidden(Forbidden::NotAllowed));
+    }
+    if !state.payments.purchases_enabled() {
+        return Err(AppError::PurchasesOff);
     }
     if user.role == Role::Brand && !user.email_verified {
         return Err(AppError::Forbidden(Forbidden::EmailUnverified));

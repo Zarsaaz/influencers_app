@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE users\n        SET deleted_at = now(),\n            email = NULL,\n            email_verified_at = NULL,\n            password_hash = NULL,\n            sessions_valid_after = GREATEST(COALESCE(sessions_valid_after, $2), $2)\n        WHERE id = $1 AND deleted_at IS NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d6a80d5f8200776a9dd5ba7b29b1b321e6ac40a2a85f89d63dc016da00c0e77f"
+}

@@ -345,9 +345,10 @@ pub struct SuspendRequest {
 
 /// Suspend an account.
 ///
-/// Its sessions are revoked at once; sign-in then answers 403 `account_suspended`, and
-/// the account is hidden from discovery, public profiles and campaign lists. Deals stay
-/// as they are. Admins can't be suspended (nor can the caller).
+/// Its open sessions stop working at once: their next request answers 403
+/// `account_suspended` (and ends that session), as does sign-in. The account is hidden
+/// from discovery, public profiles and campaign lists. Deals stay as they are. Admins
+/// can't be suspended (nor can the caller).
 #[utoipa::path(
     post,
     path = "/api/v1/admin/users/{id}/suspend",
@@ -381,6 +382,8 @@ pub async fn suspend_user(
 }
 
 /// Make a suspended account active again (it can sign in again).
+///
+/// Every session from before the unsuspension is revoked, so the user signs in afresh.
 #[utoipa::path(
     post,
     path = "/api/v1/admin/users/{id}/unsuspend",

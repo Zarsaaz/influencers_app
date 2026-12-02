@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE creator_profiles\n        SET display_name = $2,\n            bio = NULL,\n            rate_reel_paisa = NULL,\n            rate_story_paisa = NULL,\n            rate_post_paisa = NULL,\n            paid_only = false,\n            realness = NULL,\n            realness_breakdown = NULL,\n            engagement_rate = NULL\n        WHERE user_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a15d9463d920dd95405e7b68ff2e3315955bc4bf26718b7fea260e19714bfb75"
+}

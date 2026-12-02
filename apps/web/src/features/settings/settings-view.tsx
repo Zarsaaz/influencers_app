@@ -16,6 +16,7 @@ import { api, unwrap } from "@/lib/api/client";
 import { fieldErrors, formError } from "@/lib/api/problem";
 import { cn } from "@/lib/cn";
 import type { Lang, Theme } from "@/lib/site";
+import { DeleteAccount } from "./delete-account";
 
 export function SettingsView() {
   const me = useMe();
@@ -87,6 +88,9 @@ export function SettingsView() {
             </PrefRow>
           </div>
         </Panel>
+
+        {/* Admins are removed by another admin, not from here. */}
+        {me.user.role !== "admin" && <DeleteAccount />}
       </div>
     </div>
   );

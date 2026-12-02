@@ -540,16 +540,47 @@ async fn me_requires_a_valid_session(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn suspended_users_are_rejected_and_their_sessions_revoked(db: PgPool) {
+async fn suspended_users_are_told_once_and_that_session_ends(db: PgPool) {
     let app = spawn_app(db).await;
     let brand = app.signup("suspend-me").await;
+    let other_device = app
+        .signin(&brand.email, PASSWORD)
+        .await
+        .session_token()
+        .unwrap();
     sqlx::query("UPDATE users SET status = 'suspended'")
         .execute(&app.db)
         .await
         .unwrap();
+    // Each open session gets the suspended notice (before any 401), then ends.
+    for token in [&brand.token, &other_device] {
+        app.me(token)
+            .await
+            .assert_problem(StatusCode::FORBIDDEN, "account_suspended");
+        assert_eq!(redis_ttl(&app, &session_key(token)).await, -2, "deleted");
+    }
     app.me(&brand.token)
         .await
-        .assert_problem(StatusCode::FORBIDDEN, "account_suspended");
+        .assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");
+    // A session revoked for another reason (a password reset) stays a plain 401.
+    sqlx::query("UPDATE users SET status = 'active'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let revoked = app
+        .signin(&brand.email, PASSWORD)
+        .await
+        .session_token()
+        .unwrap();
+    sqlx::query(
+        "UPDATE users SET status = 'suspended', sessions_valid_after = now() + interval '1 second'",
+    )
+    .execute(&app.db)
+    .await
+    .unwrap();
+    app.me(&revoked)
+        .await
+        .assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");
 
     sqlx::query("UPDATE users SET status = 'active'")
         .execute(&app.db)
@@ -1455,30 +1486,33 @@ async fn revocation_does_not_depend_on_the_redis_session_set(db: PgPool) {
     }
     assert_eq!(app.me(&rotated).await.status, StatusCode::OK);
 
-    // Suspension: old sessions stay dead after an unsuspend.
+    // Suspension: sessions untouched during the suspension stay dead after an
+    // unsuspend (unsuspending sets `sessions_valid_after`).
     let admin = app.admin().await;
     let victim = app.signup("suspended-set").await;
-    forget_session_set(&app, victim.user_id).await;
-    for (path, body) in [
-        ("suspend", Some(json!({"reason": "Bought followers"}))),
-        ("unsuspend", None),
-    ] {
+    let admin_call = |path: &'static str, body: Option<serde_json::Value>| {
         let mut request =
             ApiRequest::post(&format!("/api/v1/admin/users/{}/{path}", victim.user_id))
                 .cookie(&admin.token);
         if let Some(body) = body {
             request = request.json(&body);
         }
-        let res = app.call(request).await;
-        assert!(
-            res.status.is_success(),
-            "{path}: {}",
-            String::from_utf8_lossy(&res.body)
-        );
-    }
+        request
+    };
+    let res = app
+        .call(admin_call(
+            "suspend",
+            Some(json!({"reason": "Bought followers"})),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    forget_session_set(&app, victim.user_id).await;
+    let res = app.call(admin_call("unsuspend", None)).await;
+    assert_eq!(res.status, StatusCode::OK);
     app.me(&victim.token)
         .await
         .assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");
+    assert_eq!(redis_ttl(&app, &session_key(&victim.token)).await, -2);
     assert_eq!(
         app.signin(&victim.email, PASSWORD).await.status,
         StatusCode::OK

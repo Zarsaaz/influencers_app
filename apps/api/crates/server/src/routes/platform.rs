@@ -1136,7 +1136,7 @@ async fn compute_system(state: &AppState) -> Result<PlatformSystem, AppError> {
         jobs,
         providers: PlatformProviderModes {
             instagram: mode(state.config.instagram.provider),
-            payments: mode(state.config.payments.provider),
+            payments: state.config.payments.provider.as_str().to_owned(),
         },
         analytics: PlatformAnalyticsStatus {
             last_flush_at: analytics.last_flush_ok(),

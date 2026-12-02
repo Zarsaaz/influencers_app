@@ -1,5 +1,6 @@
 //! HTTP API for the DealPakki platform.
 
+pub mod accounts;
 pub mod admin;
 pub mod analytics;
 pub mod auth;

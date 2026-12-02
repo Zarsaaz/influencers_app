@@ -10,6 +10,8 @@
 //!   hosted checkout itself expires after 1 hour).
 //! - The provider could not be asked (timeout, HTTP error, untrusted answer): the order
 //!   stays pending and is asked about again on the next run.
+//! - `PAYMENT_PROVIDER=off`: the job does nothing. Orders left pending from before stay
+//!   pending (one may have been paid), and are settled once payments are back on.
 //!
 //! **Needs sandbox verification** together with the JazzCash Status Inquiry itself.
 
@@ -30,6 +32,10 @@ const BATCH: i64 = 100;
 pub const CANCEL_REASON: &str = "The payment was not completed within 24 hours.";
 
 pub async fn run(state: &AppState, report: &mut JobReport) -> anyhow::Result<()> {
+    if !state.payments.purchases_enabled() {
+        report.note = Some("Payments are switched off (PAYMENT_PROVIDER=off).".to_owned());
+        return Ok(());
+    }
     let now = OffsetDateTime::now_utc();
     let orders = repo::orders::pending_before(&state.db, now - CONFIRM_AFTER, BATCH).await?;
     let (mut settled, mut cancelled, mut waiting, mut unknown) = (0_u32, 0_u32, 0_u32, 0_u32);

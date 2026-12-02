@@ -1,9 +1,9 @@
 "use client";
 
 import { ArrowRight, CircleCheck, LockKeyhole, X } from "lucide-react";
-import Link from "next/link";
 import { usePrefs } from "@/components/providers";
 import { buttonClasses } from "@/components/ui/button";
+import { PurchaseLink } from "@/features/billing/purchases";
 import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
 import type { Product } from "@/lib/api/types";
@@ -77,9 +77,9 @@ export function PassUpsell({
               ))}
             </ul>
           </div>
-          <Link href={BRAND_PASS_HREF} className={cn(ctaClass, "h-10 text-sm")}>
+          <PurchaseLink href={BRAND_PASS_HREF} className={cn(ctaClass, "h-10 text-sm")}>
             {t.cta} <ArrowRight className="size-4" strokeWidth={2.5} aria-hidden />
-          </Link>
+          </PurchaseLink>
         </div>
       </section>
     );
@@ -115,9 +115,9 @@ export function PassUpsell({
               {t.title}: {price}
             </p>
           )}
-          <Link href={BRAND_PASS_HREF} className={cn(ctaClass, "w-full")}>
+          <PurchaseLink href={BRAND_PASS_HREF} className={cn(ctaClass, "w-full")} soonClassName="w-full justify-center">
             {t.cta} <ArrowRight className="size-4" strokeWidth={2.5} aria-hidden />
-          </Link>
+          </PurchaseLink>
           {onRemoveFilters && (
             <button
               type="button"

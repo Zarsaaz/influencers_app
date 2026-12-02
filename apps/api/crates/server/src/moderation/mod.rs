@@ -204,8 +204,12 @@ fn status_of(user: &LockedUser) -> Result<AccountStatus, AppError> {
         .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))
 }
 
-/// Suspends an account (SPEC §1): status `suspended` with `reason`, then every session
-/// is revoked. Admins can't suspend themselves or another admin.
+/// Suspends an account (SPEC §1): status `suspended` with `reason`. Admins can't
+/// suspend themselves or another admin.
+///
+/// Sessions are not revoked here: the session extractor answers 403
+/// `account_suspended` to every one of them (and deletes it), so an open browser
+/// shows why it was signed out. [`unsuspend`] revokes them all.
 ///
 /// 404 for an unknown or anonymized account; 409 `invalid_state` for an admin target
 /// or an account that is already suspended.
@@ -224,13 +228,6 @@ pub async fn suspend(
         return Err(AppError::Conflict(Conflict::AccountState));
     }
     repo::admin::suspend(&mut tx, user.id, reason).await?;
-    // Old sessions stay dead after an unsuspend, even if Redis lost the session set.
-    repo::users::revoke_sessions(
-        &mut *tx,
-        user.id,
-        crate::auth::session::revocation_instant(),
-    )
-    .await?;
     repo::audit::record(
         &mut *tx,
         Some(admin.id),
@@ -241,16 +238,16 @@ pub async fn suspend(
     .await?;
     tx.commit().await?;
     tracing::info!(user_id = %user.id, "account suspended");
-    // The session extractor also refuses (and revokes) sessions of suspended accounts
-    // on their next request, so a store outage here leaves nothing usable behind.
-    if let Err(error) = state.sessions.revoke_all(user.id).await {
-        tracing::warn!(user_id = %user.id, %error, "could not revoke sessions after suspension");
-    }
     Ok(())
 }
 
-/// Makes a suspended account active again. 404 for an unknown or anonymized account;
-/// 409 `invalid_state` when it is not suspended.
+/// Makes a suspended account active again. Every session from before this moment
+/// (from before or during the suspension) is revoked, in the database
+/// (`sessions_valid_after`, which holds even if Redis lost the session set) and then in
+/// Redis, so the user signs in afresh.
+///
+/// 404 for an unknown or anonymized account; 409 `invalid_state` when it is not
+/// suspended.
 pub async fn unsuspend(state: &AppState, admin: &AuthUser, user_id: Uuid) -> Result<(), AppError> {
     let mut tx = state.db.begin().await?;
     let user = lock_live_user(&mut tx, user_id).await?;
@@ -258,6 +255,12 @@ pub async fn unsuspend(state: &AppState, admin: &AuthUser, user_id: Uuid) -> Res
         return Err(AppError::Conflict(Conflict::AccountState));
     }
     repo::admin::unsuspend(&mut tx, user.id).await?;
+    repo::users::revoke_sessions(
+        &mut *tx,
+        user.id,
+        crate::auth::session::revocation_instant(),
+    )
+    .await?;
     repo::audit::record(
         &mut *tx,
         Some(admin.id),
@@ -268,6 +271,10 @@ pub async fn unsuspend(state: &AppState, admin: &AuthUser, user_id: Uuid) -> Res
     .await?;
     tx.commit().await?;
     tracing::info!(user_id = %user.id, "account unsuspended");
+    // The fast path; `sessions_valid_after` already refuses them if this fails.
+    if let Err(error) = state.sessions.revoke_all(user.id).await {
+        tracing::warn!(user_id = %user.id, %error, "could not revoke sessions after unsuspension");
+    }
     Ok(())
 }
 

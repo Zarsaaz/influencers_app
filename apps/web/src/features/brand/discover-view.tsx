@@ -88,6 +88,8 @@ export function DiscoverView({ initialOptions, initial }: { initialOptions: Opti
   );
 
   const onChange = useCallback<FilterChange>((patch, history) => {
+    // A late call after the page was left must not rewrite another page's URL.
+    if (window.location.pathname !== "/brand/discover") return;
     const live = new URLSearchParams(window.location.search);
     const next = { ...parseFilters((k) => live.get(k)), page: 1, ...patch };
     const qs = filtersToParams(next).toString();

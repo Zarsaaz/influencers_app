@@ -15,6 +15,7 @@ import { TextAreaField, TextField } from "@/components/ui/field";
 import { Sticker } from "@/components/ui/sticker";
 import { useResendVerification } from "@/features/auth/use-resend-verification";
 import { BUY_SPARKS_HREF } from "@/features/billing/links";
+import { PurchaseLink, usePurchasesEnabled } from "@/features/billing/purchases";
 import { BandChip, bandFor, creatorHref } from "@/features/brand/creator-card";
 import { useOptions } from "@/features/creator/api";
 import { Avatar } from "@/features/creator/avatar";
@@ -119,6 +120,7 @@ export function OfferComposer({
   const me = useMe();
   const { t: all } = usePrefs();
   const t = all.offer;
+  const purchasesEnabled = usePurchasesEnabled();
   const router = useRouter();
   const queryClient = useQueryClient();
   const options = useOptions(initialOptions);
@@ -476,7 +478,7 @@ export function OfferComposer({
                 {sparks === 1
                   ? t.balanceOne
                   : fmtNode(t.balance, { n: <span className="font-mono">{sparks.toLocaleString("en-PK")}</span> })}
-                {sparks === 0 && (
+                {sparks === 0 && purchasesEnabled && (
                   <>
                     {" "}
                     <a
@@ -676,15 +678,14 @@ function NoSparksAlert() {
       title={t.noSparksTitle}
       action={
         // A new tab keeps the draft here; the API checks the balance again on send.
-        <a
+        <PurchaseLink
           href={BUY_SPARKS_HREF}
-          target="_blank"
-          rel="noopener"
+          newTab
           className="tap-target relative inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5"
         >
           <Zap className="size-4 fill-cream" aria-hidden /> {t.buySparks}
           <span className="sr-only"> {t.newTab}</span>
-        </a>
+        </PurchaseLink>
       }
     >
       {t.noSparksBody}
