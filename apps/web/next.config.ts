@@ -18,6 +18,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Self-contained server (`.next/standalone`) for the production Docker image (apps/web/Dockerfile).
+  output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
   async rewrites() {

@@ -13,7 +13,9 @@ next-env.d.ts
 # Env & secrets (never commit real secrets)
 .env
 .env.*
+.env.production
 !.env.example
+!.env.production.example
 
 # Local dev data
 .dev-data/

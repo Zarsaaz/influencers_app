@@ -1,0 +1,10 @@
+# Build context for apps/api/Dockerfile. Keep .sqlx/ (offline query data) and
+# migrations/ (embedded into the binary): the build needs both.
+target/
+**/*.log
+**/*.rs.bk
+.env
+.env.*
+Dockerfile
+.dockerignore
+README.md

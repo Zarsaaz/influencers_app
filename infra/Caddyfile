@@ -1,0 +1,75 @@
+# DealPakki edge proxy (Caddy 2): automatic HTTPS for {$DOMAIN}.
+#
+#   https://{$DOMAIN}/api/*  -> api:8080  (Rust API)
+#   https://{$DOMAIN}/*      -> web:3000  (Next.js)
+#
+# Caddy gets and renews the Let's Encrypt certificate by itself once DNS points at
+# this server and ports 80 + 443 are open. Certificates live in the caddy_data volume.
+# DOMAIN and ACME_EMAIL come from .env.production (see infra/docker-compose.prod.yml).
+
+{
+	# Let's Encrypt expiry / problem notices.
+	email {$ACME_EMAIL}
+
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			write 60s
+			idle 2m
+		}
+	}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Nothing in v1 uploads files; the API itself caps JSON bodies at 64 KB.
+	request_body {
+		max_size 2MB
+	}
+
+	# Applied to every response (deferred, so upstream values are replaced, not doubled).
+	header {
+		defer
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		-Server
+		-Via
+	}
+
+	# The browser only ever calls same-origin /api/*: send it straight to the API.
+	# Caddy sets X-Forwarded-For to the client's address (a client-sent X-Forwarded-For
+	# is dropped, since no trusted_proxies are configured), so the API runs with
+	# TRUST_PROXY=true and reads the real client IP from the right-most hop.
+	handle /api/* {
+		reverse_proxy api:8080 {
+			transport http {
+				dial_timeout 5s
+				# The API times requests out after 15 s.
+				response_header_timeout 30s
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000 {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 60s
+			}
+		}
+	}
+
+	# No access log on purpose: request lines carry one-time tokens in query strings
+	# (/verify-email?token=, /reset-password?token=) and raw client IPs. The API keeps
+	# privacy-friendly traffic stats in the owner console; Caddy errors still go to
+	# `docker compose logs caddy`.
+}
+
+# Optional www -> apex redirect. Add a DNS record for www.{$DOMAIN} first (same IP),
+# then uncomment and run `docker compose ... restart caddy`:
+#
+# www.{$DOMAIN} {
+# 	redir https://{$DOMAIN}{uri} permanent
+# }

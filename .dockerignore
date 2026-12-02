@@ -1,0 +1,25 @@
+# Build context = repository root, used by apps/web/Dockerfile (the pnpm workspace).
+# Allowlist: send only what the website build needs, so secrets (.env*), .git, the
+# Rust target/ dir and local node_modules never reach the Docker daemon.
+# (apps/api/Dockerfile uses apps/api as its context, with apps/api/.dockerignore.)
+# If the website starts depending on a workspace package (packages/*), add it here.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/
+apps/*
+!apps/web/
+
+# ...minus local build output and dependencies inside apps/web.
+apps/web/node_modules
+apps/web/.next
+apps/web/out
+apps/web/*.tsbuildinfo
+apps/web/next-env.d.ts
+apps/web/.env
+apps/web/.env.*
+apps/web/Dockerfile
+apps/web/test-results
+apps/web/playwright-report
+**/*.log

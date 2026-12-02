@@ -260,7 +260,7 @@ impl Config {
             .unwrap_or(AppEnv::Development);
         let app_base_url = env
             .required("APP_BASE_URL")
-            .and_then(|raw| env.base_url(&raw));
+            .and_then(|raw| env.base_url(&raw, app_env));
         let bind_addr = env.parse_or("API_BIND_ADDR", SocketAddr::from(([0, 0, 0, 0], 8080)));
 
         let database_url = env.required_secret("DATABASE_URL");
@@ -432,8 +432,21 @@ impl Reader<'_> {
         }
     }
 
-    fn base_url(&mut self, raw: &str) -> Option<Url> {
+    fn base_url(&mut self, raw: &str, app_env: AppEnv) -> Option<Url> {
         match Url::parse(raw) {
+            // Deployed cookies are `Secure` and Caddy sends HSTS: plain http only works
+            // for a loopback smoke test, never for real users.
+            Ok(url)
+                if app_env.is_deployed()
+                    && url.scheme() == "http"
+                    && !url.host_str().is_some_and(is_loopback_host) =>
+            {
+                self.error(
+                    "APP_BASE_URL",
+                    format!("must use https in {app_env} (e.g. https://dealpakki.pk)"),
+                );
+                None
+            }
             Ok(url) if matches!(url.scheme(), "http" | "https") && url.host().is_some() => {
                 Some(url)
             }
@@ -461,6 +474,20 @@ impl Reader<'_> {
             SmtpSecurity::None
         };
         let security = self.parse_or("SMTP_TLS", default_security);
+        // Real mail providers need TLS: plain SMTP would send credentials and reset
+        // links in clear text. Only a relay on the same machine may skip it.
+        if let (Some(SmtpSecurity::None), Some(host)) = (security, &host)
+            && app_env.is_deployed()
+            && !is_loopback_host(host)
+        {
+            self.error(
+                "SMTP_TLS",
+                format!(
+                    "must be starttls (port 587) or tls (port 465) in {app_env}; `none` is only \
+                     allowed for a relay on localhost"
+                ),
+            );
+        }
         let username = self.optional("SMTP_USERNAME");
         let password = self.optional("SMTP_PASSWORD").map(SecretString::from);
         if username.is_some() != password.is_some() {
@@ -710,6 +737,18 @@ fn verify_phc(password: &str, phc: &str) -> bool {
     })
 }
 
+/// `localhost` or a loopback IP (`127.0.0.1`, `[::1]`): the same machine.
+fn is_loopback_host(host: &str) -> bool {
+    let host = host
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .unwrap_or(host);
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
 /// `'value'` → `value` (a PHC string pasted with its quotes into a secret manager).
 fn unquote(raw: &str) -> &str {
     raw.strip_prefix('\'')
@@ -829,6 +868,115 @@ mod tests {
         let config = load(&vars).unwrap();
         assert!(!config.database.run_migrations);
         assert_eq!(config.smtp.security, SmtpSecurity::StartTls);
+    }
+
+    /// A production environment as `.env.production.example` describes it.
+    fn production() -> HashMap<&'static str, String> {
+        let mut vars = base();
+        vars.extend([
+            ("APP_ENV", "production".to_owned()),
+            ("APP_BASE_URL", "https://dealpakki.pk".to_owned()),
+            ("SMTP_HOST", "smtp-relay.brevo.com".to_owned()),
+            ("SMTP_PORT", "587".to_owned()),
+            ("SMTP_USERNAME", "mailer".to_owned()),
+            ("SMTP_PASSWORD", "hunter2-smtp".to_owned()),
+            ("EMAIL_FROM", "DealPakki <no-reply@dealpakki.pk>".to_owned()),
+            (
+                "TOKEN_ENCRYPTION_KEY",
+                "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80=".to_owned(),
+            ),
+        ]);
+        vars
+    }
+
+    #[test]
+    fn production_defaults_are_hardened() {
+        let config = load(&production()).unwrap();
+        assert!(config.app_env.secure_cookies());
+        assert!(
+            !config.mock_providers_allowed(),
+            "startup refuses the mock providers"
+        );
+        assert!(!config.database.run_migrations, "`server migrate` does it");
+        assert_eq!(config.smtp.security, SmtpSecurity::StartTls);
+        assert!(!config.trust_proxy, "opt-in, set by the compose file");
+    }
+
+    #[test]
+    fn deployed_envs_require_https() {
+        for env in ["production", "staging"] {
+            let mut vars = production();
+            vars.insert("APP_ENV", env.into());
+            vars.insert("APP_BASE_URL", "http://dealpakki.pk".into());
+            let err = load(&vars).unwrap_err().to_string();
+            assert!(
+                err.contains(&format!("APP_BASE_URL must use https in {env}")),
+                "{err}"
+            );
+
+            // A loopback smoke test of the production stack may stay on http.
+            for local in [
+                "http://localhost:18080",
+                "http://127.0.0.1",
+                "http://[::1]:3000",
+            ] {
+                vars.insert("APP_BASE_URL", local.into());
+                assert!(load(&vars).is_ok(), "{local}");
+            }
+        }
+
+        let mut vars = base();
+        vars.insert("APP_BASE_URL", "http://192.168.1.20:3000".into());
+        assert!(load(&vars).is_ok(), "development may use plain http");
+    }
+
+    #[test]
+    fn deployed_envs_require_smtp_tls() {
+        let mut vars = production();
+        vars.insert("SMTP_TLS", "none".into());
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(
+            err.contains("SMTP_TLS must be starttls (port 587) or tls (port 465) in production"),
+            "{err}"
+        );
+
+        vars.insert("SMTP_TLS", "tls".into());
+        vars.insert("SMTP_PORT", "465".into());
+        assert_eq!(load(&vars).unwrap().smtp.security, SmtpSecurity::Tls);
+
+        // A relay on the same machine may stay plain.
+        vars.insert("SMTP_TLS", "none".into());
+        vars.insert("SMTP_HOST", "127.0.0.1".into());
+        assert_eq!(load(&vars).unwrap().smtp.security, SmtpSecurity::None);
+
+        // Development keeps plain SMTP for Mailpit, wherever it runs.
+        let mut vars = base();
+        vars.insert("SMTP_HOST", "mailpit".into());
+        vars.insert("SMTP_TLS", "none".into());
+        assert!(load(&vars).is_ok());
+    }
+
+    #[test]
+    fn loopback_hosts() {
+        for host in [
+            "localhost",
+            "LOCALHOST",
+            "127.0.0.1",
+            "127.0.0.53",
+            "::1",
+            "[::1]",
+        ] {
+            assert!(is_loopback_host(host), "{host}");
+        }
+        for host in [
+            "dealpakki.pk",
+            "mailpit",
+            "10.0.0.5",
+            "localhost.evil.pk",
+            "[::2]",
+        ] {
+            assert!(!is_loopback_host(host), "{host}");
+        }
     }
 
     #[test]

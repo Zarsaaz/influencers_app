@@ -495,6 +495,14 @@ Every email event also creates an in-app notification.
   - `APP_ENV=production` forces Secure cookies, HSTS and real SMTP
   - the dev placeholder key is rejected
   - mock providers are refused unless explicitly allowed (`ALLOW_MOCK_PROVIDERS=true`)
+- **As built (C9):**
+  - `apps/api/Dockerfile` (cargo-chef, release, `SQLX_OFFLINE=true`, Debian bookworm-slim, uid 10001, ~158 MB) with a hidden `server healthcheck` subcommand as the container health check; `server migrate` runs as a one-off `migrate` service before the API (`RUN_MIGRATIONS=false` in production).
+  - `apps/web/Dockerfile` (Next `output: "standalone"`, `node:22-bookworm-slim`, user `node`); `NEXT_PUBLIC_SITE_URL` is a build arg.
+  - `infra/docker-compose.prod.yml`: `edge` + `internal` networks (internal has no internet), only Caddy publishes 80/443 (+443/udp); Redis with a password and `maxmemory-policy noeviction` (so security state is never evicted); memory limits (api 768 MB for argon2 headroom) and log rotation on every service; a `backup` sidecar after `migrate` keeps 14 daily gzipped dumps (22:00 UTC). Variables come from a gitignored `.env.production` (`.env.production.example` documents them).
+  - `infra/Caddyfile`: automatic HTTPS, HSTS (replaces Next's), no `Server` header, 2 MB body cap, client `X-Forwarded-For` replaced, and no access log on purpose (one-time tokens travel in query strings).
+  - Production config also requires an https `APP_BASE_URL` and SMTP TLS (both with a loopback exception for local tests).
+  - In production, `create-admin` runs as `docker compose … run --rm --no-deps api create-admin`, and `platform-admin-hash` as `docker run --rm <api image> platform-admin-hash`.
+  - CI builds both images on pushes to `main` (buildx with the GitHub Actions cache) and validates the prod compose file.
 
 ## 15. Tests
 

@@ -1,6 +1,9 @@
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::process::ExitCode;
+use std::time::Duration;
 
+use anyhow::Context as _;
 use secrecy::ExposeSecret as _;
 use server::admin::{CreateAdminArgs, CreateAdminOutcome};
 use server::config::Config;
@@ -11,7 +14,10 @@ use server::seed::SeedOptions;
 /// `server` serves the API; `server create-admin --email <e> --password <p>` creates
 /// (or resets) an admin account and exits; `server seed-demo` adds the demo data
 /// (development only); `server platform-admin-hash --email <e> --password <p>` prints
-/// the owner console's env lines (no config, database or Redis needed).
+/// the owner console's env lines (no config, database or Redis needed);
+/// `server migrate` applies pending database migrations and exits (production runs it
+/// once before the API starts). The hidden `server healthcheck` is the container
+/// HEALTHCHECK: exit 0 when the local API answers `/health/live`, 1 otherwise.
 #[tokio::main]
 async fn main() -> ExitCode {
     // Must happen before anything reads the environment (including RUST_LOG).
@@ -49,9 +55,26 @@ async fn main() -> ExitCode {
             }
             Command::SeedDemo
         }
+        Some("migrate") => {
+            if let Some(extra) = args.next() {
+                eprintln!("error: unknown argument `{extra}`\nusage: server migrate");
+                return ExitCode::from(2);
+            }
+            Command::Migrate
+        }
+        Some("healthcheck") => {
+            let bind = std::env::var("API_BIND_ADDR").ok();
+            return match probe_live(healthcheck_addr(bind.as_deref())) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("unhealthy: {error:#}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         Some(other) => {
             eprintln!(
-                "error: unknown command `{other}`; expected no command, `create-admin`, `seed-demo` or `platform-admin-hash`"
+                "error: unknown command `{other}`; expected no command, `create-admin`, `seed-demo`, `migrate` or `platform-admin-hash`"
             );
             return ExitCode::from(2);
         }
@@ -74,6 +97,7 @@ async fn main() -> ExitCode {
         Command::Serve => server::run(config).await,
         Command::CreateAdmin(args) => create_admin(config, args).await,
         Command::SeedDemo => seed_demo(config).await,
+        Command::Migrate => migrate(&config).await,
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -88,6 +112,91 @@ enum Command {
     Serve,
     CreateAdmin(CreateAdminArgs),
     SeedDemo,
+    Migrate,
+}
+
+/// Applies every pending migration on one dedicated connection, whatever
+/// `RUN_MIGRATIONS` says.
+async fn migrate(config: &Config) -> anyhow::Result<()> {
+    use sqlx::Connection as _;
+
+    let options = config
+        .database
+        .connect_options()
+        .context("DATABASE_URL is not a valid Postgres URL")?;
+    let mut conn = sqlx::PgConnection::connect_with(&options)
+        .await
+        .context("could not connect to Postgres")?;
+    // The API's 10 s statement timeout is for requests: a migration that builds an
+    // index on a big table (or waits for the migration lock) may take longer.
+    sqlx::query("SET statement_timeout = 0")
+        .execute(&mut conn)
+        .await
+        .context("could not lift the statement timeout")?;
+    let result = server::MIGRATOR
+        .run(&mut conn)
+        .await
+        .context("failed to apply database migrations");
+    if let Err(error) = conn.close().await {
+        tracing::warn!(%error, "could not close the migration connection cleanly");
+    }
+    result?;
+    tracing::info!("database migrations applied");
+    writeln!(
+        std::io::stdout(),
+        "Database is up to date ({} migrations known).",
+        server::MIGRATOR.iter().count()
+    )?;
+    Ok(())
+}
+
+/// Default port of `API_BIND_ADDR` (see `Config`).
+const DEFAULT_API_PORT: u16 = 8080;
+/// The whole probe (connect + request + response) must fit in this.
+const HEALTHCHECK_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Where the local API listens: `API_BIND_ADDR` with an unspecified IP (`0.0.0.0`,
+/// `[::]`) replaced by loopback. Unset or unparsable means the default `0.0.0.0:8080`
+/// (the API itself would refuse to start with a bad value anyway).
+fn healthcheck_addr(bind: Option<&str>) -> SocketAddr {
+    let bind = bind
+        .and_then(|raw| raw.trim().parse::<SocketAddr>().ok())
+        .unwrap_or_else(|| SocketAddr::from((Ipv4Addr::UNSPECIFIED, DEFAULT_API_PORT)));
+    let ip = match bind.ip() {
+        IpAddr::V4(ip) if ip.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
+        IpAddr::V6(ip) if ip.is_unspecified() => IpAddr::V6(Ipv6Addr::LOCALHOST),
+        ip => ip,
+    };
+    SocketAddr::new(ip, bind.port())
+}
+
+/// `GET /health/live` over plain HTTP/1.1 (no curl in the slim runtime image);
+/// `Ok` only for a 200. Blocking I/O with timeouts: the process exits right after.
+fn probe_live(addr: SocketAddr) -> anyhow::Result<()> {
+    let mut stream = TcpStream::connect_timeout(&addr, HEALTHCHECK_TIMEOUT)
+        .with_context(|| format!("could not connect to {addr}"))?;
+    stream.set_read_timeout(Some(HEALTHCHECK_TIMEOUT))?;
+    stream.set_write_timeout(Some(HEALTHCHECK_TIMEOUT))?;
+    stream
+        .write_all(b"GET /health/live HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .context("could not send the request")?;
+    // The status line is all we need; `/health/live` answers a tiny JSON body.
+    let mut response = Vec::new();
+    stream
+        .take(1024)
+        .read_to_end(&mut response)
+        .context("could not read the response")?;
+    let status_line = response
+        .split(|&byte| byte == b'\n')
+        .next()
+        .map(|line| String::from_utf8_lossy(line).trim().to_owned())
+        .unwrap_or_default();
+    let status = status_line.split_whitespace().nth(1);
+    anyhow::ensure!(
+        status_line.starts_with("HTTP/1.") && status == Some("200"),
+        "GET http://{addr}/health/live answered `{status_line}`"
+    );
+    Ok(())
 }
 
 async fn create_admin(config: Config, args: CreateAdminArgs) -> anyhow::Result<()> {
@@ -141,4 +250,62 @@ async fn seed_demo(config: Config) -> anyhow::Result<()> {
     let mut out = std::io::stdout().lock();
     report?.write_table(&mut out, &config.app_url("/signin"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+    use std::thread;
+
+    use super::*;
+
+    #[test]
+    fn healthcheck_targets_the_local_bind_port() {
+        let addr = |bind| healthcheck_addr(bind).to_string();
+        assert_eq!(addr(None), "127.0.0.1:8080");
+        assert_eq!(addr(Some("not an address")), "127.0.0.1:8080");
+        assert_eq!(addr(Some(" 0.0.0.0:9000 ")), "127.0.0.1:9000");
+        assert_eq!(addr(Some("[::]:8081")), "[::1]:8081");
+        assert_eq!(addr(Some("10.1.2.3:8080")), "10.1.2.3:8080");
+    }
+
+    /// A one-shot HTTP server answering `response`; returns its address.
+    fn serve_once(response: &'static str) -> SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0_u8; 512];
+            let n = stream.read(&mut request).unwrap();
+            assert!(request[..n].starts_with(b"GET /health/live HTTP/1.1\r\n"));
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+        addr
+    }
+
+    #[test]
+    fn healthcheck_needs_a_200() {
+        let ok = serve_once(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 15\r\n\r\n{\"status\":\"ok\"}",
+        );
+        probe_live(ok).unwrap();
+
+        let unavailable =
+            serve_once("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n");
+        let err = probe_live(unavailable).unwrap_err().to_string();
+        assert!(err.contains("503 Service Unavailable"), "{err}");
+
+        let garbage = serve_once("SSH-2.0-OpenSSH_9.6 200\r\n");
+        assert!(probe_live(garbage).is_err());
+    }
+
+    #[test]
+    fn healthcheck_fails_when_nothing_listens() {
+        let closed = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let err = probe_live(closed).unwrap_err().to_string();
+        assert!(err.contains("could not connect"), "{err}");
+    }
 }
