@@ -71,32 +71,54 @@ Kisi bhi SMTP service se kaam chalega (Brevo, Mailgun, Postmark, Amazon SES). Ne
 
 ## 5. Instagram login (Meta Developer app)
 
-> Meta ka dashboard waqtan fawaqtan badalta rehta hai; agar kisi button ka naam thora mukhtalif ho to us ke qareeb wala option dhoondein.
+> Yeh steps Meta ki official docs ("Instagram API with Instagram Login", December 2026) se mila kar likhe gaye hain. Meta ka dashboard badalta rehta hai; kisi button ka naam thora mukhtalif ho to us ke qareeb wala option dhoondein.
 
-1. https://developers.facebook.com par apne Facebook account se login karein aur developer account banayein (phone verify hoga).
-2. **My Apps → Create app**. Use case mein Instagram wala option chunein ("Manage messaging & content on Instagram" / "Instagram API with Instagram Login"). App type **Business**. Naam: `DealPakki`.
-3. App dashboard mein **Instagram → API setup with Instagram login** kholein. Wahan **Instagram app ID** aur **Instagram app secret** milenge:
-   - `INSTAGRAM_APP_ID=<Instagram app ID>`
-   - `INSTAGRAM_APP_SECRET=<Instagram app secret>` (yeh secret hai)
-4. Isi page par **Set up Instagram business login → Business login settings** mein:
-   - **OAuth redirect URIs:** `https://yourdomain.pk/api/v1/auth/instagram/callback`
-   - **Deauthorize callback URL** aur **Data deletion request URL**: abhi **khali** chhor dein. Yeh Meta ke signed POST callbacks hain jo DealPakki abhi nahi leta; un ki jagah neeche "Data deletion instructions URL" dein.
-5. **App settings → Basic** mein:
-   - Privacy Policy URL: `https://yourdomain.pk/privacy`
-   - Terms of Service URL: `https://yourdomain.pk/terms`
-   - **User data deletion → Data deletion instructions URL:** `https://yourdomain.pk/data-deletion`
-   - App icon (DealPakki logo) aur category.
-6. **Testing (App Review se pehle):** *App roles → Roles → Instagram testers* mein apne aur kuch creators ke Instagram accounts add karein. Woh apni Instagram app mein *Settings → Apps and websites → Tester invites* se invite accept karein. App Review se pehle sirf yahi log login kar sakte hain.
-7. **Business Verification:** *Business settings → Security Center* mein apni business ke documents de kar verify karein.
-8. **App Review:** *App Review → Permissions and features* mein `instagram_business_basic` ke liye **Advanced access** request karein. Ek chhoti screen recording chahiye jo dikhaye: creator "Continue with Instagram" dabata hai → Instagram par allow karta hai → DealPakki par us ke stats dikhte hain. Privacy policy aur data deletion pages live hone chahiye.
-9. Baqi values:
-   ```
-   INSTAGRAM_PROVIDER=live
-   INSTAGRAM_REDIRECT_URI=        (khali chhor dein, khud https://DOMAIN/... ban jayega)
-   INSTAGRAM_GRAPH_VERSION=v23.0  (Meta naya version de to update karein)
-   ```
+**Tarteeb zaroori hai:** pehle site domain par live ho (sections 1–4, `PAYMENT_PROVIDER=off` bhi chalega), phir Meta app, phir tester login, aur aakhir mein App Review. App Review maangne se pehle Meta kam az kam **ek kamyab API call** dekhna chahta hai, jo tester ke live site par login karne se ho jati hai.
 
-**App Review approve hone tak:** `INSTAGRAM_PROVIDER=live` hi rakhein; sirf testers login kar sakenge. `mock` production mein kabhi na lagayein (is se koi bhi kisi bhi creator ke naam se login kar sakta hai).
+### 5.1 App banayein (10 minute)
+1. https://developers.facebook.com par Facebook account se login karein, developer account register karein (phone/email verify).
+2. https://developers.facebook.com/apps/creation/ kholein (ya **My Apps → Create App**).
+3. **App details:** naam `DealPakki`, contact email (aap ka support email). **Next**.
+4. **Use case:** **Other** chunein. **Next**.
+5. **App type:** **Business** chunein (Instagram product sirf Business type app mein lagta hai).
+6. **Business portfolio:** agar aap ka business portfolio (business.facebook.com) hai to use chunein; warna "I don't want to connect a business portfolio yet". Business Verification baad mein **App settings → Basic** se ho sakti hai, lekin app publish (Live) karne se pehle zaroori hai.
+7. App ban jaye to dashboard mein **Add product → Instagram → Set up**. Is se **API setup with Instagram login** ka panel aata hai (Facebook login wala option nahi chunna).
+
+### 5.2 App ID aur secret (5 minute)
+1. **Instagram → API setup with Instagram login** kholein.
+2. Section **3. Set up Instagram business login → Business login settings** mein:
+   - **Instagram App ID** → `INSTAGRAM_APP_ID=` (yeh Facebook App ID se alag number hai; Instagram wala hi lena hai)
+   - **Instagram app secret** → `INSTAGRAM_APP_SECRET=` (**secret**: sirf server ki `.env.production` mein)
+3. Isi **Business login settings** mein:
+   - **OAuth redirect URIs:** bilkul yeh likhein: `https://yourdomain.pk/api/v1/auth/instagram/callback` (exact match chahiye; aakhir mein `/` mat lagayein, aur agar Meta khud laga de to hata dein). **Save**.
+   - **Deauthorize callback URL** aur **Data deletion request URL:** khali chhor dein (yeh signed POST callbacks hain jo DealPakki abhi nahi leta).
+4. `.env.production` mein `INSTAGRAM_PROVIDER=live`, `INSTAGRAM_REDIRECT_URI=` (khali), `INSTAGRAM_GRAPH_VERSION=v23.0`. Phir `docker compose ... up -d` se API restart karein.
+
+### 5.3 Testers (App Review se pehle) (15 minute)
+1. Login sirf **Instagram professional accounts** (Business ya Creator) se hota hai, aur tester account **public** hona chahiye. Apne Instagram mein: *Settings → Account type and tools → Switch to professional account* (free).
+2. Dashboard mein **App Roles → Roles** (ya **Instagram → API setup with Instagram login**) mein tester ke taur par apna Instagram account add karein. Zyada testers bhi add ho sakte hain.
+3. Agar Instagram par invite aaye to accept karein (Instagram app: *Settings → Website permissions / Apps and websites → Tester invites*; yeh step har account par nahi aata).
+4. Ab live site par `https://yourdomain.pk/signup?role=creator` → **Continue with Instagram** → allow. Creator dashboard par aap ke stats aa jayein to **pehli kamyab API call** ho gayi.
+
+### 5.4 App Review (1–4 hafte)
+Aam creators (jo app mein tester nahi) ke login ke liye `instagram_business_basic` ka **Advanced Access** chahiye, jo App Review se milta hai.
+1. **App settings → Basic** mukammal karein:
+   - **App icon** 1024×1024 (DealPakki logo)
+   - **Privacy Policy URL:** `https://yourdomain.pk/privacy`
+   - **Terms of Service URL:** `https://yourdomain.pk/terms`
+   - **User data deletion:** "Data deletion instructions URL" chunein aur `https://yourdomain.pk/data-deletion` dein
+   - **Category** aur **Business email** (aap ka support email)
+2. **Business Verification:** business portfolio connect kar ke (**App settings → Basic** ya business.facebook.com → *Security Center*) documents se verify karein. Pakistan mein aam tor par NTN / business registration aur business ka address/phone kaam aata hai.
+3. Review shuru: **Instagram → API setup with Instagram login → Complete app review → Continue to app review → App Review → Requests → Edit**.
+4. `instagram_business_basic` ke liye **Advanced Access** request karein aur yeh dein:
+   - **Use ki wazahat** (English), maslan: *"Creators sign in with their Instagram professional account so brands can see their verified follower count, engagement and recent posts on DealPakki. We only read the creator's own profile and media; we never post or message."*
+   - **Screencast** (1–2 minute): DealPakki ka creator signup → "Continue with Instagram" button saaf dikhe → Instagram par allow → DealPakki par stats aur recent posts dikhein. Login button screencast aur app dono mein nazar aana chahiye.
+   - **Reviewer ke liye step-by-step instructions** aur test login: reviewer ko kaun sa URL kholna hai aur kis Instagram test account se login karna hai.
+5. Approve hone ke baad app ko **Live** mode mein karein (dashboard ke upar App Mode toggle). Ab koi bhi professional Instagram account login kar sakega.
+
+### Meta se pehle aur review ke dauraan
+- Production mein `INSTAGRAM_PROVIDER=live` hi rakhein; review tak sirf testers login karenge. `mock` production mein kabhi nahi (koi bhi kisi bhi creator ke naam se login kar sakta hai).
+- Instagram tokens 60 din chalte hain; DealPakki khud unhein refresh karta hai (background job), aap ko kuch nahi karna.
 
 ## 6. Payments (JazzCash)
 
