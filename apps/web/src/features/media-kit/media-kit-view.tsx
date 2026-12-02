@@ -10,6 +10,7 @@ import { Avatar } from "@/features/creator/avatar";
 import { instagramUrl } from "@/features/creator/instagram-card";
 import { keyLabel } from "@/features/creator/labels";
 import { RealnessCard } from "@/features/creator/realness-card";
+import { ReportButton } from "@/features/reports/report-dialog";
 import { RatingInline } from "@/features/trust/rating";
 import type { Options, PublicCreator } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
@@ -106,6 +107,12 @@ export function MediaKitView({
             </div>
             {creator.bio && (
               <p className="mt-5 max-w-[60ch] whitespace-pre-line leading-relaxed text-muted">{creator.bio}</p>
+            )}
+            {viewer === "brand" && (
+              <ReportButton
+                target={{ userId: creator.id, name: creator.display_name || `@${creator.username}` }}
+                className="mt-3 -mb-2"
+              />
             )}
           </div>
           {viewer === "brand" && layout === "public" && (

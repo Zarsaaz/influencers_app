@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ConvertGone, ConvertOffer } from "@/features/campaigns/convert-offer";
-import { fetchCampaign, fetchOpenApplication, fetchOptions } from "@/lib/api/server";
+import { fetchApplication, fetchCampaign, fetchOptions } from "@/lib/api/server";
 import { karachiToday } from "@/lib/dates";
 import { one, type SearchParams } from "@/lib/search-params";
 
@@ -18,12 +18,14 @@ export default async function CampaignOfferPage({ params, searchParams }: Props)
   const applicationId = one((await searchParams).application) ?? "";
   const [result, application, options] = await Promise.all([
     fetchCampaign(id),
-    fetchOpenApplication(id, applicationId),
+    fetchApplication(applicationId),
     fetchOptions(),
   ]);
   if (result.status === "not-found") notFound();
   if (result.status === "unavailable") throw new Error(`GET /campaigns/${id} failed (${result.httpStatus})`);
   if (!result.campaign.applicant_counts) notFound();
-  if (!application || !application.creator.username) return <ConvertGone campaignId={id} />;
+  // Only this campaign's applications that can still get an offer (pending or shortlisted).
+  const open = application?.campaign_id === id && application.allowed_actions.includes("offer");
+  if (!application || !open || !application.creator.username) return <ConvertGone campaignId={id} />;
   return <ConvertOffer campaign={result.campaign} application={application} initialOptions={options} today={karachiToday()} />;
 }

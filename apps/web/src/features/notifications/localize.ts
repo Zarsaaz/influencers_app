@@ -14,8 +14,8 @@ function filled(template: string, vars: Record<string, string>): boolean {
 /**
  * A notification's heading and body in the reader's language. English keeps the API's own text
  * (names and amounts already in it). Roman Urdu renders from `kind` + `params` when the template's
- * values are all there; otherwise the heading falls back to our label for the kind and the body to
- * the API's English.
+ * values are all there (a kind without params uses a template without placeholders); otherwise the
+ * heading falls back to our label for the kind and the body to the API's English.
  */
 export function notificationText(
   n: Notification,
@@ -25,8 +25,8 @@ export function notificationText(
 ): { title: string; body: string } {
   if (lang === "en") return { title: n.title, body: n.body };
   const fallback = { title: t.notif.kinds[n.kind] ?? n.title, body: n.body };
-  const p = n.params;
-  if (!p) return fallback;
+  // Kinds without params (brand_verified) still render when their template has no placeholders.
+  const p: NonNullable<Notification["params"]> = n.params ?? {};
 
   const barter = p.compensation === "barter";
   const keys = [

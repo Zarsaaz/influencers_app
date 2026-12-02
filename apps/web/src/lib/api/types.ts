@@ -143,3 +143,47 @@ export type Applicant = Application["creator"];
 export type MyApplications = JsonBody<paths["/api/v1/me/applications"]["get"]["responses"][200]>;
 export type MyApplication = MyApplications["items"][number];
 export type ApplicationQuota = MyApplications["quota"];
+
+/** `POST /api/v1/reports` body: report a brand or creator (optionally about one of your deals). */
+export type ReportInput = JsonBody<paths["/api/v1/reports"]["post"]["requestBody"]>;
+export type ReportReason = ReportInput["reason"];
+/** The stored report, as its author gets it back. */
+export type Report = JsonBody<paths["/api/v1/reports"]["post"]["responses"][201]>;
+
+/** `GET /api/v1/admin/stats`: platform totals for the admin overview. */
+export type AdminStats = JsonBody<paths["/api/v1/admin/stats"]["get"]["responses"][200]>;
+export type AdminDealStatusCounts = AdminStats["deals"]["by_status"];
+/** `GET /api/v1/admin/users`: one `Page<AdminUser>`, newest first. */
+export type AdminUserPage = JsonBody<paths["/api/v1/admin/users"]["get"]["responses"][200]>;
+export type AdminUser = AdminUserPage["items"][number];
+export type AdminUserQuery = NonNullable<paths["/api/v1/admin/users"]["get"]["parameters"]["query"]>;
+export type AccountStatus = AdminUser["status"];
+/** `GET /api/v1/admin/users/{id}`: one account in full (profile, wallet, passes, deals, reports, audit). */
+export type AdminUserDetail = JsonBody<paths["/api/v1/admin/users/{id}"]["get"]["responses"][200]>;
+export type AdminDealCounts = AdminUserDetail["deal_counts"];
+/** Who someone is in admin lists (reporters, buyers, deal sides, audit actors). */
+export type UserRef = AdminReport["reporter"];
+/** `POST /api/v1/admin/users/{id}/sparks` body and result (the new balance). */
+export type SparksAdjustment = JsonBody<paths["/api/v1/admin/users/{id}/sparks"]["post"]["requestBody"]>;
+export type SparksAdjusted = JsonBody<paths["/api/v1/admin/users/{id}/sparks"]["post"]["responses"][200]>;
+/** `GET /api/v1/admin/reports`: one `Page<AdminReport>`. */
+export type AdminReportPage = JsonBody<paths["/api/v1/admin/reports"]["get"]["responses"][200]>;
+export type AdminReport = AdminReportPage["items"][number];
+export type ReportStatus = AdminReport["status"];
+/** `POST /api/v1/admin/reports/{id}/resolve` body. */
+export type ReportResolution = JsonBody<paths["/api/v1/admin/reports/{id}/resolve"]["post"]["requestBody"]>;
+/** `GET /api/v1/admin/orders`: one `Page<AdminOrder>`, newest first. */
+export type AdminOrderPage = JsonBody<paths["/api/v1/admin/orders"]["get"]["responses"][200]>;
+export type AdminOrder = AdminOrderPage["items"][number];
+/** `GET /api/v1/admin/deals`: one `Page<AdminDeal>`. */
+export type AdminDealPage = JsonBody<paths["/api/v1/admin/deals"]["get"]["responses"][200]>;
+export type AdminDeal = AdminDealPage["items"][number];
+export type AdminDealQuery = NonNullable<paths["/api/v1/admin/deals"]["get"]["parameters"]["query"]>;
+/** `GET /api/v1/admin/deals/{id}`: the deal as its brand sees it (no actions), its reports and chat size. */
+export type AdminDealDetail = JsonBody<paths["/api/v1/admin/deals/{id}"]["get"]["responses"][200]>;
+/** `POST /api/v1/admin/deals/{id}/resolve` body: close a disputed deal. */
+export type DisputeResolution = JsonBody<paths["/api/v1/admin/deals/{id}/resolve"]["post"]["requestBody"]>;
+/** `GET /api/v1/admin/audit`: one `Page<AuditEntry>`, newest first. */
+export type AuditPage = JsonBody<paths["/api/v1/admin/audit"]["get"]["responses"][200]>;
+export type AuditEntry = AuditPage["items"][number];
+export type AuditQuery = NonNullable<paths["/api/v1/admin/audit"]["get"]["parameters"]["query"]>;

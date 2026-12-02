@@ -506,6 +506,11 @@ export const dealsEn = {
       application_received: "New application",
       application_shortlisted: "Shortlisted",
       application_rejected: "Application not picked",
+      report_resolved: "Report reviewed",
+      report_dismissed: "Report reviewed",
+      brand_verified: "Brand verified",
+      dispute_resolved_completed: "Dispute resolved",
+      dispute_resolved_cancelled: "Dispute resolved",
     } as Record<string, string>,
     /**
      * Roman Urdu text from a notification's `kind` + `params` (keys `kind`, `kind.brand|creator` or
@@ -1089,6 +1094,11 @@ export const dealsUr: DealsCopy = {
       application_received: "Nayi application",
       application_shortlisted: "Shortlist ho gaye",
       application_rejected: "Application select nahi hui",
+      report_resolved: "Report dekh li gayi",
+      report_dismissed: "Report dekh li gayi",
+      brand_verified: "Brand verify ho gaya",
+      dispute_resolved_completed: "Dispute hal ho gaya",
+      dispute_resolved_cancelled: "Dispute hal ho gaya",
     },
     text: {
       offer_received: { title: "{name} ka naya offer", body: "\"{title}\": {pay}. {date} tak jawab do." },
@@ -1189,6 +1199,28 @@ export const dealsUr: DealsCopy = {
       application_rejected: {
         title: "{name} ne doosre creators chune",
         body: "\"{campaign}\" par aap ki application is dafa select nahi hui.",
+      },
+      report_resolved: {
+        title: "Hum ne aap ki report dekh li",
+        body: "{name} ko report karne ka shukriya. Hum ne check kiya aur action le liya.",
+      },
+      report_dismissed: {
+        title: "Hum ne aap ki report dekh li",
+        body: "{name} ko report karne ka shukriya. Hum ne check kiya, is dafa koi rule nahi toota.",
+      },
+      brand_verified: {
+        title: "Aap ka brand verify ho gaya",
+        body: "Ab creators ko aap ki profile, offers aur campaigns par verified badge nazar aayega.",
+      },
+      dispute_resolved_completed: {
+        title: "Dispute hal: deal mukammal",
+        body: "Hamari team ne \"{title}\" ka dispute dekha aur deal mukammal kar di.",
+        suffix: " Note: {text}",
+      },
+      dispute_resolved_cancelled: {
+        title: "Dispute hal: deal cancel",
+        body: "Hamari team ne \"{title}\" ka dispute dekha aur deal cancel kar di.",
+        suffix: " Note: {text}",
       },
     },
     referenceSuffix: " Reference: {reference}",

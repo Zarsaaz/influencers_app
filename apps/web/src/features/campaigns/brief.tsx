@@ -6,7 +6,7 @@ import { keyLabel } from "@/features/creator/labels";
 import type { Campaign, Options } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 
-/** The campaign's description and deliverables with their notes, as creators read them. */
+/** The campaign's description, deliverables with their notes and the product (barter or paid + product). */
 export function Brief({
   campaign,
   options,
@@ -34,6 +34,12 @@ export function Brief({
           ))}
         </ul>
       </section>
+      {campaign.product_details && (
+        <section className="mt-6">
+          <h3 className="text-sm font-semibold text-muted">{t.productTitle}</h3>
+          <p className="mt-2 max-w-[65ch] whitespace-pre-line leading-relaxed [overflow-wrap:anywhere]">{campaign.product_details}</p>
+        </section>
+      )}
     </Panel>
   );
 }

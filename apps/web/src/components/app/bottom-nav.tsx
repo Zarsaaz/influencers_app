@@ -16,7 +16,12 @@ export function BottomNav({ items }: { items: NavItem[] }) {
       aria-label={t.shell.primaryNav}
       className="fixed inset-x-0 bottom-0 z-40 border-t-[length:var(--box-border)] border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      <ul className={cn("mx-auto grid max-w-xl", items.length > 5 ? "grid-cols-6" : "grid-cols-5")}>
+      <ul
+        className={cn(
+          "mx-auto grid max-w-xl",
+          items.length > 6 ? "grid-cols-7" : items.length > 5 ? "grid-cols-6" : "grid-cols-5",
+        )}
+      >
         {items.map((item) => {
           const active = isActive(item, pathname);
           return (

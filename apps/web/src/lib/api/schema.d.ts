@@ -4,6 +4,309 @@
  */
 
 export interface paths {
+    "/api/v1/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The audit log, newest first: every admin action, reports filed, admin CLI runs and
+         *     demo seeding.
+         */
+        get: operations["admin_list_audit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/brands/{id}/unverify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove a brand's verified badge. Unverifying an unverified brand changes nothing. */
+        post: operations["admin_unverify_brand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/brands/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a brand the verified badge (the brand is notified). Verifying a verified brand
+         *     changes nothing.
+         */
+        post: operations["admin_verify_brand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every deal, most recently changed first. */
+        get: operations["admin_list_deals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/deals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One deal in full (any deal; admins are not participants). */
+        get: operations["admin_get_deal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/deals/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a disputed deal as `completed` or `cancelled`.
+         * @description Both parties are notified (and emailed when their email is verified). No Sparks
+         *     move.
+         */
+        post: operations["admin_resolve_deal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every order, newest first. */
+        get: operations["admin_list_orders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reports, newest first. */
+        get: operations["admin_list_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reports/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close an open report.
+         * @description Records the admin and the note; the reporter is told their report was reviewed (the
+         *     note is not shared with them).
+         */
+        post: operations["admin_resolve_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Platform totals: users by role and status, sign-ups, brand verification, deals by
+         *     status, open reports and disputes, paid orders and revenue, Sparks in circulation.
+         */
+        get: operations["admin_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every account (anonymized ones too), newest first. */
+        get: operations["admin_list_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One account in full: profile, Instagram, wallet, active passes, deal counts, reports
+         *     about and by them, and the latest audit entries about them.
+         */
+        get: operations["admin_get_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/sparks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add or remove a brand's Sparks.
+         * @description Writes an `admin_adjust` ledger row and updates the wallet in one transaction.
+         */
+        post: operations["admin_adjust_sparks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend an account.
+         * @description Its sessions are revoked at once; sign-in then answers 403 `account_suspended`, and
+         *     the account is hidden from discovery, public profiles and campaign lists. Deals stay
+         *     as they are. Admins can't be suspended (nor can the caller).
+         */
+        post: operations["admin_suspend_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/unsuspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a suspended account active again (it can sign in again). */
+        post: operations["admin_unsuspend_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One application: to the campaign's brand (with `allowed_actions`) or to the
+         *     applicant (without them). Anyone else gets 404.
+         */
+        get: operations["get_application"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/{id}/offer": {
         parameters: {
             query?: never;
@@ -1240,6 +1543,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report an account (brands and creators).
+         * @description The target must be another brand or creator. With `deal_id`, the deal must be one of
+         *     the caller's deals with the target. One open report per target and deal; 10 reports
+         *     per day per user. Admins review reports at `/admin/reports`.
+         */
+        post: operations["create_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -1284,6 +1609,208 @@ export interface components {
              * @example sana@example.com
              */
             email: string;
+        };
+        /** @description A deal in the admin list. */
+        AdminDeal: {
+            /**
+             * Format: int64
+             * @description Integer paisa; `null` for barter.
+             * @example 2500000
+             */
+            amount_paisa: number | null;
+            brand: components["schemas"]["UserRef"];
+            /** Format: uuid */
+            campaign_id: string | null;
+            /** Format: date-time */
+            closed_at: string | null;
+            compensation: components["schemas"]["Compensation"];
+            /** Format: date-time */
+            created_at: string;
+            creator: components["schemas"]["UserRef"];
+            /**
+             * Format: date
+             * @example 2026-12-20
+             */
+            deadline: string;
+            /** @description Why a party opened a dispute. */
+            dispute_reason: string | null;
+            /** Format: date-time */
+            disputed_at: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date
+             * @example 2026-12-30
+             */
+            payment_due: string;
+            status: components["schemas"]["DealStatus"];
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A user's deals per group (as brand or creator). */
+        AdminDealCounts: {
+            /**
+             * Format: int64
+             * @description `accepted` to `paid`, and `disputed`.
+             */
+            active: number;
+            /**
+             * Format: int64
+             * @description Every closed status.
+             */
+            closed: number;
+            /** Format: int64 */
+            completed: number;
+            /** Format: int64 */
+            disputed: number;
+            /**
+             * Format: int64
+             * @description `offered`.
+             */
+            offers: number;
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description One deal in full for admins (`GET /admin/deals/{id}`). */
+        AdminDealDetail: {
+            /** @description `POST /admin/deals/{id}/resolve` is possible (the deal is `disputed`). */
+            can_resolve: boolean;
+            /**
+             * @description The deal as its brand sees it, except that `allowed_actions` is empty and
+             *     `can_review` is `false` (`viewer_role` is `brand` and means nothing here).
+             */
+            deal: components["schemas"]["Deal"];
+            /**
+             * Format: int64
+             * @description Chat messages so far.
+             */
+            messages_count: number;
+            /** @description Reports about this deal, newest first. */
+            reports: components["schemas"]["AdminReport"][];
+        };
+        /** @description An order as admins see it. Amounts are integer paisa. */
+        AdminOrder: {
+            /**
+             * Format: int64
+             * @example 49900
+             */
+            amount_paisa: number;
+            buyer: components["schemas"]["UserRef"];
+            /** Format: date-time */
+            created_at: string;
+            failure_reason: string | null;
+            /** Format: uuid */
+            id: string;
+            method: components["schemas"]["PaymentMethodSchema"];
+            /** Format: date-time */
+            paid_at: string | null;
+            /**
+             * @description Product id (`spark_5`, `spark_15`, `brand_pass`, `creator_pass`).
+             * @example spark_5
+             */
+            product: string;
+            provider: components["schemas"]["PaymentProviderSchema"];
+            /** @description The provider's transaction id (paid orders). */
+            provider_txn_id: string | null;
+            status: components["schemas"]["OrderStatusSchema"];
+        };
+        /** @description A report as admins see it. */
+        AdminReport: {
+            /** Format: date-time */
+            created_at: string;
+            deal: components["schemas"]["ReportDeal"] | null;
+            /** @description Multi-line. */
+            details: string;
+            /** Format: uuid */
+            id: string;
+            reason: components["schemas"]["ReportReason"];
+            reporter: components["schemas"]["UserRef"];
+            /** @description The admin's note (admins only; the reporter is not shown it). */
+            resolution_note: string | null;
+            resolved_by: components["schemas"]["UserRef"] | null;
+            status: components["schemas"]["ReportStatus"];
+            target: components["schemas"]["UserRef"];
+            /**
+             * Format: date-time
+             * @description When it was last changed (closed reports: when they were closed).
+             */
+            updated_at: string;
+        };
+        /** @description Platform totals (`GET /admin/stats`). */
+        AdminStats: {
+            brands: components["schemas"]["BrandStats"];
+            deals: components["schemas"]["DealStats"];
+            /** Format: date-time */
+            generated_at: string;
+            orders: components["schemas"]["OrderStats"];
+            reports: components["schemas"]["ReportStats"];
+            /**
+             * Format: int64
+             * @description Sum of every wallet.
+             */
+            sparks_in_circulation: number;
+            users: components["schemas"]["UserStats"];
+        };
+        /** @description A user as admins see them in lists. */
+        AdminUser: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description The creator's display name (creators). */
+            creator_name: string | null;
+            /**
+             * Format: date-time
+             * @description Set once the account was anonymized (`DELETE /me`).
+             */
+            deleted_at: string | null;
+            /**
+             * @description Brand name, Instagram username or email; `Deleted account` once anonymized.
+             * @example Noor Threads
+             */
+            display: string;
+            /** Format: email */
+            email: string | null;
+            /** Format: date-time */
+            email_verified_at: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_login_at: string | null;
+            role: components["schemas"]["UserRole"];
+            /**
+             * Format: int32
+             * @description Sparks balance (brands; `null` without a wallet).
+             * @example 20
+             */
+            sparks: number | null;
+            status: components["schemas"]["UserStatus"];
+            /** @description Why the account is suspended (while suspended). */
+            suspended_reason: string | null;
+            /** @description Instagram username (creators). */
+            username: string | null;
+            /** @description The brand has the admin-verified badge (always `false` for other roles). */
+            verified_brand: boolean;
+        };
+        /** @description One user in full (`GET /admin/users/{id}`). */
+        AdminUserDetail: {
+            brand_profile: components["schemas"]["BrandProfile"] | null;
+            creator_profile: components["schemas"]["MyCreatorProfile"] | null;
+            deal_counts: components["schemas"]["AdminDealCounts"];
+            instagram: components["schemas"]["InstagramAccount"] | null;
+            /**
+             * Format: int64
+             * @description Open reports about this user.
+             */
+            open_reports_against: number;
+            /** @description Passes active now. */
+            passes: components["schemas"]["Pass"][];
+            /** @description The 10 newest audit entries about this user (target `user`). */
+            recent_audit: components["schemas"]["AuditEntry"][];
+            /** @description The 10 newest reports about this user. */
+            reports_against: components["schemas"]["AdminReport"][];
+            /** @description The 10 newest reports this user filed. */
+            reports_by: components["schemas"]["AdminReport"][];
+            user: components["schemas"]["AdminUser"];
         };
         /** @description The applicant on an application: their discovery card details. */
         Applicant: {
@@ -1391,6 +1918,29 @@ export interface components {
          * @enum {string}
          */
         ApplicationStatus: "pending" | "shortlisted" | "rejected" | "converted";
+        /** @description One `audit_log` entry. */
+        AuditEntry: {
+            /**
+             * @description e.g. `user.suspend`, `report.create`, `deal.resolve`, `admin.create`.
+             * @example user.suspend
+             */
+            action: string;
+            actor: components["schemas"]["UserRef"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Details of the action (reason, note, delta, …). */
+            meta: Record<string, never>;
+            /** Format: uuid */
+            target_id: string | null;
+            /**
+             * @description `user`, `report`, `deal`, ….
+             * @example user
+             */
+            target_type: string | null;
+            target_user: components["schemas"]["UserRef"] | null;
+        };
         /**
          * @description Coarse label for the score: `high` ≥ 75, `medium` 50-74, `low` < 50.
          * @enum {string}
@@ -1492,6 +2042,18 @@ export interface components {
              */
             password: string;
         };
+        BrandStats: {
+            /**
+             * Format: int64
+             * @description Waiting for verification.
+             */
+            unverified: number;
+            /**
+             * Format: int64
+             * @description With the verified badge.
+             */
+            verified: number;
+        };
         /**
          * @description A campaign as one viewer sees it. Every key is always present; `applicant_counts` is
          *     `null` except for the campaign's brand, the application keys are empty except for
@@ -1536,6 +2098,12 @@ export interface components {
              * @example fashion
              */
             niche: string;
+            /**
+             * @description What creators get (multi-line): set for `barter` and `paid_plus_product`,
+             *     `null` for `paid`.
+             * @example One Noor Threads shawl (worth Rs 6,000).
+             */
+            product_details: string | null;
             status: components["schemas"]["CampaignStatus"];
             /** @example Winter shawl styling */
             title: string;
@@ -1601,6 +2169,12 @@ export interface components {
              */
             niche: string;
             /**
+             * @description What creators get, up to 500 characters (line breaks kept): required for
+             *     `barter` and `paid_plus_product`, must be absent/`null` for `paid`.
+             * @example One Noor Threads shawl (worth Rs 6,000).
+             */
+            product_details?: string | null;
+            /**
              * @description 3-120 characters.
              * @example Winter shawl styling
              */
@@ -1612,8 +2186,9 @@ export interface components {
          */
         CampaignStatus: "open" | "closed";
         /**
-         * @description Changes to a campaign: send only what changes. `null` clears `city` (any city) and
-         *     `budget_per_creator_paisa` (barter only); the other fields can't be cleared.
+         * @description Changes to a campaign: send only what changes. `null` clears `city` (any city),
+         *     `budget_per_creator_paisa` (barter only) and `product_details` (paid only); the
+         *     other fields can't be cleared.
          */
         CampaignUpdate: {
             /** Format: int64 */
@@ -1631,6 +2206,11 @@ export interface components {
             description?: string | null;
             /** @example fashion */
             niche?: string | null;
+            /**
+             * @description Switching to `paid` drops it; `barter` and `paid_plus_product` need it (sent
+             *     now or already stored). `null` clears it (paid campaigns only).
+             */
+            product_details?: string | null;
             status?: components["schemas"]["CampaignStatus"] | null;
             title?: string | null;
         };
@@ -1739,6 +2319,11 @@ export interface components {
             /** Format: int32 */
             followers_count: number;
             /**
+             * Format: uuid
+             * @description The creator's user id (e.g. `POST /reports {target_user_id}`).
+             */
+            id: string;
+            /**
              * @description Niche key from `GET /options`.
              * @example fashion
              */
@@ -1801,6 +2386,11 @@ export interface components {
             followers_count: number;
             /** Format: int32 */
             follows_count: number;
+            /**
+             * Format: uuid
+             * @description The creator's user id (e.g. `POST /reports {target_user_id}`).
+             */
+            id: string;
             /** Format: int32 */
             media_count: number;
             /** Format: date-time */
@@ -2048,11 +2638,46 @@ export interface components {
          * @enum {string}
          */
         DealSide: "brand" | "creator";
+        DealStats: {
+            by_status: components["schemas"]["DealStatusCounts"];
+            /**
+             * Format: int64
+             * @description Waiting for an admin (`POST /admin/deals/{id}/resolve`).
+             */
+            disputed: number;
+            /** Format: int64 */
+            total: number;
+        };
         /**
          * @description `deals.status`.
          * @enum {string}
          */
         DealStatus: "offered" | "accepted" | "submitted" | "approved" | "paid" | "completed" | "declined" | "withdrawn" | "cancelled" | "expired" | "disputed";
+        /** @description Deals per status (every status is present). */
+        DealStatusCounts: {
+            /** Format: int64 */
+            accepted: number;
+            /** Format: int64 */
+            approved: number;
+            /** Format: int64 */
+            cancelled: number;
+            /** Format: int64 */
+            completed: number;
+            /** Format: int64 */
+            declined: number;
+            /** Format: int64 */
+            disputed: number;
+            /** Format: int64 */
+            expired: number;
+            /** Format: int64 */
+            offered: number;
+            /** Format: int64 */
+            paid: number;
+            /** Format: int64 */
+            submitted: number;
+            /** Format: int64 */
+            withdrawn: number;
+        };
         /** @description A deal in a list (`GET /deals`). */
         DealSummary: {
             allowed_actions: components["schemas"]["DealAction"][];
@@ -2676,11 +3301,243 @@ export interface components {
             provider: components["schemas"]["PaymentProviderSchema"];
             status: components["schemas"]["OrderStatusSchema"];
         };
+        /** @description Paid orders. Money is integer paisa. */
+        OrderStats: {
+            /**
+             * Format: int64
+             * @description Orders paid in the last 30 days.
+             */
+            paid_30d: number;
+            /**
+             * Format: int64
+             * @description Checkouts not finished yet.
+             */
+            pending: number;
+            /**
+             * Format: int64
+             * @example 1299000
+             */
+            revenue_paisa_30d: number;
+            /**
+             * Format: int64
+             * @example 4899000
+             */
+            revenue_paisa_all_time: number;
+        };
         /**
          * @description Order status (docs only).
          * @enum {string}
          */
         OrderStatusSchema: "pending" | "paid" | "failed" | "cancelled";
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_AdminDeal: {
+            items: {
+                /**
+                 * Format: int64
+                 * @description Integer paisa; `null` for barter.
+                 * @example 2500000
+                 */
+                amount_paisa: number | null;
+                brand: components["schemas"]["UserRef"];
+                /** Format: uuid */
+                campaign_id: string | null;
+                /** Format: date-time */
+                closed_at: string | null;
+                compensation: components["schemas"]["Compensation"];
+                /** Format: date-time */
+                created_at: string;
+                creator: components["schemas"]["UserRef"];
+                /**
+                 * Format: date
+                 * @example 2026-12-20
+                 */
+                deadline: string;
+                /** @description Why a party opened a dispute. */
+                dispute_reason: string | null;
+                /** Format: date-time */
+                disputed_at: string | null;
+                /** Format: uuid */
+                id: string;
+                /**
+                 * Format: date
+                 * @example 2026-12-30
+                 */
+                payment_due: string;
+                status: components["schemas"]["DealStatus"];
+                title: string;
+                /** Format: date-time */
+                updated_at: string;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_AdminOrder: {
+            items: {
+                /**
+                 * Format: int64
+                 * @example 49900
+                 */
+                amount_paisa: number;
+                buyer: components["schemas"]["UserRef"];
+                /** Format: date-time */
+                created_at: string;
+                failure_reason: string | null;
+                /** Format: uuid */
+                id: string;
+                method: components["schemas"]["PaymentMethodSchema"];
+                /** Format: date-time */
+                paid_at: string | null;
+                /**
+                 * @description Product id (`spark_5`, `spark_15`, `brand_pass`, `creator_pass`).
+                 * @example spark_5
+                 */
+                product: string;
+                provider: components["schemas"]["PaymentProviderSchema"];
+                /** @description The provider's transaction id (paid orders). */
+                provider_txn_id: string | null;
+                status: components["schemas"]["OrderStatusSchema"];
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_AdminReport: {
+            items: {
+                /** Format: date-time */
+                created_at: string;
+                deal: components["schemas"]["ReportDeal"] | null;
+                /** @description Multi-line. */
+                details: string;
+                /** Format: uuid */
+                id: string;
+                reason: components["schemas"]["ReportReason"];
+                reporter: components["schemas"]["UserRef"];
+                /** @description The admin's note (admins only; the reporter is not shown it). */
+                resolution_note: string | null;
+                resolved_by: components["schemas"]["UserRef"] | null;
+                status: components["schemas"]["ReportStatus"];
+                target: components["schemas"]["UserRef"];
+                /**
+                 * Format: date-time
+                 * @description When it was last changed (closed reports: when they were closed).
+                 */
+                updated_at: string;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_AdminUser: {
+            items: {
+                /** Format: date-time */
+                created_at: string;
+                /** @description The creator's display name (creators). */
+                creator_name: string | null;
+                /**
+                 * Format: date-time
+                 * @description Set once the account was anonymized (`DELETE /me`).
+                 */
+                deleted_at: string | null;
+                /**
+                 * @description Brand name, Instagram username or email; `Deleted account` once anonymized.
+                 * @example Noor Threads
+                 */
+                display: string;
+                /** Format: email */
+                email: string | null;
+                /** Format: date-time */
+                email_verified_at: string | null;
+                /** Format: uuid */
+                id: string;
+                /** Format: date-time */
+                last_login_at: string | null;
+                role: components["schemas"]["UserRole"];
+                /**
+                 * Format: int32
+                 * @description Sparks balance (brands; `null` without a wallet).
+                 * @example 20
+                 */
+                sparks: number | null;
+                status: components["schemas"]["UserStatus"];
+                /** @description Why the account is suspended (while suspended). */
+                suspended_reason: string | null;
+                /** @description Instagram username (creators). */
+                username: string | null;
+                /** @description The brand has the admin-verified badge (always `false` for other roles). */
+                verified_brand: boolean;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
         /**
          * @description One page of results. `page` and `per_page` echo the request (after defaults);
          *     `total` counts every match, so `ceil(total / per_page)` is the page count.
@@ -2706,6 +3563,50 @@ export interface components {
                 status: components["schemas"]["ApplicationStatus"];
                 /** Format: date-time */
                 updated_at: string;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_AuditEntry: {
+            items: {
+                /**
+                 * @description e.g. `user.suspend`, `report.create`, `deal.resolve`, `admin.create`.
+                 * @example user.suspend
+                 */
+                action: string;
+                actor: components["schemas"]["UserRef"] | null;
+                /** Format: date-time */
+                created_at: string;
+                /** Format: uuid */
+                id: string;
+                /** @description Details of the action (reason, note, delta, …). */
+                meta: Record<string, never>;
+                /** Format: uuid */
+                target_id: string | null;
+                /**
+                 * @description `user`, `report`, `deal`, ….
+                 * @example user
+                 */
+                target_type: string | null;
+                target_user: components["schemas"]["UserRef"] | null;
             }[];
             /**
              * Format: int32
@@ -2768,6 +3669,12 @@ export interface components {
                  * @example fashion
                  */
                 niche: string;
+                /**
+                 * @description What creators get (multi-line): set for `barter` and `paid_plus_product`,
+                 *     `null` for `paid`.
+                 * @example One Noor Threads shawl (worth Rs 6,000).
+                 */
+                product_details: string | null;
                 status: components["schemas"]["CampaignStatus"];
                 /** @example Winter shawl styling */
                 title: string;
@@ -2812,6 +3719,11 @@ export interface components {
                 engagement_rate: number | null;
                 /** Format: int32 */
                 followers_count: number;
+                /**
+                 * Format: uuid
+                 * @description The creator's user id (e.g. `POST /reports {target_user_id}`).
+                 */
+                id: string;
                 /**
                  * @description Niche key from `GET /options`.
                  * @example fashion
@@ -3285,6 +4197,64 @@ export interface components {
          * @enum {string}
          */
         ReasonKey: "not_enough_posts" | "no_followers" | "engagement_in_band" | "engagement_above_band" | "engagement_low" | "engagement_suspicious" | "likes_natural" | "likes_too_uniform" | "likes_erratic" | "likes_none" | "comments_healthy" | "comments_low" | "comments_very_low" | "comments_high" | "growth_steady" | "growth_spike" | "growth_unknown" | "follow_ratio_ok" | "follow_ratio_high" | "follow_ratio_very_high";
+        /** @description A report as its author sees it (`POST /reports`). */
+        Report: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            deal_id: string | null;
+            /** @description Multi-line, 10-2000 characters. */
+            details: string;
+            /** Format: uuid */
+            id: string;
+            reason: components["schemas"]["ReportReason"];
+            status: components["schemas"]["ReportStatus"];
+            /** Format: uuid */
+            target_user_id: string;
+        };
+        /** @description The deal a report is about. */
+        ReportDeal: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["DealStatus"];
+            title: string;
+        };
+        /** @description A report about another account. */
+        ReportInput: {
+            /**
+             * Format: uuid
+             * @description A deal between the caller and the target that the report is about.
+             */
+            deal_id?: string | null;
+            /**
+             * @description What happened, 10-2000 characters; line breaks are kept.
+             * @example The brand approved my reel three weeks ago and has not paid.
+             */
+            details: string;
+            reason: components["schemas"]["ReportReason"];
+            /**
+             * Format: uuid
+             * @description The account being reported (a brand or creator; `Deal.brand.id` /
+             *     `Deal.creator.id`).
+             */
+            target_user_id: string;
+        };
+        /**
+         * @description Why a user reports another (`reports.reason`).
+         * @enum {string}
+         */
+        ReportReason: "fake_followers" | "non_payment" | "harassment" | "spam" | "other";
+        ReportStats: {
+            /** Format: int64 */
+            open: number;
+            /** Format: int64 */
+            total: number;
+        };
+        /**
+         * @description `reports.status`.
+         * @enum {string}
+         */
+        ReportStatus: "open" | "resolved" | "dismissed";
         ResetPasswordRequest: {
             /**
              * Format: password
@@ -3293,6 +4263,34 @@ export interface components {
             password: string;
             /** @description The `token` query parameter from the emailed link. */
             token: string;
+        };
+        /** @description `{status, note}` (close a dispute). */
+        ResolveDealRequest: {
+            /**
+             * @description The decision, 3-1000 characters; line breaks are kept. Both parties see it (in
+             *     their notification and email; a cancelled deal also shows it as its cancel reason,
+             *     cut to 500 characters).
+             * @example The reel is back up, so the deal counts as completed.
+             */
+            note: string;
+            /**
+             * @description `completed` (the work counts as done; reviews open) or `cancelled`.
+             * @example completed
+             */
+            status: string;
+        };
+        /** @description `{status, note}` (close a report). */
+        ResolveReportRequest: {
+            /**
+             * @description For admins only, 3-1000 characters; line breaks are kept.
+             * @example Suspended the account: bought followers.
+             */
+            note: string;
+            /**
+             * @description `resolved` (action taken) or `dismissed` (nothing to act on).
+             * @example resolved
+             */
+            status: string;
         };
         /** @description A review on a completed deal. */
         Review: {
@@ -3342,6 +4340,37 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        /** @description The result of a Spark adjustment. */
+        SparksAdjusted: {
+            /**
+             * Format: int32
+             * @description What was added (positive) or removed (negative).
+             * @example 5
+             */
+            delta: number;
+            /**
+             * Format: int32
+             * @description The new balance.
+             * @example 25
+             */
+            sparks: number;
+            /** Format: uuid */
+            user_id: string;
+        };
+        /** @description `{delta, note}` (Spark adjustment). */
+        SparksAdjustmentRequest: {
+            /**
+             * Format: int64
+             * @description Sparks to add (positive) or remove (negative); not zero, at most 1000 either way.
+             * @example 5
+             */
+            delta: number;
+            /**
+             * @description Why, 3-200 characters (single line). The brand sees it on their ledger.
+             * @example Refund for a failed offer
+             */
+            note: string;
+        };
         /** @description One day on the stats chart. */
         StatsSnapshot: {
             /**
@@ -3369,6 +4398,14 @@ export interface components {
              */
             post_url: string;
         };
+        /** @description `{reason}` (suspend). */
+        SuspendRequest: {
+            /**
+             * @description Why, 3-500 characters (single line; admins only).
+             * @example Bought followers; see report 0193…
+             */
+            reason: string;
+        };
         /** @description One step of the deal's history (from its timestamp columns), oldest first. */
         TimelineEvent: {
             /** Format: date-time */
@@ -3388,11 +4425,59 @@ export interface components {
              */
             count: number;
         };
+        /** @description Who someone is, in admin lists. */
+        UserRef: {
+            /** @description The account was anonymized (`DELETE /me`). */
+            deleted: boolean;
+            /**
+             * @description Brand name, Instagram username or email; `Deleted account` once anonymized.
+             * @example Noor Threads
+             */
+            display: string;
+            /** Format: email */
+            email: string | null;
+            /** Format: uuid */
+            id: string;
+            role: components["schemas"]["UserRole"];
+            status: components["schemas"]["UserStatus"];
+            /** @description Instagram username (creators). */
+            username: string | null;
+        };
         /**
          * @description Account role (docs only; serialized from the `users.role` text).
          * @enum {string}
          */
         UserRole: "creator" | "brand" | "admin";
+        /** @description Accounts (anonymized ones only in `deleted`). */
+        UserStats: {
+            /** Format: int64 */
+            active: number;
+            /** Format: int64 */
+            admins: number;
+            /** Format: int64 */
+            brands: number;
+            /** Format: int64 */
+            creators: number;
+            /**
+             * Format: int64
+             * @description Anonymized (`DELETE /me`).
+             */
+            deleted: number;
+            /**
+             * Format: int64
+             * @description Signed up in the last 30 days.
+             */
+            new_30d: number;
+            /**
+             * Format: int64
+             * @description Signed up in the last 7 days.
+             */
+            new_7d: number;
+            /** Format: int64 */
+            suspended: number;
+            /** Format: int64 */
+            total: number;
+        };
         /**
          * @description Account status (docs only).
          * @enum {string}
@@ -3419,6 +4504,1209 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    admin_list_audit: {
+        parameters: {
+            query?: {
+                /** @description Entries by this user. */
+                actor?: string;
+                /**
+                 * @description An action (`report.create`) or a prefix of whole segments (`report` matches
+                 *     `report.create` and `report.resolve`).
+                 * @example user
+                 */
+                action?: string;
+                /** @description `user`, `report`, `deal`, …. */
+                target_type?: string;
+                target_id?: string;
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of audit entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AuditEntry"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid filter; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_unverify_brand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Brand user id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The brand (`verified_brand: false`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such brand (or anonymized) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_verify_brand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Brand user id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The brand (`verified_brand: true`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such brand (or anonymized) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_list_deals: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only these statuses, comma-separated (e.g. `disputed`). Default: all.
+                 * @example disputed
+                 */
+                status?: string;
+                /** @description Part of the title, brand name or creator username (at most 100 characters). */
+                q?: string;
+                /** @description Deals where this user is the brand or the creator. */
+                user_id?: string;
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of deals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AdminDeal"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid filter; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_get_deal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDealDetail"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such deal */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_resolve_deal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveDealRequest"];
+            };
+        };
+        responses: {
+            /** @description The closed deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDealDetail"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such deal */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the deal is not `disputed` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad `status` or `note` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_list_orders: {
+        parameters: {
+            query?: {
+                /** @description `pending`, `paid`, `failed` or `cancelled` (default: all). */
+                status?: components["schemas"]["OrderStatusSchema"];
+                /** @description Orders of this buyer. */
+                user_id?: string;
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of orders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AdminOrder"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid filter; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_list_reports: {
+        parameters: {
+            query?: {
+                /** @description `open`, `resolved` or `dismissed` (default: all). */
+                status?: components["schemas"]["ReportStatus"];
+                /** @description Reports filed by this user. */
+                reporter_id?: string;
+                /** @description Reports about this user. */
+                target_user_id?: string;
+                /** @description Reports about this deal. */
+                deal_id?: string;
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AdminReport"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid filter; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_resolve_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Report id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveReportRequest"];
+            };
+        };
+        responses: {
+            /** @description The closed report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReport"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such report */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the report is already closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad `status` or `note` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Platform totals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminStats"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_list_users: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Part of the email, brand name, Instagram username or creator name (at most 100
+                 *     characters; a leading `@` is ignored).
+                 * @example noor
+                 */
+                q?: string;
+                /** @description `creator`, `brand` or `admin`. */
+                role?: components["schemas"]["UserRole"];
+                /** @description `active` or `suspended`. */
+                status?: components["schemas"]["UserStatus"];
+                /**
+                 * @description Brands with (`true`) or without (`false`) the verified badge (implies
+                 *     `role=brand`).
+                 */
+                verified?: boolean;
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of users */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AdminUser"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid filter; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_get_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_adjust_sparks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Brand user id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SparksAdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description The new balance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SparksAdjusted"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such user (or anonymized) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `insufficient_sparks`: the balance would go below zero */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed` (bad `delta` / `note`, or the account is not a brand) or `invalid_body` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_suspend_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspendRequest"];
+            };
+        };
+        responses: {
+            /** @description The suspended user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such user (or anonymized) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: already suspended, an admin, or the caller */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `reason` missing, too short or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_unsuspend_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not an admin), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such user (or anonymized) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: not suspended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_application: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Application id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The application */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such application, or neither the campaign's brand nor the applicant */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     offer_from_application: {
         parameters: {
             query?: never;
@@ -7940,6 +10228,113 @@ export interface operations {
             };
             /** @description Too many posts from this address */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportInput"];
+            };
+        };
+        responses: {
+            /** @description Report filed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `deal_id` is not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `duplicate_report`: the same report is still open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed`: bad fields, the caller themselves, an unknown account, or a deal the target is not part of */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many reports (10/day per user) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

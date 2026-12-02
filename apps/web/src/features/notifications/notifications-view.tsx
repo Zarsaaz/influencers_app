@@ -15,6 +15,7 @@ import {
   Clock,
   FileText,
   Flag,
+  Gavel,
   Handshake,
   Inbox,
   LoaderCircle,
@@ -23,6 +24,7 @@ import {
   ReceiptText,
   RefreshCw,
   Send,
+  ShieldCheck,
   Star,
   Undo2,
   type LucideIcon,
@@ -66,6 +68,11 @@ const KIND_ICON: Record<string, LucideIcon> = {
   application_received: FileText,
   application_shortlisted: BookmarkCheck,
   application_rejected: CircleX,
+  report_resolved: ShieldCheck,
+  report_dismissed: ShieldCheck,
+  brand_verified: BadgeCheck,
+  dispute_resolved_completed: Gavel,
+  dispute_resolved_cancelled: Gavel,
 };
 
 

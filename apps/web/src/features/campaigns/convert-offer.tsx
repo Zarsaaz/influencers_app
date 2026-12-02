@@ -11,8 +11,8 @@ import { offerDeadlineFrom } from "./labels";
 
 /**
  * /brand/campaigns/[id]/offer?application=… (C7): the offer composer for one applicant, prefilled
- * from the campaign (title, brief, deliverables, compensation, the budget as the amount, and the
- * deadline). It posts to `POST /applications/{id}/offer`; on 201 the brand lands in the deal room.
+ * from the campaign (title, brief, deliverables, compensation, the budget as the amount, the product
+ * details and the deadline). It posts to `POST /applications/{id}/offer`; on 201 the brand lands in the deal room.
  */
 export function ConvertOffer({
   campaign,
@@ -45,6 +45,7 @@ export function ConvertOffer({
         deliverables: campaign.deliverables,
         compensation: campaign.compensation,
         amountPaisa: campaign.budget_per_creator_paisa,
+        productDetails: campaign.product_details,
         deadline: offerDeadlineFrom(campaign.deadline, today),
       }}
       source={{ applicationId: application.id, campaignId: campaign.id, campaignTitle: campaign.title }}

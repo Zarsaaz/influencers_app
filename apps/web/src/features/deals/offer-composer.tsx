@@ -63,6 +63,8 @@ export type OfferPrefill = {
   deliverables?: Pick<Deliverable, "kind" | "count" | "notes">[];
   compensation?: Compensation;
   amountPaisa?: number | null;
+  /** What the creator gets besides (or instead of) cash: the campaign's `product_details`. */
+  productDetails?: string | null;
   deadline?: string;
   paymentDue?: string;
 };
@@ -149,7 +151,7 @@ export function OfferComposer({
   );
   // Follow the rates until the brand types an amount of their own.
   const amount = amountInput ?? (suggestion !== null && suggestion <= rupeesToPaisa(MAX_RATE_RUPEES) ? rupeesOf(suggestion) : "");
-  const [product, setProduct] = useState("");
+  const [product, setProduct] = useState(prefill?.productDetails ?? "");
   const [deadline, setDeadline] = useState(() => prefill?.deadline ?? addDays(today, 14));
   const [paymentDue, setPaymentDue] = useState(() => prefill?.paymentDue ?? addDays(prefill?.deadline ?? today, prefill?.deadline ? 7 : 21));
   const [errors, setErrors] = useState<Record<string, string>>({});

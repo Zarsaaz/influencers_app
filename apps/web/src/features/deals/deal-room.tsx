@@ -31,6 +31,7 @@ import { useOptions } from "@/features/creator/api";
 import { Avatar } from "@/features/creator/avatar";
 import { instagramUrl } from "@/features/creator/instagram-card";
 import { keyLabel } from "@/features/creator/labels";
+import { ReportButton } from "@/features/reports/report-dialog";
 import { RatingInline } from "@/features/trust/rating";
 import { ReviewsPanel } from "@/features/trust/review-panel";
 import { fmt } from "@/i18n/format";
@@ -284,6 +285,9 @@ function BrandParty({ deal }: { deal: Deal }) {
           {fmt(t.aboutBrand, { name: b.brand_name })}
           <ArrowUpRight className="ml-1 inline size-3.5 align-[-2px]" aria-hidden />
         </Link>
+        <div>
+          <ReportButton target={{ userId: b.id, name: b.brand_name, dealId: deal.id }} named />
+        </div>
       </div>
     </div>
   );
@@ -320,6 +324,9 @@ function CreatorParty({ deal }: { deal: Deal }) {
           </p>
         )}
         <RatingInline rating={c.rating} showNone long className="mt-1" />
+        <div>
+          <ReportButton target={{ userId: c.id, name: c.display_name, dealId: deal.id }} named />
+        </div>
       </div>
     </div>
   );
@@ -394,7 +401,7 @@ function Fact({ icon, label, children }: { icon: ReactNode; label: string; child
   );
 }
 
-function Details({ deal, options, className }: { deal: Deal; options: Options | undefined; className?: string }) {
+export function Details({ deal, options, className }: { deal: Deal; options: Options | undefined; className?: string }) {
   const { t: all, lang } = usePrefs();
   const t = all.room;
   const compensation = all.deal.compensation[deal.compensation] ?? deal.compensation;
@@ -498,7 +505,7 @@ function Details({ deal, options, className }: { deal: Deal; options: Options | 
   );
 }
 
-function Timeline({ deal, className }: { deal: Deal; className?: string }) {
+export function Timeline({ deal, className }: { deal: Deal; className?: string }) {
   const t = usePrefs().t.room;
   const events = deal.timeline;
   if (!events.length) return null;

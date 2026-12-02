@@ -11,6 +11,7 @@ import { useOptions } from "@/features/creator/api";
 import { Avatar } from "@/features/creator/avatar";
 import { instagramUrl } from "@/features/creator/instagram-card";
 import { keyLabel } from "@/features/creator/labels";
+import { ReportButton } from "@/features/reports/report-dialog";
 import { fmtNode } from "@/i18n/format-node";
 import type { BrandReview, Options, PublicBrand } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
@@ -115,6 +116,7 @@ export function BrandPage({ initialBrand, initialOptions }: { initialBrand: Publ
             <p className="mt-2 text-sm text-muted">
               {fmtNode(t.memberSince, { date: <span className="font-mono">{formatKarachiDate(b.member_since)}</span> })}
             </p>
+            <ReportButton target={{ userId: b.id, name: b.brand_name }} className="mt-2 -mb-2" />
           </div>
         </div>
 

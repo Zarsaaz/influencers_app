@@ -34,6 +34,8 @@ const serverApi = createClient<paths>({ baseUrl: API_INTERNAL_URL });
 export type MeResult =
   | { status: "ok"; me: Me }
   | { status: "signed-out" }
+  /** 403 `account_suspended`: an admin suspended the account (the API revokes the session too). */
+  | { status: "suspended" }
   | { status: "unavailable"; httpStatus: number };
 
 /**
@@ -44,11 +46,14 @@ export const fetchMe = cache(async (): Promise<MeResult> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return { status: "signed-out" };
   try {
-    const { data, response } = await serverApi.GET("/api/v1/me", {
+    const { data, error, response } = await serverApi.GET("/api/v1/me", {
       headers: { cookie: `${SESSION_COOKIE}=${token}`, accept: "application/json" },
       cache: "no-store",
     });
     if (response.status === 401) return { status: "signed-out" };
+    if (response.status === 403 && (error as { code?: unknown } | undefined)?.code === "account_suspended") {
+      return { status: "suspended" };
+    }
     if (!response.ok || !data) return { status: "unavailable", httpStatus: response.status };
     return { status: "ok", me: data };
   } catch {
@@ -68,12 +73,14 @@ export async function currentPath(): Promise<string | null> {
 }
 
 /**
- * Guard for app layouts and pages. Signed out → /signin?next=<path>; wrong role → the user's own home;
- * creators who haven't onboarded → /creator/onboarding. Throws (error boundary) when the API is down.
+ * Guard for app layouts and pages. Signed out → /signin?next=<path>; suspended → /signin with the
+ * suspended message; wrong role → the user's own home; creators who haven't onboarded →
+ * /creator/onboarding. Throws (error boundary) when the API is down.
  */
 export async function requireMe(opts: { role?: Role; allowIncompleteOnboarding?: boolean } = {}): Promise<Me> {
   const result = await fetchMe();
   if (result.status === "signed-out") redirect(signinUrl(await currentPath()));
+  if (result.status === "suspended") redirect("/signin?error=account_suspended");
   if (result.status === "unavailable") throw new Error(`GET /me failed (${result.httpStatus})`);
   const { me } = result;
   if (opts.role && me.user.role !== opts.role) redirect(roleHome(me.user.role));
@@ -325,20 +332,21 @@ export async function fetchApplicationsPage(
 }
 
 /**
- * An application the brand can still answer with an offer (pending or shortlisted), looked up in
- * the campaign's open applications. The API has no `GET /applications/{id}`, so this pages through
- * them (50 at a time, a few pages at most). Null when it isn't there (answered, or not theirs).
+ * `GET /applications/{id}` for the campaign's brand (cookie forwarded). Null when it is unknown, not
+ * theirs, or on any failure; the offer page then shows the way back to the campaign.
  */
-export async function fetchOpenApplication(campaignId: string, applicationId: string): Promise<Application | null> {
-  if (!UUID.test(applicationId)) return null;
-  for (let page = 1; page <= 10; page++) {
-    const data = await fetchApplicationsPage(campaignId, { status: "pending,shortlisted", page, per_page: 50 });
-    if (!data) return null;
-    const found = data.items.find((a) => a.id === applicationId);
-    if (found) return found;
-    if (page * data.per_page >= data.total) return null;
+export async function fetchApplication(id: string): Promise<Application | null> {
+  if (!UUID.test(id)) return null;
+  try {
+    const { data } = await serverApi.GET("/api/v1/applications/{id}", {
+      params: { path: { id } },
+      headers: await sessionHeaders(),
+      cache: "no-store",
+    });
+    return data ?? null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 /** `GET /me/applications` (creators): one page plus this month's quota. Null on any failure. */

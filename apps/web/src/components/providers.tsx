@@ -23,11 +23,21 @@ function writeCookie(name: string, value: string) {
   document.cookie = `${name}=${value}; Path=/; Max-Age=${ONE_YEAR}; SameSite=Lax`;
 }
 
-/** A session that expired mid-visit sends the user back to sign in, then right back here. */
+/**
+ * A session that expired mid-visit sends the user back to sign in, then right back here. A suspended
+ * account (the API revokes its sessions) goes to sign-in with the suspended message instead.
+ */
 function onApiError(error: unknown) {
-  if (!(error instanceof ApiError) || error.code !== "unauthenticated") return;
+  if (!(error instanceof ApiError)) return;
   const { pathname, search } = window.location;
-  if (isProtectedPath(pathname)) window.location.assign(signinUrl(`${pathname}${search}`));
+  if (!isProtectedPath(pathname)) return;
+  const target =
+    error.code === "account_suspended"
+      ? "/signin?error=account_suspended"
+      : error.code === "unauthenticated"
+        ? signinUrl(`${pathname}${search}`)
+        : null;
+  if (target) window.location.assign(target);
 }
 
 function makeQueryClient() {

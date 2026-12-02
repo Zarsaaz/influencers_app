@@ -3,6 +3,7 @@
  * `appEn` is the source of truth for the shape; `appUr` (Roman Urdu) must match it.
  * Placeholders like {name} are filled with `fmt()` from `@/i18n/format`.
  */
+import { adminEn, adminUr } from "./admin";
 import { billingEn, billingUr } from "./billing";
 import { brandEn, brandUr } from "./brand";
 import { campaignsEn, campaignsUr } from "./campaigns";
@@ -50,6 +51,7 @@ export const appEn = {
     already_applied: "You already applied to this campaign.",
     quota_exceeded: "You've used this month's campaign applications.",
     onboarding_required: "Finish setting up your profile first.",
+    duplicate_report: "You already reported this. Our team will look at your open report soon.",
   } as Record<string, string> & { generic: string },
   field: {
     required: "This field is required.",
@@ -189,16 +191,9 @@ export const appEn = {
     brands: "Brands",
     reports: "Reports",
     orders: "Orders",
+    audit: "Audit",
   },
   pages: {
-    admin: {
-      title: "Overview",
-      sub: "Platform health at a glance.",
-      emptyTitle: "Nothing needs you right now.",
-      emptyBody: "New reports, disputes and failed payments will show up here.",
-      users: "Browse users",
-      reports: "Open reports",
-    },
     settings: {
       title: "Settings",
       sub: "Your account, password and how DealPakki looks.",
@@ -240,6 +235,7 @@ export const appEn = {
   ...billingEn,
   ...dealsEn,
   ...campaignsEn,
+  ...adminEn,
 };
 
 export type AppCopy = typeof appEn;
@@ -284,6 +280,7 @@ export const appUr: AppCopy = {
     already_applied: "Aap is campaign par pehle hi apply kar chuke ho.",
     quota_exceeded: "Is mahine ki campaign applications use ho gayin.",
     onboarding_required: "Pehle apni profile mukammal karo.",
+    duplicate_report: "Aap yeh pehle hi report kar chuke ho. Hamari team aap ki khuli report jald dekhegi.",
   },
   field: {
     required: "Yeh field zaroori hai.",
@@ -424,16 +421,9 @@ export const appUr: AppCopy = {
     brands: "Brands",
     reports: "Reports",
     orders: "Orders",
+    audit: "Audit",
   },
   pages: {
-    admin: {
-      title: "Overview",
-      sub: "Platform ka haal ek nazar mein.",
-      emptyTitle: "Abhi aap ki zaroorat nahi.",
-      emptyBody: "Naye reports, disputes aur failed payments yahan nazar aayenge.",
-      users: "Users dekho",
-      reports: "Reports kholo",
-    },
     settings: {
       title: "Settings",
       sub: "Aap ka account, password aur DealPakki ka look.",
@@ -475,4 +465,5 @@ export const appUr: AppCopy = {
   ...billingUr,
   ...dealsUr,
   ...campaignsUr,
+  ...adminUr,
 };

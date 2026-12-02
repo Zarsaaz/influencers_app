@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, Megaphone, PackageOpen, Save, X } from "lucide-react";
+import { LoaderCircle, Megaphone, Save, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useMe } from "@/components/app/me-context";
@@ -32,10 +32,10 @@ import { paisaToRupeeInput, parseRupees, rupeesToPaisa } from "@/lib/money";
 import { useCreateCampaign, useUpdateCampaign } from "./api";
 
 /** Campaign limits (SPEC §3, `domain::campaign`). */
-const LIMITS = { titleMin: 3, titleMax: 120, description: 4000, deadlineDays: 180 } as const;
+const LIMITS = { titleMin: 3, titleMax: 120, description: 4000, product: 500, deadlineDays: 180 } as const;
 
 /** Fields the form shows inline; any other 422 goes to the form-level alert. */
-const INLINE = ["title", "description", "niche", "city", "compensation", "budget_per_creator_paisa", "deadline"];
+const INLINE = ["title", "description", "niche", "city", "compensation", "budget_per_creator_paisa", "product_details", "deadline"];
 
 type Values = {
   title: string;
@@ -44,6 +44,7 @@ type Values = {
   city: string;
   compensation: Compensation;
   budget: string;
+  product: string;
   deadline: string;
 };
 
@@ -55,6 +56,7 @@ function valuesOf(campaign: Campaign | undefined, today: string): Values {
     city: campaign?.city ?? "",
     compensation: campaign?.compensation ?? "paid",
     budget: paisaToRupeeInput(campaign?.budget_per_creator_paisa),
+    product: campaign?.product_details ?? "",
     // Reopening a campaign past its deadline needs a new one: start from two weeks out.
     deadline: campaign && campaign.deadline > today ? campaign.deadline : addDays(today, 14),
   };
@@ -161,6 +163,11 @@ export function CampaignForm({
       else if (parsed.rupees === null) e.budget_per_creator_paisa = e2.budget;
       else budget = rupeesToPaisa(parsed.rupees);
     }
+    const product = values.product.trim();
+    if (needsProduct) {
+      if (!product) e.product_details = e2.product;
+      else if (product.length > LIMITS.product) e.product_details = fmt(e2.productLong, { max: LIMITS.product });
+    }
     if (!isIsoDate(values.deadline)) e.deadline = e2.date;
     else if (values.deadline < addDays(today, 1)) e.deadline = e2.deadlineMin;
     else if (values.deadline > addDays(today, LIMITS.deadlineDays)) e.deadline = e2.deadlineMax;
@@ -175,6 +182,7 @@ export function CampaignForm({
         city: values.city || null,
         compensation: values.compensation,
         budget_per_creator_paisa: hasCash ? budget : null,
+        product_details: needsProduct ? product : null,
         deliverables: deliverablesBody(rows),
         deadline: values.deadline,
       },
@@ -192,6 +200,9 @@ export function CampaignForm({
     if (body.compensation !== campaign.compensation) patch.compensation = body.compensation;
     if ((body.budget_per_creator_paisa ?? null) !== campaign.budget_per_creator_paisa) {
       patch.budget_per_creator_paisa = body.budget_per_creator_paisa ?? null;
+    }
+    if ((body.product_details ?? null) !== (campaign.product_details ?? null)) {
+      patch.product_details = body.product_details ?? null;
     }
     const sameRows =
       JSON.stringify(body.deliverables) ===
@@ -292,7 +303,7 @@ export function CampaignForm({
               rows={7}
               onChange={(e) => set("description", e.target.value, "description")}
               error={errors.description}
-              hint={needsProduct ? t.descriptionProductHint : t.descriptionHint}
+              hint={t.descriptionHint}
               counter={fmt(all.offer.count, {
                 n: values.description.trim().length.toLocaleString("en-PK"),
                 max: LIMITS.description.toLocaleString("en-PK"),
@@ -339,7 +350,7 @@ export function CampaignForm({
         <Panel title={all.offer.payTitle}>
           <CompensationField
             value={values.compensation}
-            onChange={(c) => set("compensation", c, "compensation", "budget_per_creator_paisa")}
+            onChange={(c) => set("compensation", c, "compensation", "budget_per_creator_paisa", "product_details")}
             error={errors.compensation}
           />
           {hasCash && (
@@ -357,9 +368,17 @@ export function CampaignForm({
             />
           )}
           {needsProduct && (
-            <p className="mt-4 flex items-start gap-2 text-sm text-muted">
-              <PackageOpen className="mt-0.5 size-4 shrink-0" aria-hidden /> {t.productNote}
-            </p>
+            <TextAreaField
+              label={t.productLabel}
+              placeholder={t.productPlaceholder}
+              value={values.product}
+              rows={3}
+              onChange={(e) => set("product", e.target.value, "product_details")}
+              error={errors.product_details}
+              hint={t.productHint}
+              counter={fmt(all.offer.count, { n: values.product.trim().length, max: LIMITS.product })}
+              className="mt-5"
+            />
           )}
         </Panel>
 

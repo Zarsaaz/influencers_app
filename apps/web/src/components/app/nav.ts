@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Megaphone,
   Receipt,
+  ScrollText,
   UserRound,
   Users,
   Wallet,
@@ -25,7 +26,7 @@ export type NavItem = {
   also?: string[];
 };
 
-/** Role-aware navigation (SPEC §12). Some targets arrive in later phases. */
+/** Role-aware navigation (SPEC §12). */
 export const NAV: Record<"brand" | "creator" | "admin", NavItem[]> = {
   brand: [
     { href: "/brand", label: "dashboard", icon: LayoutDashboard, exact: true },
@@ -48,6 +49,7 @@ export const NAV: Record<"brand" | "creator" | "admin", NavItem[]> = {
     { href: "/admin/reports", label: "reports", icon: Flag },
     { href: "/admin/orders", label: "orders", icon: Receipt },
     { href: "/admin/deals", label: "deals", icon: Handshake },
+    { href: "/admin/audit", label: "audit", icon: ScrollText },
   ],
 };
 

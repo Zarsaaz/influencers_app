@@ -459,7 +459,7 @@ Every email event also creates an in-app notification.
   - `/brand/campaigns`, `/brand/campaigns/new`, `/brand/campaigns/[id]`, `/brand/campaigns/[id]/offer?application=` (**Refinement, C7:** the offer composer prefilled from the campaign, sending through `POST /applications/{id}/offer`)
   - `/brand/billing`, `/brand/profile`
 - **Shared:** `/notifications`, `/settings` (email, password, theme, language, delete account)
-- **Admin:** `/admin`, `/admin/users`, `/admin/brands`, `/admin/reports`, `/admin/orders`, `/admin/deals`
+- **Admin:** `/admin`, `/admin/users`, `/admin/users/[id]`, `/admin/brands`, `/admin/reports`, `/admin/orders`, `/admin/deals`, `/admin/deals/[id]`, `/admin/audit` (**Refinement, C8:** user and deal detail pages and the audit log)
 - **Guards:**
   - `proxy.ts` redirects anyone without `dp_session` away from `/creator|/brand|/admin|/notifications|/settings` to `/signin?next=`.
   - Layouts fetch `/me` server-side (forwarding the cookie to `API_INTERNAL_URL`) and redirect on a role mismatch or incomplete onboarding.
