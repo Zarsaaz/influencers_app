@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { meQueryKey } from "@/components/app/me-context";
+import { campaignKeys } from "@/features/campaigns/keys";
 import { earningsKey } from "@/features/creator/api";
 import { ApiError, api, unwrap } from "@/lib/api/client";
 import type { Deal, DealAction, DealCounts, DealPage, DealStatus, DealSummary, Message, OfferInput } from "@/lib/api/types";
@@ -117,6 +118,33 @@ export function useCreateOffer() {
       void queryClient.invalidateQueries({ queryKey: meQueryKey });
       void queryClient.invalidateQueries({ queryKey: dealKeys.lists });
       void queryClient.invalidateQueries({ queryKey: dealKeys.counts });
+    },
+  });
+}
+
+/**
+ * `POST /applications/{id}/offer` (1 Spark, like `POST /deals`): the campaign's brand sends the
+ * applicant an offer. The application turns `converted`, so the campaign's lists and counts refresh.
+ */
+export function useConvertApplication(applicationId: string, campaignId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: OfferInput) =>
+      unwrap(api.POST("/api/v1/applications/{id}/offer", { params: { path: { id: applicationId } }, body })),
+    onSuccess: (deal) => {
+      queryClient.setQueryData(dealKeys.detail(deal.id), deal);
+      void queryClient.invalidateQueries({ queryKey: meQueryKey });
+      void queryClient.invalidateQueries({ queryKey: dealKeys.lists });
+      void queryClient.invalidateQueries({ queryKey: dealKeys.counts });
+      void queryClient.invalidateQueries({ queryKey: campaignKeys.detail(campaignId) });
+      void queryClient.invalidateQueries({ queryKey: campaignKeys.applicationsOf(campaignId) });
+      void queryClient.invalidateQueries({ queryKey: campaignKeys.lists });
+    },
+    onError: (error) => {
+      // Answered meanwhile (another tab): the campaign page should show the new status.
+      if (error instanceof ApiError && error.code === "invalid_state") {
+        void queryClient.invalidateQueries({ queryKey: campaignKeys.applicationsOf(campaignId) });
+      }
     },
   });
 }

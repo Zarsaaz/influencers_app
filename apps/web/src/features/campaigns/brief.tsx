@@ -1,0 +1,39 @@
+"use client";
+
+import { Panel } from "@/components/app/page-parts";
+import { usePrefs } from "@/components/providers";
+import { keyLabel } from "@/features/creator/labels";
+import type { Campaign, Options } from "@/lib/api/types";
+import { cn } from "@/lib/cn";
+
+/** The campaign's description and deliverables with their notes, as creators read them. */
+export function Brief({
+  campaign,
+  options,
+  className,
+}: {
+  campaign: Campaign;
+  options: Options | undefined;
+  className?: string;
+}) {
+  const { t: all, lang } = usePrefs();
+  const t = all.campaign;
+  return (
+    <Panel title={t.briefTitle} className={cn("@container", className)}>
+      <p className="max-w-[65ch] whitespace-pre-line leading-relaxed [overflow-wrap:anywhere]">{campaign.description}</p>
+      <section className="mt-6">
+        <h3 className="text-sm font-semibold text-muted">{t.deliverablesTitle}</h3>
+        <ul className="mt-2 divide-y divide-line rounded-2xl border-2 border-line">
+          {campaign.deliverables.map((d, i) => (
+            <li key={`${d.kind}-${i}`} className="flex flex-col gap-0.5 px-4 py-3">
+              <span className="font-semibold">
+                <span className="font-mono">{d.count}</span> × {keyLabel(d.kind, options?.deliverable_kinds, lang) ?? d.kind}
+              </span>
+              {d.notes && <span className="text-sm text-muted [overflow-wrap:anywhere]">{d.notes}</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </Panel>
+  );
+}

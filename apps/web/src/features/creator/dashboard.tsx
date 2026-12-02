@@ -8,11 +8,12 @@ import { EmptyState, PageHeader, Panel } from "@/components/app/page-parts";
 import { useCopy } from "@/components/providers";
 import { Alert } from "@/components/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
+import { activeCreatorPass, creatorPassProduct, CreatorPassUpsell } from "@/features/campaigns/creator-pass";
 import { DealsPreview } from "@/features/deals/dashboard-deals";
 import { fmt } from "@/i18n/format";
-import type { DealPage } from "@/lib/api/types";
+import type { DealPage, Options } from "@/lib/api/types";
 import { formatCount, formatPercent } from "@/lib/numbers";
-import { useCreatorStats } from "./api";
+import { useCreatorStats, useOptions } from "./api";
 import { EarningsPanel } from "./earnings-panel";
 import { VerifyEmailNote } from "./email-panel";
 import { useLastSynced } from "./instagram-card";
@@ -22,19 +23,24 @@ import { StatsTrend } from "./stats-trend";
 
 /**
  * /creator (SPEC §12): Real-ness, the stats trend, the offers inbox (Accept / Decline inline), active
- * deals and earnings (C6). On phones the order is Real-ness, stats, offers, deals, earnings.
+ * deals and earnings (C6), and the Creator Pass entry while the creator has none (C7). On phones the
+ * order is Real-ness, stats, offers, deals, earnings, Creator Pass.
  */
 export function CreatorDashboard({
   initialOffers,
   initialActive,
+  initialOptions,
 }: {
   initialOffers: DealPage | null;
   initialActive: DealPage | null;
+  initialOptions: Options | null;
 }) {
   const me = useMe();
   const all = useCopy();
   const t = all.dashboard;
   const stats = useCreatorStats();
+  const options = useOptions(initialOptions);
+  const hasPass = Boolean(activeCreatorPass(me));
   const synced = useLastSynced(me.instagram);
   const username = me.instagram?.username;
 
@@ -125,6 +131,9 @@ export function CreatorDashboard({
             loading={stats.isPending}
           />
           <EarningsPanel className="order-5 xl:order-none" />
+          {!hasPass && (
+            <CreatorPassUpsell variant="card" product={creatorPassProduct(options.data)} className="order-6 xl:order-none" />
+          )}
         </div>
       </div>
     </>

@@ -116,3 +116,30 @@ export type MonthlyEarnings = Earnings["by_month"][number];
 /** `GET /api/v1/brands/{id}`: a brand's profile and track record (signed-in users). */
 export type PublicBrand = JsonBody<paths["/api/v1/brands/{id}"]["get"]["responses"][200]>;
 export type BrandReview = PublicBrand["recent_reviews"][number];
+
+/** `GET /api/v1/campaigns`: creators get open campaigns, brands their own (`Page<Campaign>`). */
+export type CampaignPage = JsonBody<paths["/api/v1/campaigns"]["get"]["responses"][200]>;
+export type CampaignListQuery = NonNullable<paths["/api/v1/campaigns"]["get"]["parameters"]["query"]>;
+/** `GET /api/v1/campaigns/{id}`: one campaign as the viewer sees it (counts for its brand, `my_application` for creators). */
+export type Campaign = JsonBody<paths["/api/v1/campaigns/{id}"]["get"]["responses"][200]>;
+export type CampaignStatus = Campaign["status"];
+export type CampaignBrand = Campaign["brand"];
+export type ApplicantCounts = NonNullable<Campaign["applicant_counts"]>;
+/** The viewing creator's application on a campaign. */
+export type CampaignApplicationRef = NonNullable<Campaign["my_application"]>;
+/** `POST /api/v1/campaigns` body; money in paisa, `deadline` = last day to apply (Asia/Karachi). */
+export type CampaignInput = JsonBody<paths["/api/v1/campaigns"]["post"]["requestBody"]>;
+/** `PATCH /api/v1/campaigns/{id}` body: only what changes; `status` closes or reopens. */
+export type CampaignUpdate = JsonBody<paths["/api/v1/campaigns/{id}"]["patch"]["requestBody"]>;
+/** `GET /api/v1/campaigns/{id}/applications` (the campaign's brand): one `Page<Application>`. */
+export type ApplicationPage = JsonBody<paths["/api/v1/campaigns/{id}/applications"]["get"]["responses"][200]>;
+export type Application = ApplicationPage["items"][number];
+export type ApplicationStatus = Application["status"];
+/** What the brand may do next: the URL segment of `POST /applications/{id}/{action}`. */
+export type ApplicationAction = Application["allowed_actions"][number];
+/** The applicant: their discovery card details. */
+export type Applicant = Application["creator"];
+/** `GET /api/v1/me/applications` (creators): one page of applications plus this month's quota. */
+export type MyApplications = JsonBody<paths["/api/v1/me/applications"]["get"]["responses"][200]>;
+export type MyApplication = MyApplications["items"][number];
+export type ApplicationQuota = MyApplications["quota"];

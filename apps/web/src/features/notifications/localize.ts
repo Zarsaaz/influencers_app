@@ -55,6 +55,7 @@ export function notificationText(
     text: p.text ?? "",
     reference: p.reference ?? "",
     pass: p.product ? (t.billing.passNames[p.product] ?? p.product) : "",
+    campaign: p.campaign_title ?? "",
   };
   if (!filled(template.title, vars) || !filled(template.body, vars)) return fallback;
 

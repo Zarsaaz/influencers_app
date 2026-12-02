@@ -6,12 +6,14 @@ import {
   Ban,
   Banknote,
   BellRing,
+  BookmarkCheck,
   CalendarClock,
   Check,
   CheckCheck,
   CircleCheck,
   CircleX,
   Clock,
+  FileText,
   Flag,
   Handshake,
   Inbox,
@@ -61,6 +63,9 @@ const KIND_ICON: Record<string, LucideIcon> = {
   deal_completed: Handshake,
   review_received: Star,
   deal_disputed: Flag,
+  application_received: FileText,
+  application_shortlisted: BookmarkCheck,
+  application_rejected: CircleX,
 };
 
 

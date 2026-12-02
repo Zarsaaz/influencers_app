@@ -38,11 +38,19 @@ export function PassUpsell({
   product,
   variant,
   onRemoveFilters,
+  title,
+  body,
+  live = true,
   className,
 }: {
   product: Product | undefined;
   variant: "filters" | "required";
   onRemoveFilters?: () => void;
+  /** `required` heading and line for other locked features (campaigns); defaults to the filters copy. */
+  title?: string;
+  body?: string;
+  /** `required` announces itself (`role="alert"`) unless it is part of the page from the start. */
+  live?: boolean;
   className?: string;
 }) {
   const { t, perks, price } = usePassCopy(product);
@@ -79,7 +87,8 @@ export function PassUpsell({
 
   return (
     <section
-      role="alert"
+      role={live ? "alert" : undefined}
+      aria-label={live ? undefined : (title ?? t.requiredTitle)}
       className={cn(
         "@container rounded-3xl border-2 border-ink bg-volt p-5 text-ink shadow-[4px_4px_0_0_var(--pop-shadow)] md:p-6",
         className,
@@ -88,9 +97,9 @@ export function PassUpsell({
       <div className="@2xl:flex @2xl:items-start @2xl:justify-between @2xl:gap-8">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 font-display text-xl font-bold leading-tight tracking-tight">
-            <LockKeyhole className="size-5 shrink-0" aria-hidden /> {t.requiredTitle}
+            <LockKeyhole className="size-5 shrink-0" aria-hidden /> {title ?? t.requiredTitle}
           </h2>
-          <p className="mt-2 max-w-[60ch] text-sm leading-relaxed">{t.requiredBody}</p>
+          <p className="mt-2 max-w-[60ch] text-sm leading-relaxed">{body ?? t.requiredBody}</p>
           <ul className="mt-4 space-y-1.5 text-sm">
             {perks.map((perk) => (
               <li key={perk} className="flex gap-2">

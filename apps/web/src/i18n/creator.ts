@@ -222,13 +222,6 @@ export const creatorEn = {
     notFoundBody: "This username isn't on DealPakki, or the profile is hidden.",
     notFoundHome: "Go to homepage",
   },
-  creatorSoon: {
-    campaignsTitle: "Campaigns",
-    campaignsSub: "Open briefs from brands you can apply to.",
-    campaignsBody: "Brands post campaigns for a niche or city. Apply with a short pitch, and if they like it you get an offer.",
-    emptyTitle: "Nothing here yet.",
-    cta: "Back to dashboard",
-  },
 };
 
 export type CreatorCopy = typeof creatorEn;
@@ -448,12 +441,5 @@ export const creatorUr: CreatorCopy = {
     notFoundTitle: "Yahan koi creator nahi.",
     notFoundBody: "Yeh username DealPakki par nahi hai, ya profile chhupi hui hai.",
     notFoundHome: "Homepage par jao",
-  },
-  creatorSoon: {
-    campaignsTitle: "Campaigns",
-    campaignsSub: "Brands ke open briefs jin par apply kar sakte ho.",
-    campaignsBody: "Brands kisi niche ya shehar ke liye campaign post karte hain. Chhoti si pitch ke saath apply karo, pasand aayi to offer milega.",
-    emptyTitle: "Abhi yahan kuch nahi.",
-    cta: "Dashboard par wapas",
   },
 };

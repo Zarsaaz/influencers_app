@@ -5,6 +5,7 @@
  */
 import { billingEn, billingUr } from "./billing";
 import { brandEn, brandUr } from "./brand";
+import { campaignsEn, campaignsUr } from "./campaigns";
 import { creatorEn, creatorUr } from "./creator";
 import { dealsEn, dealsUr } from "./deals";
 
@@ -46,6 +47,9 @@ export const appEn = {
     creator_paid_only: "This creator only takes paid offers.",
     already_reviewed: "You already reviewed this deal.",
     post_not_verified: "We couldn't find this post on your connected Instagram. Make sure it's public, then try again.",
+    already_applied: "You already applied to this campaign.",
+    quota_exceeded: "You've used this month's campaign applications.",
+    onboarding_required: "Finish setting up your profile first.",
   } as Record<string, string> & { generic: string },
   field: {
     required: "This field is required.",
@@ -235,6 +239,7 @@ export const appEn = {
   ...brandEn,
   ...billingEn,
   ...dealsEn,
+  ...campaignsEn,
 };
 
 export type AppCopy = typeof appEn;
@@ -276,6 +281,9 @@ export const appUr: AppCopy = {
     creator_paid_only: "Yeh creator sirf paid offers lete hain.",
     already_reviewed: "Aap is deal ka review pehle hi de chuke hain.",
     post_not_verified: "Yeh post aap ke connected Instagram par nahi mili. Check karo ke post public hai, phir dobara koshish karo.",
+    already_applied: "Aap is campaign par pehle hi apply kar chuke ho.",
+    quota_exceeded: "Is mahine ki campaign applications use ho gayin.",
+    onboarding_required: "Pehle apni profile mukammal karo.",
   },
   field: {
     required: "Yeh field zaroori hai.",
@@ -466,4 +474,5 @@ export const appUr: AppCopy = {
   ...brandUr,
   ...billingUr,
   ...dealsUr,
+  ...campaignsUr,
 };

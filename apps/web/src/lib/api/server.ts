@@ -6,7 +6,12 @@ import { cache } from "react";
 import { roleHome, SESSION_COOKIE, signinUrl } from "@/lib/auth/routes";
 import type { paths } from "./schema";
 import type {
+  Application,
+  ApplicationPage,
   BillingSummary,
+  Campaign,
+  CampaignListQuery,
+  CampaignPage,
   CreatorPage,
   Deal,
   DealCounts,
@@ -14,6 +19,7 @@ import type {
   DealPage,
   DiscoverQuery,
   Me,
+  MyApplications,
   NotificationPage,
   Options,
   PublicBrand,
@@ -259,3 +265,92 @@ export const fetchBrand = cache(async (id: string): Promise<BrandResult> => {
     return { status: "unavailable", httpStatus: 0 };
   }
 });
+
+/**
+ * `GET /campaigns` for the signed-in user (creators: open campaigns; brands: their own), so the lists
+ * render their first page on the server. Null on any failure: the client query retries.
+ */
+export async function fetchCampaignsPage(query: CampaignListQuery): Promise<CampaignPage | null> {
+  try {
+    const { data } = await serverApi.GET("/api/v1/campaigns", {
+      params: { query },
+      headers: await sessionHeaders(),
+      cache: "no-store",
+    });
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export type CampaignResult =
+  | { status: "ok"; campaign: Campaign }
+  /** Unknown id, another brand's campaign, or (creators) one that closed before they applied. */
+  | { status: "not-found" }
+  | { status: "unavailable"; httpStatus: number };
+
+/** `GET /campaigns/{id}` with the viewer's cookie, deduped per request (metadata and page share it). */
+export const fetchCampaign = cache(async (id: string): Promise<CampaignResult> => {
+  if (!UUID.test(id)) return { status: "not-found" };
+  try {
+    const { data, response } = await serverApi.GET("/api/v1/campaigns/{id}", {
+      params: { path: { id } },
+      headers: await sessionHeaders(),
+      cache: "no-store",
+    });
+    if (response.status === 404 || response.status === 400 || response.status === 422) return { status: "not-found" };
+    if (!response.ok || !data) return { status: "unavailable", httpStatus: response.status };
+    return { status: "ok", campaign: data };
+  } catch {
+    return { status: "unavailable", httpStatus: 0 };
+  }
+});
+
+/** One page of a campaign's applications (its brand), comma-separated `status`. Null on any failure. */
+export async function fetchApplicationsPage(
+  campaignId: string,
+  query: { status?: string; page?: number; per_page?: number },
+): Promise<ApplicationPage | null> {
+  if (!UUID.test(campaignId)) return null;
+  try {
+    const { data } = await serverApi.GET("/api/v1/campaigns/{id}/applications", {
+      params: { path: { id: campaignId }, query },
+      headers: await sessionHeaders(),
+      cache: "no-store",
+    });
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * An application the brand can still answer with an offer (pending or shortlisted), looked up in
+ * the campaign's open applications. The API has no `GET /applications/{id}`, so this pages through
+ * them (50 at a time, a few pages at most). Null when it isn't there (answered, or not theirs).
+ */
+export async function fetchOpenApplication(campaignId: string, applicationId: string): Promise<Application | null> {
+  if (!UUID.test(applicationId)) return null;
+  for (let page = 1; page <= 10; page++) {
+    const data = await fetchApplicationsPage(campaignId, { status: "pending,shortlisted", page, per_page: 50 });
+    if (!data) return null;
+    const found = data.items.find((a) => a.id === applicationId);
+    if (found) return found;
+    if (page * data.per_page >= data.total) return null;
+  }
+  return null;
+}
+
+/** `GET /me/applications` (creators): one page plus this month's quota. Null on any failure. */
+export async function fetchMyApplications(query: { page?: number; per_page?: number }): Promise<MyApplications | null> {
+  try {
+    const { data } = await serverApi.GET("/api/v1/me/applications", {
+      params: { query },
+      headers: await sessionHeaders(),
+      cache: "no-store",
+    });
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}

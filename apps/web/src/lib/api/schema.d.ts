@@ -4,6 +4,70 @@
  */
 
 export interface paths {
+    "/api/v1/applications/{id}/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the applicant an offer (the campaign's verified brand).
+         * @description The body is a normal `OfferInput`; `creator_username` is ignored (the applicant gets
+         *     the offer). Works exactly like `POST /deals` (1 Spark, the paid-only and
+         *     one-open-offer rules, 72h expiry, the creator's notification and email) and links
+         *     the deal to the campaign (`campaign_id`). The application becomes `converted` with
+         *     `deal_id`; if the offer is refused, nothing changes.
+         */
+        post: operations["offer_from_application"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject an application (the campaign's brand). `pending` or `shortlisted` ones; the
+         *     creator is notified.
+         */
+        post: operations["reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}/shortlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shortlist an application (the campaign's brand). Only `pending` ones; the creator
+         *     is notified.
+         */
+        post: operations["shortlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/brand/signup": {
         parameters: {
             query?: never;
@@ -301,6 +365,89 @@ export interface paths {
         get: operations["get_brand"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Campaigns: creators get the ones they can apply to, brands their own.
+         * @description **Creators:** open campaigns whose deadline has not passed (Asia/Karachi), from
+         *     active brands, with `has_applied` / `my_application_status`. A `city` filter also
+         *     matches campaigns open to any city. `status` is ignored.
+         *
+         *     **Brands:** their own campaigns in every status (or `status`), with
+         *     `applicant_counts`.
+         */
+        get: operations["list_campaigns"];
+        put?: never;
+        /**
+         * Post a campaign (verified brands with an active Brand Pass).
+         * @description It opens right away; creators can apply until the deadline (or until the brand
+         *     closes it). 10 campaigns per day per brand.
+         */
+        post: operations["create_campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One campaign.
+         * @description Its brand sees it in any status (with `applicant_counts`); a creator while it takes
+         *     applications, or any time after applying (with `my_application`).
+         */
+        get: operations["get_campaign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit, close or reopen one of the caller's campaigns.
+         * @description Content can change only while the campaign is open (or in the request that reopens
+         *     it). Closing is always allowed; reopening needs an active Brand Pass and a deadline
+         *     that has not passed. Existing applications are kept either way.
+         */
+        patch: operations["update_campaign"];
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Applications to one of the caller's campaigns, newest first, with each applicant's
+         *     card details.
+         */
+        get: operations["list_applications"];
+        put?: never;
+        /**
+         * Apply to a campaign (onboarded creators).
+         * @description Once per campaign, while it is open and before its deadline. Counts towards the
+         *     monthly quota: 5 applications per Asia/Karachi calendar month, 30 with an active
+         *     Creator Pass (see `GET /me/applications`). The brand is notified.
+         */
+        post: operations["apply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -818,6 +965,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's campaign applications (creators), newest first, with this month's
+         *     quota.
+         * @description `quota.used` counts applications sent this Asia/Karachi calendar month (any
+         *     status); `quota.limit` is 5, or 30 with an active Creator Pass; `quota.resets_on` is
+         *     the first day of next month.
+         */
+        get: operations["my_applications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/brand-profile": {
         parameters: {
             query?: never;
@@ -1115,6 +1285,112 @@ export interface components {
              */
             email: string;
         };
+        /** @description The applicant on an application: their discovery card details. */
+        Applicant: {
+            band: components["schemas"]["Band"] | null;
+            /** @description City key from `GET /options`. */
+            city: string | null;
+            /** @example Ayesha Tariq */
+            display_name: string | null;
+            /**
+             * Format: double
+             * @description Percentage, e.g. `4.25`.
+             */
+            engagement_rate: number | null;
+            /** Format: int32 */
+            followers_count: number | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Niche key from `GET /options`. */
+            niche: string | null;
+            /** @description Only accepts paid offers. */
+            paid_only: boolean;
+            profile_picture_url: string | null;
+            rates: components["schemas"]["CreatorRates"];
+            /** @description Stars from the brands they worked with. */
+            rating: components["schemas"]["Rating"];
+            /**
+             * Format: int32
+             * @description Real-ness estimate 0-100.
+             */
+            realness: number | null;
+            /**
+             * @description Instagram username (`null` only if the account was deleted).
+             * @example ayesha.threads
+             */
+            username: string | null;
+        };
+        /** @description How many applications a campaign has in each status (its brand only). */
+        ApplicantCounts: {
+            /** Format: int64 */
+            converted: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            rejected: number;
+            /** Format: int64 */
+            shortlisted: number;
+        };
+        /** @description An application to a campaign, with the applicant. */
+        Application: {
+            /** @description What the campaign's brand can do next (empty for the applicant). */
+            allowed_actions: components["schemas"]["ApplicationAction"][];
+            /** Format: uuid */
+            campaign_id: string;
+            /** Format: date-time */
+            created_at: string;
+            creator: components["schemas"]["Applicant"];
+            /**
+             * Format: uuid
+             * @description The offer sent from this application (`converted`).
+             */
+            deal_id: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Multi-line, up to 500 characters. */
+            pitch: string;
+            status: components["schemas"]["ApplicationStatus"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /**
+         * @description What a campaign's brand does with an application.
+         * @enum {string}
+         */
+        ApplicationAction: "shortlist" | "reject" | "offer";
+        /** @description A creator's applications this Asia/Karachi calendar month. */
+        ApplicationQuota: {
+            /**
+             * Format: int32
+             * @description 5, or 30 with an active Creator Pass.
+             * @example 5
+             */
+            limit: number;
+            /**
+             * Format: date
+             * @description When the count starts again: the first day of next month (Asia/Karachi).
+             * @example 2027-01-01
+             */
+            resets_on: string;
+            /**
+             * Format: int32
+             * @description Applications sent this month (any status).
+             */
+            used: number;
+        };
+        /** @description `{pitch}`. */
+        ApplicationRequest: {
+            /**
+             * @description Why the creator is a good fit, 1-500 characters; line breaks are kept.
+             * @example I style shawls for 12k followers in Lahore.
+             */
+            pitch: string;
+        };
+        /**
+         * @description `applications.status`.
+         * @enum {string}
+         */
+        ApplicationStatus: "pending" | "shortlisted" | "rejected" | "converted";
         /**
          * @description Coarse label for the score: `high` ≥ 75, `medium` 50-74, `low` < 50.
          * @enum {string}
@@ -1215,6 +1491,148 @@ export interface components {
              * @description 10-128 characters, not a common password.
              */
             password: string;
+        };
+        /**
+         * @description A campaign as one viewer sees it. Every key is always present; `applicant_counts` is
+         *     `null` except for the campaign's brand, the application keys are empty except for
+         *     creators.
+         */
+        Campaign: {
+            applicant_counts: components["schemas"]["ApplicantCounts"] | null;
+            brand: components["schemas"]["CampaignBrand"];
+            /**
+             * Format: int64
+             * @description Integer paisa per creator; `null` for barter.
+             * @example 2000000
+             */
+            budget_per_creator_paisa: number | null;
+            /**
+             * @description City key from `GET /options`; `null` = any city.
+             * @example lahore
+             */
+            city: string | null;
+            compensation: components["schemas"]["Compensation"];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date
+             * @description Last day to apply (Asia/Karachi).
+             * @example 2026-12-20
+             */
+            deadline: string;
+            deliverables: components["schemas"]["Deliverable"][];
+            /** @description Multi-line. */
+            description: string;
+            /** @description The viewing creator applied (always `false` for brands). */
+            has_applied: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description Takes applications now: `open` and the deadline has not passed. */
+            is_open: boolean;
+            my_application: components["schemas"]["CampaignApplicationRef"] | null;
+            my_application_status: components["schemas"]["ApplicationStatus"] | null;
+            /**
+             * @description Niche key from `GET /options`.
+             * @example fashion
+             */
+            niche: string;
+            status: components["schemas"]["CampaignStatus"];
+            /** @example Winter shawl styling */
+            title: string;
+        };
+        /** @description The viewing creator's application to a campaign. */
+        CampaignApplicationRef: {
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: uuid
+             * @description The offer the brand sent from it (`converted`).
+             */
+            deal_id: string | null;
+            /** Format: uuid */
+            id: string;
+            pitch: string;
+            status: components["schemas"]["ApplicationStatus"];
+        };
+        /** @description The brand behind a campaign. */
+        CampaignBrand: {
+            /** @example Noor Threads */
+            brand_name: string;
+            /** Format: uuid */
+            id: string;
+            pays_on_time: components["schemas"]["PaysOnTime"];
+            /** @description Stars from the creators it worked with. */
+            rating: components["schemas"]["Rating"];
+            /** @description Admin-verified badge. */
+            verified: boolean;
+        };
+        /** @description A campaign. Every field is validated together (422 lists all problems). */
+        CampaignInput: {
+            /**
+             * Format: int64
+             * @description Integer paisa per creator, 1 to 10,000,000 (Rs 100,000): required for `paid` and
+             *     `paid_plus_product`, must be absent/`null` for `barter`.
+             * @example 2000000
+             */
+            budget_per_creator_paisa?: number | null;
+            /**
+             * @description City key from `GET /options`; absent / `null` / blank = any city.
+             * @example lahore
+             */
+            city?: string | null;
+            compensation: components["schemas"]["Compensation"];
+            /**
+             * Format: date
+             * @description Last day to apply, `YYYY-MM-DD`, from tomorrow (Asia/Karachi) up to 180 days
+             *     ahead.
+             * @example 2026-12-20
+             */
+            deadline: string;
+            /** @description 1-10 items, like an offer's. */
+            deliverables: components["schemas"]["DeliverableRequest"][];
+            /**
+             * @description 1-4000 characters; line breaks are kept. What creators should make, and for
+             *     barter / paid + product, the product they get.
+             */
+            description: string;
+            /**
+             * @description Niche key from `GET /options`.
+             * @example fashion
+             */
+            niche: string;
+            /**
+             * @description 3-120 characters.
+             * @example Winter shawl styling
+             */
+            title: string;
+        };
+        /**
+         * @description `campaigns.status`.
+         * @enum {string}
+         */
+        CampaignStatus: "open" | "closed";
+        /**
+         * @description Changes to a campaign: send only what changes. `null` clears `city` (any city) and
+         *     `budget_per_creator_paisa` (barter only); the other fields can't be cleared.
+         */
+        CampaignUpdate: {
+            /** Format: int64 */
+            budget_per_creator_paisa?: number | null;
+            /** @example lahore */
+            city?: string | null;
+            compensation?: components["schemas"]["Compensation"] | null;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`, from tomorrow (Asia/Karachi) up to 180 days ahead.
+             * @example 2026-12-24
+             */
+            deadline?: string | null;
+            deliverables?: components["schemas"]["DeliverableRequest"][] | null;
+            description?: string | null;
+            /** @example fashion */
+            niche?: string | null;
+            status?: components["schemas"]["CampaignStatus"] | null;
+            title?: string | null;
         };
         /** @description `{reason}` (cancel). */
         CancelRequest: {
@@ -1976,6 +2394,81 @@ export interface components {
             /** @example 2026-12 */
             month: string;
         };
+        /** @description One of the creator's applications. */
+        MyApplication: {
+            campaign: components["schemas"]["MyApplicationCampaign"];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: uuid
+             * @description The offer the brand sent from it (`converted`); open it at `/creator/deals/{id}`.
+             */
+            deal_id: string | null;
+            /** Format: uuid */
+            id: string;
+            pitch: string;
+            status: components["schemas"]["ApplicationStatus"];
+        };
+        /** @description The brand of a campaign in a creator's application list. */
+        MyApplicationBrand: {
+            /** @example Noor Threads */
+            brand_name: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Admin-verified badge. */
+            verified: boolean;
+        };
+        /** @description The campaign of one of the creator's applications. */
+        MyApplicationCampaign: {
+            brand: components["schemas"]["MyApplicationBrand"];
+            /**
+             * Format: int64
+             * @description Integer paisa per creator; `null` for barter.
+             */
+            budget_per_creator_paisa: number | null;
+            /** @description City key; `null` = any city. */
+            city: string | null;
+            compensation: components["schemas"]["Compensation"];
+            /**
+             * Format: date
+             * @description Asia/Karachi date.
+             * @example 2026-12-20
+             */
+            deadline: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Still takes applications. */
+            is_open: boolean;
+            /** @description Niche key from `GET /options`. */
+            niche: string;
+            status: components["schemas"]["CampaignStatus"];
+            /** @example Winter shawl styling */
+            title: string;
+        };
+        /**
+         * @description `GET /me/applications`: one page of the creator's applications plus this month's
+         *     quota (a `Page<MyApplication>` with an extra `quota` key).
+         */
+        MyApplications: {
+            items: components["schemas"]["MyApplication"][];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            quota: components["schemas"]["ApplicationQuota"];
+            /**
+             * Format: int64
+             * @example 3
+             */
+            total: number;
+        };
         /** @description The signed-in creator's own profile. Rates are integer paisa. */
         MyCreatorProfile: {
             bio: string | null;
@@ -2045,6 +2538,12 @@ export interface components {
              * @description Integer paisa: the deal's cash amount, or a paid order's amount.
              */
             amount_paisa?: number | null;
+            /**
+             * @description The campaign's title (application notifications, and offers made from an
+             *     application).
+             * @example Winter shawl styling
+             */
+            campaign_title?: string | null;
             compensation?: components["schemas"]["Compensation"] | null;
             /**
              * Format: date
@@ -2182,6 +2681,114 @@ export interface components {
          * @enum {string}
          */
         OrderStatusSchema: "pending" | "paid" | "failed" | "cancelled";
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_Application: {
+            items: {
+                /** @description What the campaign's brand can do next (empty for the applicant). */
+                allowed_actions: components["schemas"]["ApplicationAction"][];
+                /** Format: uuid */
+                campaign_id: string;
+                /** Format: date-time */
+                created_at: string;
+                creator: components["schemas"]["Applicant"];
+                /**
+                 * Format: uuid
+                 * @description The offer sent from this application (`converted`).
+                 */
+                deal_id: string | null;
+                /** Format: uuid */
+                id: string;
+                /** @description Multi-line, up to 500 characters. */
+                pitch: string;
+                status: components["schemas"]["ApplicationStatus"];
+                /** Format: date-time */
+                updated_at: string;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_Campaign: {
+            items: {
+                applicant_counts: components["schemas"]["ApplicantCounts"] | null;
+                brand: components["schemas"]["CampaignBrand"];
+                /**
+                 * Format: int64
+                 * @description Integer paisa per creator; `null` for barter.
+                 * @example 2000000
+                 */
+                budget_per_creator_paisa: number | null;
+                /**
+                 * @description City key from `GET /options`; `null` = any city.
+                 * @example lahore
+                 */
+                city: string | null;
+                compensation: components["schemas"]["Compensation"];
+                /** Format: date-time */
+                created_at: string;
+                /**
+                 * Format: date
+                 * @description Last day to apply (Asia/Karachi).
+                 * @example 2026-12-20
+                 */
+                deadline: string;
+                deliverables: components["schemas"]["Deliverable"][];
+                /** @description Multi-line. */
+                description: string;
+                /** @description The viewing creator applied (always `false` for brands). */
+                has_applied: boolean;
+                /** Format: uuid */
+                id: string;
+                /** @description Takes applications now: `open` and the deadline has not passed. */
+                is_open: boolean;
+                my_application: components["schemas"]["CampaignApplicationRef"] | null;
+                my_application_status: components["schemas"]["ApplicationStatus"] | null;
+                /**
+                 * @description Niche key from `GET /options`.
+                 * @example fashion
+                 */
+                niche: string;
+                status: components["schemas"]["CampaignStatus"];
+                /** @example Winter shawl styling */
+                title: string;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
         /**
          * @description One page of results. `page` and `per_page` echo the request (after defaults);
          *     `total` counts every match, so `ceil(total / per_page)` is the page count.
@@ -2812,6 +3419,261 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    offer_from_application: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Application id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferInput"];
+            };
+        };
+        responses: {
+            /** @description Offer sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `insufficient_sparks`: the wallet is empty (nothing changed) */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a brand), `email_unverified`, `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not an application to one of the caller's campaigns, or the creator can't get offers now */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state` (already rejected or turned into an offer) or `duplicate_open_offer` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed` (see `errors`), `invalid_body`, or `creator_paid_only` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many offers (20/hour per brand, shared with `POST /deals`) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Application id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rejected application */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a brand), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not an application to one of the caller's campaigns */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: already rejected or turned into an offer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    shortlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Application id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shortlisted application */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a brand), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not an application to one of the caller's campaigns */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: not pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     brand_signup: {
         parameters: {
             query?: never;
@@ -3745,6 +4607,541 @@ export interface operations {
                 };
             };
             /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_campaigns: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Niche key from `GET /options`.
+                 * @example fashion
+                 */
+                niche?: string;
+                /**
+                 * @description City key from `GET /options`; also matches campaigns open to any city.
+                 * @example lahore
+                 */
+                city?: string;
+                /**
+                 * @description Part of the title or description (or, for creators, the brand name).
+                 * @example shawl
+                 */
+                q?: string;
+                /** @description Defaults to `newest`. */
+                sort?: "newest" | "deadline";
+                /**
+                 * @description Brands only: `open` or `closed` (default: both). Creators always get campaigns
+                 *     that take applications.
+                 * @example open
+                 */
+                status?: string;
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of campaigns */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Campaign"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid filter; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignInput"];
+            };
+        };
+        responses: {
+            /** @description Campaign posted */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a brand), `email_unverified`, `pass_required` (no active Brand Pass), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed` (see `errors`) or `invalid_body` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many campaigns (10/day per brand) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The campaign */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such campaign, or the caller may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated campaign */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a brand), `pass_required` (reopening without an active Brand Pass), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's campaigns */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the campaign is closed (reopen it to edit) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed` (see `errors`; reopening with a passed deadline reports `deadline`) or `invalid_body` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_applications: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only these statuses, comma-separated (e.g. `pending,shortlisted`). Default: all.
+                 * @example pending
+                 */
+                status?: string;
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of applications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Application"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a brand) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's campaigns */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unknown `status`, or invalid `page` / `per_page` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Campaign id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationRequest"];
+            };
+        };
+        responses: {
+            /** @description Application sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a creator), `onboarding_required`, `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such campaign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state` (closed or past its deadline) or `already_applied` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed` (`pitch`) or `invalid_body` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `quota_exceeded` (this month's applications are used; `detail` gives the limit and the reset date) or `rate_limited` (30/hour per creator) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5677,6 +7074,76 @@ export interface operations {
             };
             /** @description `account_suspended` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    my_applications: {
+        parameters: {
+            query?: {
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of applications plus the quota */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyApplications"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a creator) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid `page` / `per_page` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

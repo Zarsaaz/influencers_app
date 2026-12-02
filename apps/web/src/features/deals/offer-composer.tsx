@@ -1,68 +1,74 @@
 "use client";
 
-import {
-  ArrowLeft,
-  ArrowRight,
-  Banknote,
-  LoaderCircle,
-  MailWarning,
-  Minus,
-  Plus,
-  SearchX,
-  Send,
-  Trash2,
-  Zap,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Banknote, LoaderCircle, MailWarning, SearchX, Send, Zap } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { meQueryKey, useMe } from "@/components/app/me-context";
 import { EmptyState, PageHeader, Panel } from "@/components/app/page-parts";
 import { usePrefs } from "@/components/providers";
 import { Alert } from "@/components/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
 import { Confetti } from "@/components/ui/confetti";
-import { SelectField, TextAreaField, TextField } from "@/components/ui/field";
+import { TextAreaField, TextField } from "@/components/ui/field";
 import { Sticker } from "@/components/ui/sticker";
 import { useResendVerification } from "@/features/auth/use-resend-verification";
 import { BUY_SPARKS_HREF } from "@/features/billing/links";
 import { BandChip, bandFor, creatorHref } from "@/features/brand/creator-card";
 import { useOptions } from "@/features/creator/api";
 import { Avatar } from "@/features/creator/avatar";
-import { keyLabel, optionLabel } from "@/features/creator/labels";
+import { keyLabel } from "@/features/creator/labels";
 import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
 import { ApiError } from "@/lib/api/client";
 import { fieldErrors, problemMessage } from "@/lib/api/problem";
-import type { Compensation, DeliverableKind, OfferInput, Options, PublicCreator } from "@/lib/api/types";
-import { cn } from "@/lib/cn";
+import type { Compensation, Deliverable, OfferInput, Options, PublicCreator } from "@/lib/api/types";
 import { addDays, isIsoDate } from "@/lib/dates";
 import { formatPkr, MAX_RATE_RUPEES, parseRupees, rupeesToPaisa } from "@/lib/money";
-import { findOpenOffer, useCreateOffer } from "./api";
+import { findOpenOffer, useConvertApplication, useCreateOffer } from "./api";
+import {
+  CompensationField,
+  DeliverablesPanel,
+  deliverablesBody,
+  draftsFrom,
+  useDeliverableDrafts,
+  useKindOptions,
+  validateDeliverables,
+  type DeliverableDraft,
+} from "./offer-fields";
 
 /** Offer limits (SPEC §3, `domain::offer`). */
 const LIMITS = {
   titleMin: 3,
   titleMax: 120,
   brief: 4000,
-  notes: 200,
   product: 500,
-  rows: 10,
-  count: 10,
   deadlineDays: 180,
   dueDays: 90,
 } as const;
 
-const COMPENSATIONS: Compensation[] = ["paid", "barter", "paid_plus_product"];
-const KINDS: DeliverableKind[] = ["reel", "story", "post", "carousel"];
-
-function isKind(value: string): value is DeliverableKind {
-  return (KINDS as string[]).includes(value);
-}
-
-type Row = { uid: number; kind: string; count: number; notes: string };
+type Row = DeliverableDraft;
 type Rates = NonNullable<PublicCreator["rates"]>;
+
+/** Who the offer goes to: a creator profile, or a campaign applicant (same card fields). */
+export type OfferTarget = Pick<PublicCreator, "username" | "display_name" | "profile_picture_url" | "realness" | "paid_only"> & {
+  rates: Rates | null;
+};
+
+/** Values to start the form with (an offer made from a campaign). Missing ones use the defaults. */
+export type OfferPrefill = {
+  title?: string;
+  brief?: string;
+  deliverables?: Pick<Deliverable, "kind" | "count" | "notes">[];
+  compensation?: Compensation;
+  amountPaisa?: number | null;
+  deadline?: string;
+  paymentDue?: string;
+};
+
+/** The offer answers a campaign application (`POST /applications/{id}/offer`). */
+export type OfferSource = { applicationId: string; campaignId: string; campaignTitle: string };
 
 /** The creator's asking rate for a deliverable kind. A carousel is a feed post, so it uses the post rate. */
 function rateFor(rates: Rates | null, kind: string): number | null {
@@ -91,52 +97,61 @@ function rupeesOf(paisa: number): string {
 /**
  * /brand/offers/new?creator=… (SPEC §4, §12): who the offer goes to, then one focused form. Costs
  * 1 Spark (refunded on decline or expiry). On 201 the one confetti burst of the product fires, then
- * the brand lands in the new deal room.
+ * the brand lands in the new deal room. With a `source` it answers a campaign application instead
+ * (C7): prefilled from the campaign, sent to `POST /applications/{id}/offer`.
  */
 export function OfferComposer({
   creator,
   initialOptions,
   today,
+  prefill,
+  source,
 }: {
-  creator: PublicCreator;
+  creator: OfferTarget;
   initialOptions: Options | null;
   /** Today in Asia/Karachi (`YYYY-MM-DD`), from the server so both renders agree. */
   today: string;
+  prefill?: OfferPrefill;
+  source?: OfferSource;
 }) {
   const me = useMe();
-  const { t: all, lang } = usePrefs();
+  const { t: all } = usePrefs();
   const t = all.offer;
   const router = useRouter();
   const queryClient = useQueryClient();
   const options = useOptions(initialOptions);
-  const create = useCreateOffer();
+  const createOffer = useCreateOffer();
+  const convert = useConvertApplication(source?.applicationId ?? "", source?.campaignId ?? "");
+  const create = source ? convert : createOffer;
   const formRef = useRef<HTMLFormElement>(null);
   const name = creator.display_name || `@${creator.username}`;
   const rates = creator.rates;
 
-  const kindOptions = useMemo(() => {
-    const items = options.data?.deliverable_kinds;
-    return items?.length
-      ? items.map((k) => ({ value: k.key, label: optionLabel(k, lang) }))
-      : KINDS.map((k) => ({ value: k, label: keyLabel(k, undefined, lang) ?? k }));
-  }, [options.data, lang]);
+  const kindOptions = useKindOptions(options.data);
 
-  // One row to start: the first kind the creator has a rate for (reel when none).
-  const [rows, setRows] = useState<Row[]>(() => {
+  // One row to start: the campaign's deliverables, else the first kind the creator has a rate for (reel when none).
+  const drafts = useDeliverableDrafts(() => {
+    if (prefill?.deliverables?.length) return draftsFrom(prefill.deliverables);
     const kind = ["reel", "post", "story"].find((k) => rateFor(rates, k) !== null) ?? "reel";
-    return [{ uid: 1, kind, count: 1, notes: "" }];
+    return [{ kind, count: 1, notes: "" }];
   });
-  const nextUid = useRef(2);
-  const [title, setTitle] = useState("");
-  const [brief, setBrief] = useState("");
-  const [compensation, setCompensation] = useState<Compensation>("paid");
+  const rows = drafts.rows;
+  const [title, setTitle] = useState(prefill?.title ?? "");
+  const [brief, setBrief] = useState(prefill?.brief ?? "");
+  const [compensation, setCompensation] = useState<Compensation>(() => {
+    const wanted = prefill?.compensation ?? "paid";
+    // A paid-only creator can't take barter: start on Paid + product, the closest choice.
+    return wanted === "barter" && creator.paid_only ? "paid_plus_product" : wanted;
+  });
   const suggestion = suggestedPaisa(rates, rows);
-  const [amountInput, setAmountInput] = useState<string | null>(null);
+  const [amountInput, setAmountInput] = useState<string | null>(() =>
+    prefill?.amountPaisa ? rupeesOf(prefill.amountPaisa) : null,
+  );
   // Follow the rates until the brand types an amount of their own.
   const amount = amountInput ?? (suggestion !== null && suggestion <= rupeesToPaisa(MAX_RATE_RUPEES) ? rupeesOf(suggestion) : "");
   const [product, setProduct] = useState("");
-  const [deadline, setDeadline] = useState(() => addDays(today, 14));
-  const [paymentDue, setPaymentDue] = useState(() => addDays(today, 21));
+  const [deadline, setDeadline] = useState(() => prefill?.deadline ?? addDays(today, 14));
+  const [paymentDue, setPaymentDue] = useState(() => prefill?.paymentDue ?? addDays(prefill?.deadline ?? today, prefill?.deadline ? 7 : 21));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [duplicate, setDuplicate] = useState<{ id: string | null } | null>(null);
   const [fireKey, setFireKey] = useState(0);
@@ -172,18 +187,17 @@ export function OfferComposer({
   }
 
   function updateRow(index: number, patch: Partial<Row>) {
-    setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+    drafts.update(index, patch);
     clear(...Object.keys(patch).map((k) => `deliverables[${index}].${k}`), "deliverables");
   }
 
   function addRow() {
-    if (rows.length >= LIMITS.rows) return;
-    setRows((prev) => [...prev, { uid: nextUid.current++, kind: kindOptions[0]?.value ?? "reel", count: 1, notes: "" }]);
+    drafts.add(kindOptions[0]?.value ?? "reel");
   }
 
   function removeRow(index: number) {
     if (rows.length <= 1) return;
-    setRows((prev) => prev.filter((_, i) => i !== index));
+    drafts.remove(index);
     // Row errors are positional: drop them all rather than show one under the wrong row.
     setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith("deliverables"))));
   }
@@ -204,11 +218,7 @@ export function OfferComposer({
     const cleanBrief = brief.trim();
     if (!cleanBrief) e.brief = e2.brief;
     else if (cleanBrief.length > LIMITS.brief) e.brief = fmt(e2.briefLong, { max: LIMITS.brief.toLocaleString("en-PK") });
-    rows.forEach((r, i) => {
-      if (!isKind(r.kind)) e[`deliverables[${i}].kind`] = e2.kind;
-      if (!Number.isInteger(r.count) || r.count < 1 || r.count > LIMITS.count) e[`deliverables[${i}].count`] = e2.count;
-      if (r.notes.trim().length > LIMITS.notes) e[`deliverables[${i}].notes`] = fmt(e2.notes, { max: LIMITS.notes });
-    });
+    Object.assign(e, validateDeliverables(rows, e2));
     let amountPaisa: number | null = null;
     if (hasCash) {
       const parsed = parseRupees(amount);
@@ -236,7 +246,7 @@ export function OfferComposer({
         creator_username: creator.username,
         title: cleanTitle,
         brief: cleanBrief,
-        deliverables: rows.flatMap((r) => (isKind(r.kind) ? [{ kind: r.kind, count: r.count, notes: r.notes.trim() || null }] : [])),
+        deliverables: deliverablesBody(rows),
         compensation,
         amount_paisa: hasCash ? amountPaisa : null,
         product_details: hasProduct ? cleanProduct : null,
@@ -292,7 +302,9 @@ export function OfferComposer({
   const code = create.error instanceof ApiError ? create.error.code : null;
   const fieldKeys = Object.keys(errors);
   const formAlert =
-    create.isError && !["insufficient_sparks", "email_unverified", "duplicate_open_offer", "creator_paid_only"].includes(code ?? "")
+    create.isError &&
+    !["insufficient_sparks", "email_unverified", "duplicate_open_offer", "creator_paid_only"].includes(code ?? "") &&
+    !(source && (code === "invalid_state" || code === "not_found"))
       ? code === "validation_failed" && fieldKeys.length
         ? t.fixFields
         : problemMessage(create.error, all)
@@ -303,12 +315,12 @@ export function OfferComposer({
   return (
     <div className="mx-auto max-w-3xl">
       <Link
-        href={creatorHref(creator.username)}
+        href={source ? `/brand/campaigns/${source.campaignId}` : creatorHref(creator.username)}
         className="mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
       >
-        <ArrowLeft className="size-4" aria-hidden /> {t.back}
+        <ArrowLeft className="size-4" aria-hidden /> {source ? all.convert.back : t.back}
       </Link>
-      <PageHeader title={t.title} sub={t.sub} />
+      <PageHeader title={t.title} sub={source ? fmt(all.convert.sub, { title: source.campaignTitle }) : t.sub} />
 
       <CreatorSummary creator={creator} options={options.data} />
 
@@ -345,82 +357,36 @@ export function OfferComposer({
           </div>
         </Panel>
 
-        <Panel>
-          <h2 className="font-display text-lg font-bold tracking-tight">{t.deliverablesTitle}</h2>
-          <p className="mt-1 text-sm text-muted">{t.deliverablesSub}</p>
-          <ol className="mt-4 space-y-3">
-            {rows.map((row, i) => (
-              <DeliverableRow
-                key={row.uid}
-                index={i}
-                row={row}
-                kinds={kindOptions}
-                errors={errors}
-                canRemove={rows.length > 1}
-                onChange={(patch) => updateRow(i, patch)}
-                onRemove={() => removeRow(i)}
-              />
-            ))}
-          </ol>
-          {errors.deliverables && <p className="mt-2 text-sm font-medium text-danger">{errors.deliverables}</p>}
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={addRow}
-              disabled={rows.length >= LIMITS.rows}
-              className={buttonClasses("outline", "sm")}
-            >
-              <Plus className="size-4" aria-hidden /> {t.add}
-            </button>
-            {rows.length >= LIMITS.rows && <p className="text-sm text-muted">{t.maxRows}</p>}
-          </div>
-        </Panel>
+        <DeliverablesPanel
+          title={t.deliverablesTitle}
+          sub={t.deliverablesSub}
+          maxRowsText={t.maxRows}
+          rows={rows}
+          kinds={kindOptions}
+          errors={errors}
+          onUpdate={updateRow}
+          onAdd={addRow}
+          onRemove={removeRow}
+        />
 
         <Panel title={t.payTitle}>
-          <fieldset className="@container">
-            <legend className="mb-1.5 text-sm font-semibold">{t.compensationLabel}</legend>
-            <div className="grid gap-2 @md:grid-cols-3">
-              {COMPENSATIONS.map((c) => {
-                const disabled = c === "barter" && creator.paid_only;
-                const copy = t.compensation[c] ?? { label: c, hint: "" };
-                return (
-                  <label
-                    key={c}
-                    className={cn(
-                      "group flex min-h-16 cursor-pointer flex-col justify-center rounded-2xl border-2 border-line bg-bg px-4 py-2.5 transition-colors duration-150",
-                      "hover:border-fg has-[:checked]:border-ink has-[:checked]:bg-volt has-[:checked]:text-ink",
-                      "has-[:focus-visible]:shadow-[3px_3px_0_0_var(--focus)]",
-                      disabled && "cursor-not-allowed border-dashed bg-surface-2 text-muted hover:border-line",
-                      errors.compensation && "border-danger",
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="compensation"
-                      value={c}
-                      checked={compensation === c}
-                      disabled={disabled}
-                      aria-invalid={errors.compensation && compensation === c ? true : undefined}
-                      aria-describedby={disabled ? "barter-off" : undefined}
-                      onChange={() => {
-                        setCompensation(c);
-                        clear("compensation", "amount_paisa", "product_details");
-                      }}
-                      className="sr-only"
-                    />
-                    <span className="font-semibold">{copy.label}</span>
-                    <span className="text-sm text-muted group-has-[:checked]:text-ink">{copy.hint}</span>
-                  </label>
-                );
-              })}
-            </div>
-            {creator.paid_only && (
-              <p id="barter-off" className="mt-2 flex items-start gap-2 text-sm text-muted">
-                <Banknote className="mt-0.5 size-4 shrink-0" aria-hidden /> {fmt(t.barterOff, { name })}
-              </p>
-            )}
-            {errors.compensation && <p className="mt-2 text-sm font-medium text-danger">{errors.compensation}</p>}
-          </fieldset>
+          <CompensationField
+            value={compensation}
+            onChange={(c) => {
+              setCompensation(c);
+              clear("compensation", "amount_paisa", "product_details");
+            }}
+            error={errors.compensation}
+            disabled={(c) => c === "barter" && creator.paid_only}
+            describedBy="barter-off"
+            note={
+              creator.paid_only && (
+                <p id="barter-off" className="mt-2 flex items-start gap-2 text-sm text-muted">
+                  <Banknote className="mt-0.5 size-4 shrink-0" aria-hidden /> {fmt(t.barterOff, { name })}
+                </p>
+              )
+            }
+          />
 
           <div className="mt-5 space-y-5">
             {hasCash && (
@@ -486,6 +452,9 @@ export function OfferComposer({
         <div aria-live="polite" className="space-y-4">
           {code === "insufficient_sparks" && <NoSparksAlert />}
           {code === "duplicate_open_offer" && <DuplicateAlert name={name} duplicate={duplicate} />}
+          {source && (code === "invalid_state" || code === "not_found") && (
+            <ApplicationGoneAlert campaignId={source.campaignId} notFound={code === "not_found"} />
+          )}
           {formAlert && <Alert>{formAlert}</Alert>}
         </div>
 
@@ -547,7 +516,7 @@ export function OfferComposer({
 }
 
 /** Who the offer goes to: avatar, name, Real-ness, paid-only and their rates. */
-function CreatorSummary({ creator, options }: { creator: PublicCreator; options: Options | undefined }) {
+function CreatorSummary({ creator, options }: { creator: OfferTarget; options: Options | undefined }) {
   const { t: all, lang } = usePrefs();
   const t = all.offer;
   const band = bandFor(creator.realness);
@@ -605,114 +574,6 @@ function CreatorSummary({ creator, options }: { creator: PublicCreator; options:
   );
 }
 
-function DeliverableRow({
-  index,
-  row,
-  kinds,
-  errors,
-  canRemove,
-  onChange,
-  onRemove,
-}: {
-  index: number;
-  row: Row;
-  kinds: { value: string; label: string }[];
-  errors: Record<string, string>;
-  canRemove: boolean;
-  onChange: (patch: Partial<Row>) => void;
-  onRemove: () => void;
-}) {
-  const t = usePrefs().t.offer;
-  const n = index + 1;
-  const err = (field: string) => errors[`deliverables[${index}].${field}`];
-  const countErr = err("count");
-
-  return (
-    <li className="@container rounded-2xl border-2 border-line p-3 md:p-4">
-      <fieldset>
-        <legend className="sr-only">{fmt(t.rowLabel, { n })}</legend>
-        <div className="grid gap-3 @lg:grid-cols-[minmax(0,10rem)_auto_minmax(0,1fr)_auto] @lg:items-start">
-          <div className="flex items-end gap-3 @lg:contents">
-            <SelectField
-              label={t.kind}
-              options={kinds}
-              value={row.kind}
-              onChange={(e) => onChange({ kind: e.target.value })}
-              error={err("kind")}
-              className="min-w-0 flex-1"
-            />
-            <div className="shrink-0">
-              <span className="mb-1.5 block text-sm font-semibold" id={`count-${row.uid}`}>
-                {t.howMany}
-              </span>
-              <div
-                role="group"
-                aria-labelledby={`count-${row.uid}`}
-                className={cn(
-                  "flex h-12 items-center rounded-2xl border-2 bg-bg",
-                  countErr ? "border-danger" : "border-line",
-                )}
-              >
-                <button
-                  type="button"
-                  onClick={() => onChange({ count: Math.max(1, row.count - 1) })}
-                  disabled={row.count <= 1}
-                  aria-label={t.fewer}
-                  className="grid size-11 place-items-center rounded-l-2xl text-fg transition-colors hover:bg-surface-2 disabled:text-muted disabled:opacity-50"
-                >
-                  <Minus className="size-4" aria-hidden />
-                </button>
-                <output aria-live="polite" className="w-8 text-center font-mono text-base font-semibold tabular-nums">
-                  {row.count}
-                </output>
-                <button
-                  type="button"
-                  onClick={() => onChange({ count: Math.min(LIMITS.count, row.count + 1) })}
-                  disabled={row.count >= LIMITS.count}
-                  aria-label={t.more}
-                  className="grid size-11 place-items-center rounded-r-2xl text-fg transition-colors hover:bg-surface-2 disabled:text-muted disabled:opacity-50"
-                >
-                  <Plus className="size-4" aria-hidden />
-                </button>
-              </div>
-            </div>
-            {canRemove && (
-              <button
-                type="button"
-                onClick={onRemove}
-                aria-label={fmt(t.remove, { n })}
-                className="grid size-12 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg @lg:hidden"
-              >
-                <Trash2 className="size-[18px]" aria-hidden />
-              </button>
-            )}
-          </div>
-          <TextField
-            label={t.notes}
-            placeholder={t.notesPlaceholder}
-            value={row.notes}
-            maxLength={LIMITS.notes + 20}
-            onChange={(e) => onChange({ notes: e.target.value })}
-            error={err("notes")}
-            className="min-w-0"
-          />
-          {canRemove && (
-            <button
-              type="button"
-              onClick={onRemove}
-              aria-label={fmt(t.remove, { n })}
-              className="mt-7 hidden size-12 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg @lg:grid"
-            >
-              <Trash2 className="size-[18px]" aria-hidden />
-            </button>
-          )}
-        </div>
-        {countErr && <p className="mt-1.5 text-sm font-medium text-danger">{countErr}</p>}
-      </fieldset>
-    </li>
-  );
-}
-
 function AmountField({
   value,
   suggestion,
@@ -764,14 +625,15 @@ function AmountField({
   );
 }
 
-function UnverifiedAlert({ email, className }: { email: string; className?: string }) {
+/** "Verify your email" with a resend button (offers and campaigns need a verified brand). */
+export function UnverifiedAlert({ email, className, title }: { email: string; className?: string; title?: string }) {
   const { t: all } = usePrefs();
   const t = all.offer;
   const resend = useResendVerification();
   return (
     <Alert
       tone="error"
-      title={t.unverifiedTitle}
+      title={title ?? t.unverifiedTitle}
       className={className}
       action={
         resend.isSuccess ? (
@@ -835,6 +697,27 @@ function DuplicateAlert({ name, duplicate }: { name: string; duplicate: { id: st
       }
     >
       {t.duplicateBody}
+    </Alert>
+  );
+}
+
+/** The application was answered meanwhile (409), or the creator can't get offers now (404). */
+function ApplicationGoneAlert({ campaignId, notFound }: { campaignId: string; notFound: boolean }) {
+  const t = usePrefs().t.convert;
+  return (
+    <Alert
+      tone="error"
+      title={notFound ? t.goneTitleMissing : t.goneTitle}
+      action={
+        <Link
+          href={`/brand/campaigns/${campaignId}`}
+          className="inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5"
+        >
+          {t.back} <ArrowRight className="size-4" aria-hidden />
+        </Link>
+      }
+    >
+      {notFound ? t.goneBodyMissing : t.goneBody}
     </Alert>
   );
 }

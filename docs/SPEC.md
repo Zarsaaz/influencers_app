@@ -442,7 +442,7 @@ Every email event also creates an in-app notification.
   - `/brand` (dashboard: Sparks balance + buy CTA, offers awaiting reply with countdown, active deals, recommended creators)
   - `/brand/discover` (grid + swipe), `/brand/creators/[username]`, `/brand/offers/new`
   - `/brand/deals`, `/brand/deals/[id]`
-  - `/brand/campaigns`, `/brand/campaigns/new`, `/brand/campaigns/[id]`
+  - `/brand/campaigns`, `/brand/campaigns/new`, `/brand/campaigns/[id]`, `/brand/campaigns/[id]/offer?application=` (**Refinement, C7:** the offer composer prefilled from the campaign, sending through `POST /applications/{id}/offer`)
   - `/brand/billing`, `/brand/profile`
 - **Shared:** `/notifications`, `/settings` (email, password, theme, language, delete account)
 - **Admin:** `/admin`, `/admin/users`, `/admin/brands`, `/admin/reports`, `/admin/orders`, `/admin/deals`

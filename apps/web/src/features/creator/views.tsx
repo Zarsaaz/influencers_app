@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowLeft, ArrowUpRight, Check, Copy, Megaphone } from "lucide-react";
+import { ArrowUpRight, Check, Copy } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useMe } from "@/components/app/me-context";
-import { EmptyState, PageHeader, Panel } from "@/components/app/page-parts";
+import { PageHeader, Panel } from "@/components/app/page-parts";
 import { useCopy } from "@/components/providers";
 import { buttonClasses } from "@/components/ui/button";
 import type { Options } from "@/lib/api/types";
@@ -83,32 +83,5 @@ function MediaKitLink({ url }: { url: string }) {
         </button>
       </div>
     </Panel>
-  );
-}
-
-const SOON = {
-  campaigns: { icon: Megaphone, title: "campaignsTitle", sub: "campaignsSub", body: "campaignsBody" },
-} as const;
-
-/** Creator nav targets that arrive in later phases: a real page with an honest empty state. */
-export function ComingSoonView({ kind }: { kind: keyof typeof SOON }) {
-  const t = useCopy().creatorSoon;
-  const { icon: Icon, title, sub, body } = SOON[kind];
-  return (
-    <>
-      <PageHeader title={t[title]} sub={t[sub]} />
-      <Panel>
-        <EmptyState
-          icon={<Icon />}
-          title={t.emptyTitle}
-          body={t[body]}
-          action={
-            <Link href="/creator" className={buttonClasses("outline", "sm")}>
-              <ArrowLeft className="size-4" aria-hidden /> {t.cta}
-            </Link>
-          }
-        />
-      </Panel>
-    </>
   );
 }

@@ -469,7 +469,7 @@ export const dealsEn = {
   },
   notif: {
     title: "Notifications",
-    sub: "Offers, deals, messages and payments.",
+    sub: "Offers, deals, campaigns, messages and payments.",
     filterLabel: "Show",
     all: "All",
     unread: "Unread",
@@ -503,6 +503,9 @@ export const dealsEn = {
       new_message: "New message",
       order_paid: "Payment received",
       pass_expiring: "Pass ending soon",
+      application_received: "New application",
+      application_shortlisted: "Shortlisted",
+      application_rejected: "Application not picked",
     } as Record<string, string>,
     /**
      * Roman Urdu text from a notification's `kind` + `params` (keys `kind`, `kind.brand|creator` or
@@ -1049,7 +1052,7 @@ export const dealsUr: DealsCopy = {
   },
   notif: {
     title: "Notifications",
-    sub: "Offers, deals, messages aur payments.",
+    sub: "Offers, deals, campaigns, messages aur payments.",
     filterLabel: "Dikhao",
     all: "Sab",
     unread: "Unread",
@@ -1083,6 +1086,9 @@ export const dealsUr: DealsCopy = {
       new_message: "Naya message",
       order_paid: "Payment mil gayi",
       pass_expiring: "Pass khatam hone wala hai",
+      application_received: "Nayi application",
+      application_shortlisted: "Shortlist ho gaye",
+      application_rejected: "Application select nahi hui",
     },
     text: {
       offer_received: { title: "{name} ka naya offer", body: "\"{title}\": {pay}. {date} tak jawab do." },
@@ -1175,6 +1181,15 @@ export const dealsUr: DealsCopy = {
       new_message: { title: "{name} ka naya message", body: "{title}: {text}" },
       order_paid: { title: "Payment mil gayi", body: "{amount} ki payment confirm ho gayi." },
       pass_expiring: { title: "Aap ka {pass} jald khatam hoga", body: "{date} ko khatam hoga. Jaari rakhne ke liye renew karo." },
+      application_received: { title: "{name} ki nayi application", body: "\"{campaign}\": {text}" },
+      application_shortlisted: {
+        title: "{name} ne aap ko shortlist kiya",
+        body: "Aap \"{campaign}\" ki shortlist mein ho. Brand aap ko offer bhej sakta hai.",
+      },
+      application_rejected: {
+        title: "{name} ne doosre creators chune",
+        body: "\"{campaign}\" par aap ki application is dafa select nahi hui.",
+      },
     },
     referenceSuffix: " Reference: {reference}",
   },

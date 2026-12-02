@@ -14,6 +14,8 @@ export function billingHref(role: BillingRole, product?: string): string {
 export const BUY_SPARKS_HREF = billingHref("brand", "spark_5");
 /** Where Brand Pass upsells lead. */
 export const BRAND_PASS_HREF = billingHref("brand", "brand_pass");
+/** Where Creator Pass upsells lead. */
+export const CREATOR_PASS_HREF = billingHref("creator", "creator_pass");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

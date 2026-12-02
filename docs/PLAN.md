@@ -73,7 +73,7 @@ Pehle ka kaam (cloud session):
 | C4 | Sparks + billing | Wallet + ledger, mock checkout, JazzCash (config ke peeche), passes | ✅ |
 | C5 | Offers, deals, chat | Offer (1 Spark), accept/decline, 72 ghante expiry + refund, chat, notifications | ✅ |
 | C6 | Delivery + trust | Post submit/verify, revision, payment, pays-on-time, reviews | ✅ |
-| C7 | Campaigns | Campaigns, applications (monthly quota), offer mein convert | ⏳ |
+| C7 | Campaigns | Campaigns, applications (monthly quota), offer mein convert | ✅ |
 | C8 | Reports + admin | Reports, admin panel, suspend, audit log | ⏳ |
 | C9 | Production hardening | Dockerfiles, CSP, e2e tests, prod compose + Caddy, `docs/DEPLOY.md` | ⏳ |
 | C10 | Platform owner console | Sirf owner ka dashboard (email aur password hash env mein): users, kamai (money flow), traffic, activity, logs, system. Traffic ka hisaab halka, taake server na baithe. C9 se pehle banega taake C9 ki security review aur e2e ise bhi cover karein | ⏳ |
