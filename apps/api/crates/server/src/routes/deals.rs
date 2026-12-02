@@ -1,5 +1,5 @@
 //! `/api/v1/deals/*` (SPEC §4, §9): sending offers, the caller's deals, the participant
-//! actions and the deal chat.
+//! actions (offer replies, delivery, payment, disputes), reviews and the deal chat.
 //!
 //! Authorization: brands and creators only (`DealParty`, 403 `forbidden` for admins);
 //! every deal query filters by the caller as the deal's brand or creator, so anyone
@@ -8,9 +8,10 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use domain::ValidationErrors;
-use domain::deal::{self, DealAction, DealStatus};
+use domain::deal::{self, DealAction, DealStatus, DealTab, PaysOnTime};
 use domain::offer::{Compensation, DeliverableInput, DeliverableKind, OfferInput};
 use domain::pagination::{PageRequest, parse_bounded};
+use domain::review::ReviewInput;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -20,7 +21,7 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::auth::{DealParty, VerifiedBrand};
-use crate::deals::view::{Deal, DealSummary, Message};
+use crate::deals::view::{Deal, DealSummary, Message, Review};
 use crate::deals::{self, ActionInput};
 use crate::error::{AppError, Problem};
 use crate::extract::{Json, Query};
@@ -33,11 +34,19 @@ use crate::state::AppState;
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(create_offer, list_deals))
+        .routes(routes!(deal_counts))
         .routes(routes!(get_deal))
         .routes(routes!(accept))
         .routes(routes!(decline))
         .routes(routes!(withdraw))
         .routes(routes!(cancel))
+        .routes(routes!(submit))
+        .routes(routes!(request_revision))
+        .routes(routes!(approve))
+        .routes(routes!(mark_paid))
+        .routes(routes!(confirm_payment))
+        .routes(routes!(dispute))
+        .routes(routes!(create_review))
         .routes(routes!(list_messages, post_message))
 }
 
@@ -253,12 +262,65 @@ pub async fn list_deals(
     } else {
         Vec::new()
     };
+    let brand_ids: Vec<Uuid> = rows.iter().map(|row| row.brand_id).collect();
+    let pays_on_time = deals::pays_on_time_for(&state.db, &brand_ids).await?;
+    let new = PaysOnTime::from_counts(0, 0);
     let now = OffsetDateTime::now_utc();
     let items = rows
         .into_iter()
-        .map(|row| DealSummary::build(row, user.id, now))
+        .map(|row| {
+            let score = pays_on_time.get(&row.brand_id).copied().unwrap_or(new);
+            DealSummary::build(row, user.id, score, now)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(Page::new(items, page, total)))
+}
+
+// ---------------------------------------------------------------- GET /deals/counts
+
+/// How many of the caller's deals each list tab holds.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+pub struct DealCounts {
+    /// `offered`.
+    pub offers: i64,
+    /// `accepted`, `submitted`, `approved`, `paid` and `disputed`.
+    pub active: i64,
+    /// `completed`, `declined`, `withdrawn`, `expired` and `cancelled`.
+    pub closed: i64,
+}
+
+/// Deal counts per list tab (offers, active, closed) for the caller.
+///
+/// Use the same groups with `GET /deals?status=…` to list each tab.
+#[utoipa::path(
+    get,
+    path = "/api/v1/deals/counts",
+    tag = "deals",
+    security(("session" = [])),
+    responses(
+        (status = 200, description = "Counts per tab", body = DealCounts),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (admins) or `account_suspended`", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store unavailable", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn deal_counts(
+    State(state): State<AppState>,
+    DealParty(user): DealParty,
+) -> Result<Json<DealCounts>, AppError> {
+    let counts = repo::deals::tab_counts(
+        &state.db,
+        user.id,
+        &DealTab::Offers.statuses(),
+        &DealTab::Active.statuses(),
+        &DealTab::Closed.statuses(),
+    )
+    .await?;
+    Ok(Json(DealCounts {
+        offers: counts.offers,
+        active: counts.active,
+        closed: counts.closed,
+    }))
 }
 
 // ---------------------------------------------------------------- GET /deals/{id}
@@ -381,6 +443,7 @@ pub async fn decline(
 ) -> Result<Json<Deal>, AppError> {
     let input = ActionInput {
         reason: body.reason,
+        ..ActionInput::default()
     };
     act(&state, &user, &id, DealAction::Decline, input).await
 }
@@ -445,8 +508,318 @@ pub async fn cancel(
 ) -> Result<Json<Deal>, AppError> {
     let input = ActionInput {
         reason: body.reason,
+        ..ActionInput::default()
     };
     act(&state, &user, &id, DealAction::Cancel, input).await
+}
+
+// ---------------------------------------------------------------- delivery and payment
+
+/// `{post_url}` (submit).
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct SubmitRequest {
+    /// The Instagram post or reel permalink (`https://www.instagram.com/p/…` or
+    /// `/reel/…`; tracking parameters are dropped). Up to 500 characters.
+    #[serde(default)]
+    #[schema(required = true, value_type = String, max_length = 500, example = "https://www.instagram.com/reel/C0deAbc123x/")]
+    pub post_url: Option<String>,
+}
+
+/// `{note}` (request-revision).
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct RevisionRequest {
+    /// What to change, 1-1000 characters; line breaks are kept (shown to the creator).
+    #[serde(default)]
+    #[schema(required = true, value_type = String, min_length = 1, max_length = 1000, example = "Please show the fabric label in the first 3 seconds.")]
+    pub note: Option<String>,
+}
+
+/// `{reference?}` (mark-paid).
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct MarkPaidRequest {
+    /// Optional transfer reference (bank, JazzCash or Easypaisa transaction id; a
+    /// courier tracking number for barter), up to 200 characters on one line.
+    #[serde(default)]
+    #[schema(max_length = 200, example = "JazzCash TXN 0123456789")]
+    pub reference: Option<String>,
+}
+
+/// `{reason}` (dispute).
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct DisputeRequest {
+    /// What went wrong, 1-1000 characters; line breaks are kept (shown to the other side
+    /// and to the admins).
+    #[serde(default)]
+    #[schema(required = true, value_type = String, min_length = 1, max_length = 1000, example = "The post was deleted two days after it went up.")]
+    pub reason: Option<String>,
+}
+
+/// Submit the deliverable (creator): the link to the Instagram post or reel.
+///
+/// The post is verified on the creator's connected Instagram account (it must be one of
+/// their recent posts) and its metrics are recorded. A new submission after a revision
+/// request clears `revision_note`. The brand is notified and emailed.
+#[utoipa::path(
+    post,
+    path = "/api/v1/deals/{id}/submit",
+    tag = "deals",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "Deal id")),
+    request_body = SubmitRequest,
+    responses(
+        (status = 200, description = "The submitted deal (with `post_url`, `post_verified` and `post_metrics`)", body = Deal),
+        (status = 400, description = "Malformed JSON", body = Problem, content_type = "application/problem+json"),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (admins), `account_suspended` or `bad_origin`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Not one of the caller's deals", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`invalid_state`: the deal is not `accepted`, or the caller is the brand", body = Problem, content_type = "application/problem+json"),
+        (status = 415, description = "Body is not `application/json`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`validation_failed` (`post_url` missing or not an Instagram post/reel link) or `post_not_verified` (not one of the creator's recent public posts)", body = Problem, content_type = "application/problem+json"),
+        (status = 429, description = "Too many submissions (10 per 10 minutes per user)", body = Problem, content_type = "application/problem+json",
+            headers(("Retry-After" = u64, description = "Seconds until the client may retry"))),
+        (status = 503, description = "`provider_unavailable` (Instagram did not answer; nothing changed) or session store unavailable", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn submit(
+    State(state): State<AppState>,
+    DealParty(user): DealParty,
+    Path(id): Path<String>,
+    Json(body): Json<SubmitRequest>,
+) -> Result<Json<Deal>, AppError> {
+    let input = ActionInput {
+        post_url: body.post_url,
+        ..ActionInput::default()
+    };
+    act(&state, &user, &id, DealAction::Submit, input).await
+}
+
+/// Ask for changes to the submitted post (brand), with a note.
+///
+/// The deal goes back to `accepted` with `revision_note` set until the creator submits
+/// again. The creator is notified and emailed.
+#[utoipa::path(
+    post,
+    path = "/api/v1/deals/{id}/request-revision",
+    tag = "deals",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "Deal id")),
+    request_body = RevisionRequest,
+    responses(
+        (status = 200, description = "The deal, back to `accepted` with `revision_note`", body = Deal),
+        (status = 400, description = "Malformed JSON", body = Problem, content_type = "application/problem+json"),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (admins), `account_suspended` or `bad_origin`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Not one of the caller's deals", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`invalid_state`: the deal is not `submitted`, or the caller is the creator", body = Problem, content_type = "application/problem+json"),
+        (status = 415, description = "Body is not `application/json`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`note` missing or too long", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store unavailable", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn request_revision(
+    State(state): State<AppState>,
+    DealParty(user): DealParty,
+    Path(id): Path<String>,
+    Json(body): Json<RevisionRequest>,
+) -> Result<Json<Deal>, AppError> {
+    let input = ActionInput {
+        note: body.note,
+        ..ActionInput::default()
+    };
+    act(&state, &user, &id, DealAction::RequestRevision, input).await
+}
+
+/// Approve the submitted post (brand). Payment (or the product, for barter) is now due
+/// by `payment_due`; the creator is notified and emailed.
+#[utoipa::path(
+    post,
+    path = "/api/v1/deals/{id}/approve",
+    tag = "deals",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "Deal id")),
+    responses(
+        (status = 200, description = "The approved deal", body = Deal),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (admins), `account_suspended` or `bad_origin`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Not one of the caller's deals", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`invalid_state`: the deal is not `submitted`, or the caller is the creator", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store unavailable", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn approve(
+    State(state): State<AppState>,
+    DealParty(user): DealParty,
+    Path(id): Path<String>,
+) -> Result<Json<Deal>, AppError> {
+    act(
+        &state,
+        &user,
+        &id,
+        DealAction::Approve,
+        ActionInput::default(),
+    )
+    .await
+}
+
+/// Mark the deal as paid (brand), with an optional reference. For barter deals this
+/// means "product delivered". The creator is notified and emailed, and confirms.
+///
+/// Counts towards the brand's pays-on-time score (on time when marked by
+/// `payment_due`, Asia/Karachi).
+#[utoipa::path(
+    post,
+    path = "/api/v1/deals/{id}/mark-paid",
+    tag = "deals",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "Deal id")),
+    request_body = MarkPaidRequest,
+    responses(
+        (status = 200, description = "The paid deal", body = Deal),
+        (status = 400, description = "Malformed JSON", body = Problem, content_type = "application/problem+json"),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (admins), `account_suspended` or `bad_origin`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Not one of the caller's deals", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`invalid_state`: the deal is not `approved`, or the caller is the creator", body = Problem, content_type = "application/problem+json"),
+        (status = 415, description = "Body is not `application/json` (send `{}` without a reference)", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`reference` too long or not one line", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store unavailable", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn mark_paid(
+    State(state): State<AppState>,
+    DealParty(user): DealParty,
+    Path(id): Path<String>,
+    Json(body): Json<MarkPaidRequest>,
+) -> Result<Json<Deal>, AppError> {
+    let input = ActionInput {
+        reference: body.reference,
+        ..ActionInput::default()
+    };
+    act(&state, &user, &id, DealAction::MarkPaid, input).await
+}
+
+/// Confirm the payment (or product) arrived (creator). The deal is completed: the chat
+/// becomes read-only, both sides are notified and emailed, and reviews open.
+#[utoipa::path(
+    post,
+    path = "/api/v1/deals/{id}/confirm-payment",
+    tag = "deals",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "Deal id")),
+    responses(
+        (status = 200, description = "The completed deal", body = Deal),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (admins), `account_suspended` or `bad_origin`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Not one of the caller's deals", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`invalid_state`: the deal is not `paid`, or the caller is the brand", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store unavailable", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn confirm_payment(
+    State(state): State<AppState>,
+    DealParty(user): DealParty,
+    Path(id): Path<String>,
+) -> Result<Json<Deal>, AppError> {
+    act(
+        &state,
+        &user,
+        &id,
+        DealAction::ConfirmPayment,
+        ActionInput::default(),
+    )
+    .await
+}
+
+/// Open a dispute (either side, from `accepted`, `submitted`, `approved` or `paid`),
+/// with a reason. The chat becomes read-only and an admin resolves the deal; the other
+/// side is notified.
+#[utoipa::path(
+    post,
+    path = "/api/v1/deals/{id}/dispute",
+    tag = "deals",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "Deal id")),
+    request_body = DisputeRequest,
+    responses(
+        (status = 200, description = "The disputed deal (with `dispute_reason` and `disputed_at`)", body = Deal),
+        (status = 400, description = "Malformed JSON", body = Problem, content_type = "application/problem+json"),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (admins), `account_suspended` or `bad_origin`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Not one of the caller's deals", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`invalid_state`: the deal is not in progress (`accepted` to `paid`)", body = Problem, content_type = "application/problem+json"),
+        (status = 415, description = "Body is not `application/json`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`reason` missing or too long", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store unavailable", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn dispute(
+    State(state): State<AppState>,
+    DealParty(user): DealParty,
+    Path(id): Path<String>,
+    Json(body): Json<DisputeRequest>,
+) -> Result<Json<Deal>, AppError> {
+    let input = ActionInput {
+        reason: body.reason,
+        ..ActionInput::default()
+    };
+    act(&state, &user, &id, DealAction::Dispute, input).await
+}
+
+// ---------------------------------------------------------------- reviews
+
+/// `{rating, comment?}`.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct ReviewRequest {
+    /// 1-5 stars.
+    #[serde(default)]
+    #[schema(required = true, value_type = i64, minimum = 1, maximum = 5, example = 5)]
+    pub rating: Option<i64>,
+    /// Optional, up to 500 characters; line breaks are kept.
+    #[serde(default)]
+    #[schema(
+        max_length = 500,
+        example = "Clear brief and paid on time. Would work with them again!"
+    )]
+    pub comment: Option<String>,
+}
+
+/// Review the other side of a completed deal (once per side).
+///
+/// The review shows on the deal and on the reviewee's profile and rating. The reviewee
+/// is notified and emailed.
+#[utoipa::path(
+    post,
+    path = "/api/v1/deals/{id}/review",
+    tag = "deals",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "Deal id")),
+    request_body = ReviewRequest,
+    responses(
+        (status = 201, description = "Review saved", body = Review),
+        (status = 400, description = "Malformed JSON", body = Problem, content_type = "application/problem+json"),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (admins), `account_suspended` or `bad_origin`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Not one of the caller's deals", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`invalid_state` (the deal is not `completed`) or `already_reviewed`", body = Problem, content_type = "application/problem+json"),
+        (status = 415, description = "Body is not `application/json`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`rating` missing or not 1-5, or `comment` too long", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store unavailable", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn create_review(
+    State(state): State<AppState>,
+    DealParty(user): DealParty,
+    Path(id): Path<String>,
+    Json(body): Json<ReviewRequest>,
+) -> Result<(StatusCode, Json<Review>), AppError> {
+    let id = deal_id(&id)?;
+    let review = ReviewInput {
+        rating: body.rating,
+        comment: body.comment,
+    }
+    .validate()?;
+    let review = deals::review(&state, &user, id, &review).await?;
+    Ok((StatusCode::CREATED, Json(review)))
 }
 
 // ---------------------------------------------------------------- chat

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, brand_id, creator_id, status, title, expires_at\n        FROM deals\n        WHERE id = $1 AND (brand_id = $2 OR creator_id = $2)\n        FOR UPDATE\n        ",
+  "query": "\n        SELECT id, brand_id, creator_id, status, title, expires_at, compensation,\n               amount_paisa, payment_due\n        FROM deals\n        WHERE id = $1 AND (brand_id = $2 OR creator_id = $2)\n        ",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,39 @@
             "name": "expires_at"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "compensation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "compensation"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "amount_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "amount_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "payment_due",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "payment_due"
+          }
+        }
       }
     ],
     "parameters": {
@@ -82,8 +115,11 @@
       false,
       false,
       false,
+      false,
+      false,
+      true,
       false
     ]
   },
-  "hash": "f24cd61707ef21c266d4676b1458ea864e2894f9e23ca676ef2275266190d2d5"
+  "hash": "bd5b340b54ea5f8e9899547f58113cab1b425d7060c9f975d28f11c868668e60"
 }

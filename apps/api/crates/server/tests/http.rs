@@ -108,6 +108,17 @@ async fn openapi_document_is_served(db: PgPool) {
         "/api/v1/notifications/unread-count",
         "/api/v1/notifications/read",
         "/api/v1/dev/deals/{id}/force-expire",
+        "/api/v1/dev/deals/{id}/backdate-payment-due",
+        "/api/v1/deals/counts",
+        "/api/v1/deals/{id}/submit",
+        "/api/v1/deals/{id}/request-revision",
+        "/api/v1/deals/{id}/approve",
+        "/api/v1/deals/{id}/mark-paid",
+        "/api/v1/deals/{id}/confirm-payment",
+        "/api/v1/deals/{id}/dispute",
+        "/api/v1/deals/{id}/review",
+        "/api/v1/brands/{id}",
+        "/api/v1/me/earnings",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -155,6 +166,15 @@ async fn openapi_document_is_served(db: PgPool) {
         "PaysOnTime",
         "TimelineEvent",
         "ChatState",
+        "Review",
+        "Rating",
+        "PostMetrics",
+        "PublicBrandProfile",
+        "BrandReview",
+        "DealCounts",
+        "Earnings",
+        "MonthlyEarnings",
+        "NotificationParams",
     ] {
         assert!(
             doc["components"]["schemas"].get(schema).is_some(),
@@ -193,6 +213,7 @@ async fn openapi_document_is_served(db: PgPool) {
             "me",
             "instagram",
             "creators",
+            "brands",
             "options",
             "billing",
             "deals",

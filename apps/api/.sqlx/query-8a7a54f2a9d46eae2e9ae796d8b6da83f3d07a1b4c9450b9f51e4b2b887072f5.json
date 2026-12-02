@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT u.id AS user_id, i.username::text AS \"username!\", c.display_name, c.niche,\n               c.city, c.bio, i.profile_picture_url, i.followers_count, i.follows_count,\n               i.media_count, c.engagement_rate::float8 AS \"engagement_rate?\", c.realness,\n               c.realness_breakdown, c.paid_only, c.rate_reel_paisa, c.rate_story_paisa,\n               c.rate_post_paisa, u.created_at AS member_since\n        FROM instagram_accounts i\n        JOIN users u ON u.id = i.user_id\n        JOIN creator_profiles c ON c.user_id = u.id\n        WHERE i.username = $1::text::citext\n          AND u.role = 'creator'\n          AND u.status = 'active'\n          AND u.deleted_at IS NULL\n          AND c.onboarded_at IS NOT NULL\n        ",
+  "query": "\n        SELECT u.id AS user_id, i.username::text AS \"username!\", c.display_name, c.niche,\n               c.city, c.bio, i.profile_picture_url, i.followers_count, i.follows_count,\n               i.media_count, c.engagement_rate::float8 AS \"engagement_rate?\", c.realness,\n               c.realness_breakdown, c.paid_only, c.rate_reel_paisa, c.rate_story_paisa,\n               c.rate_post_paisa, u.created_at AS member_since,\n               r.n AS \"rating_count!\", r.total AS \"rating_sum!\"\n        FROM instagram_accounts i\n        JOIN users u ON u.id = i.user_id\n        JOIN creator_profiles c ON c.user_id = u.id\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS n, COALESCE(sum(rating), 0)::bigint AS total\n            FROM reviews WHERE reviewee_id = u.id\n        ) r\n        WHERE i.username = $1::text::citext\n          AND u.role = 'creator'\n          AND u.status = 'active'\n          AND u.deleted_at IS NULL\n          AND c.onboarded_at IS NOT NULL\n        ",
   "describe": {
     "columns": [
       {
@@ -190,6 +190,18 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "rating_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "rating_sum!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -215,8 +227,10 @@
       true,
       true,
       true,
-      false
+      false,
+      null,
+      null
     ]
   },
-  "hash": "9b41be0e01d9b7b5bad8d3db3223fd292f9a92968aebde409758852570bea271"
+  "hash": "8a7a54f2a9d46eae2e9ae796d8b6da83f3d07a1b4c9450b9f51e4b2b887072f5"
 }

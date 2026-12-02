@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) FILTER (WHERE status = 'completed') AS \"completed_deals!\",\n               COALESCE(sum(amount_paisa) FILTER (\n                   WHERE status = 'completed' AND compensation <> 'barter'), 0\n               )::bigint AS \"earned_paisa!\",\n               COALESCE(sum(amount_paisa) FILTER (\n                   WHERE status IN ('approved', 'paid') AND compensation <> 'barter'), 0\n               )::bigint AS \"pending_paisa!\",\n               count(*) FILTER (\n                   WHERE status = 'completed' AND compensation = 'barter'\n               ) AS \"barter_completed!\"\n        FROM deals\n        WHERE creator_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "completed_deals!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "earned_paisa!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "pending_paisa!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "barter_completed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c5c15ca1b5c0ff62e59b1006136a423a9174413bc9ffc6caf0770f4273701025"
+}

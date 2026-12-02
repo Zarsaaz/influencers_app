@@ -274,7 +274,8 @@ async fn mock_page_shows_the_order(db: PgPool) {
     );
     let html = String::from_utf8_lossy(&res.body);
     assert!(html.contains("5 Sparks"));
-    assert!(html.contains("Rs 499.00"));
+    assert!(html.contains("Rs 499"));
+    assert!(!html.contains("Rs 499.00"));
     assert!(html.contains("JazzCash"));
     let signature = app.state.payments.mock_checkout().unwrap().sign(order_id);
     assert!(html.contains(&format!(r#"name="signature" value="{signature}""#)));

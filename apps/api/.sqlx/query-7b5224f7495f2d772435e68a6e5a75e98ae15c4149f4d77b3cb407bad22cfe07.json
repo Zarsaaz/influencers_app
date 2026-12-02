@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE deals SET\n            status = $2,\n            accepted_at = CASE WHEN $3::text = 'accepted_at' THEN now() ELSE accepted_at END,\n            submitted_at = CASE WHEN $3::text = 'submitted_at' THEN now() ELSE submitted_at END,\n            approved_at = CASE WHEN $3::text = 'approved_at' THEN now() ELSE approved_at END,\n            paid_marked_at = CASE WHEN $3::text = 'paid_marked_at' THEN now() ELSE paid_marked_at END,\n            completed_at = CASE WHEN $3::text = 'completed_at' THEN now() ELSE completed_at END,\n            disputed_at = CASE WHEN $3::text = 'disputed_at' THEN now() ELSE disputed_at END,\n            closed_at = CASE WHEN $4 THEN now() ELSE closed_at END,\n            decline_reason = COALESCE($5, decline_reason),\n            cancel_reason = COALESCE($6, cancel_reason),\n            revision_note = CASE WHEN $8 THEN NULL ELSE COALESCE($7, revision_note) END,\n            post_url = COALESCE($9, post_url),\n            payment_reference = COALESCE($10, payment_reference),\n            dispute_reason = COALESCE($11, dispute_reason),\n            post_verified = COALESCE($12, post_verified),\n            post_metrics = COALESCE($13, post_metrics)\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7b5224f7495f2d772435e68a6e5a75e98ae15c4149f4d77b3cb407bad22cfe07"
+}

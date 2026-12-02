@@ -190,7 +190,7 @@ pub struct OfferFacts<'a> {
 }
 
 /// "New offer" to the creator (only sent when their email is verified): link to the
-/// deal. `compensation` is a short summary such as `Rs 25,000.00` or `Barter (product)`;
+/// deal. `compensation` is a short summary such as `Rs 25,000` or `Barter (product)`;
 /// `expires_on` the Asia/Karachi date the offer lapses.
 pub fn offer_received(
     ctx: &EmailContext<'_>,
@@ -310,6 +310,299 @@ pub fn offer_expired(ctx: &EmailContext<'_>, facts: &OfferFacts<'_>, link: &str)
         note_ur: "Saaf brief aur deadline wale offers ka jawab creators jaldi dete hain.",
         footer: format!(
             "You got this email because your brand account at {} sent this offer.",
+            ctx.site
+        ),
+    }
+    .render(ctx, link)
+}
+
+fn deal_footer(ctx: &EmailContext<'_>) -> String {
+    format!(
+        "You got this email because your account at {} is part of this deal.",
+        ctx.site
+    )
+}
+
+/// "Deliverable submitted" to the brand: the creator's post is ready for review.
+/// `post_url` is the verified Instagram permalink.
+pub fn deliverable_submitted(
+    ctx: &EmailContext<'_>,
+    facts: &OfferFacts<'_>,
+    post_url: &str,
+    link: &str,
+) -> OutgoingEmail {
+    let (creator, title) = (facts.counterpart, facts.title);
+    Layout {
+        subject: format!("{creator} submitted their post: {title}"),
+        heading_en: "A post is ready for review",
+        body_en: vec![
+            format!("{creator} posted the deliverable for \"{title}\": {post_url}"),
+            "We checked that it is live on their Instagram. Approve it, or ask for changes with a short note.".to_owned(),
+        ],
+        button_en: "Review the post",
+        note_en: "Once you approve, the payment due date in the deal applies.",
+        heading_ur: "Post review ke liye tayyar hai",
+        body_ur: vec![
+            format!("{creator} ne \"{title}\" ki post kar di hai: {post_url}"),
+            "Hum ne check kar liya hai ke yeh un ke Instagram par live hai. Isay approve karein, ya chhote se note ke saath changes maangein.".to_owned(),
+        ],
+        button_ur: "Post review karein",
+        note_ur: "Approve karne ke baad deal mein di gayi payment ki tareekh laagu hoti hai.",
+        footer: deal_footer(ctx),
+    }
+    .render(ctx, link)
+}
+
+/// "Revision requested" to the creator, with the brand's note.
+pub fn revision_requested(
+    ctx: &EmailContext<'_>,
+    facts: &OfferFacts<'_>,
+    note: &str,
+    link: &str,
+) -> OutgoingEmail {
+    let (brand, title) = (facts.counterpart, facts.title);
+    Layout {
+        subject: format!("{brand} asked for changes: {title}"),
+        heading_en: "Changes requested",
+        body_en: vec![
+            format!("{brand} reviewed your post for \"{title}\" and asked for a few changes:"),
+            format!("\"{note}\""),
+            "Update the post (or share a new one) and submit the link again from the deal room."
+                .to_owned(),
+        ],
+        button_en: "Open deal room",
+        note_en: "Questions? Reply in the deal chat so everything stays in one place.",
+        heading_ur: "Changes maangi gayi hain",
+        body_ur: vec![
+            format!("{brand} ne \"{title}\" ki aap ki post dekhi aur kuch changes maangi hain:"),
+            format!("\"{note}\""),
+            "Post update karein (ya nayi post karein) aur deal room se link dobara submit karein."
+                .to_owned(),
+        ],
+        button_ur: "Deal room kholein",
+        note_ur: "Koi sawal? Deal chat mein poochein taa ke sab kuch ek jagah rahe.",
+        footer: deal_footer(ctx),
+    }
+    .render(ctx, link)
+}
+
+/// "Approved" to the creator: payment (or, for barter, the product) is due by `due`.
+pub fn deliverable_approved(
+    ctx: &EmailContext<'_>,
+    facts: &OfferFacts<'_>,
+    barter: bool,
+    due: &str,
+    link: &str,
+) -> OutgoingEmail {
+    let (brand, title) = (facts.counterpart, facts.title);
+    let (owed_en, owed_ur) = if barter {
+        ("the product is due", "product")
+    } else {
+        ("your payment is due", "payment")
+    };
+    Layout {
+        subject: format!("{brand} approved your post: {title}"),
+        heading_en: "Your post was approved",
+        body_en: vec![
+            format!("Great work! {brand} approved your post for \"{title}\"."),
+            format!("As agreed, {owed_en} by {due}. We'll let you know when they mark it as sent."),
+        ],
+        button_en: "View deal",
+        note_en: "If it doesn't arrive in time, we remind the brand automatically.",
+        heading_ur: "Aap ki post approve ho gayi",
+        body_ur: vec![
+            format!("Zabardast! {brand} ne \"{title}\" ki aap ki post approve kar di hai."),
+            format!("Tay shuda waqt ke mutabiq {owed_ur} {due} tak milni chahiye. Brand jab isay bhejne ka mark kare ga, hum aap ko bata dein ge."),
+        ],
+        button_ur: "Deal dekhein",
+        note_ur: "Agar waqt par na mile to hum brand ko khud yaad dila dete hain.",
+        footer: deal_footer(ctx),
+    }
+    .render(ctx, link)
+}
+
+/// "Payment marked" to the creator: the brand says it paid (or delivered the product,
+/// for barter). `summary` is the compensation, e.g. `Rs 25,000`.
+pub fn payment_marked(
+    ctx: &EmailContext<'_>,
+    facts: &OfferFacts<'_>,
+    barter: bool,
+    summary: &str,
+    reference: Option<&str>,
+    link: &str,
+) -> OutgoingEmail {
+    let (brand, title) = (facts.counterpart, facts.title);
+    let (subject, heading_en, heading_ur, mut body_en, mut body_ur) = if barter {
+        (
+            format!("{brand} sent your product: {title}"),
+            "Your product is on its way",
+            "Aap ka product bhej diya gaya",
+            vec![format!(
+                "{brand} marked the product for \"{title}\" as delivered."
+            )],
+            vec![format!(
+                "{brand} ne \"{title}\" ka product deliver karne ka mark kiya hai."
+            )],
+        )
+    } else {
+        (
+            format!("{brand} marked your payment as sent: {title}"),
+            "Payment marked as sent",
+            "Payment bhejne ka mark ho gaya",
+            vec![format!(
+                "{brand} marked the payment for \"{title}\" ({summary}) as sent."
+            )],
+            vec![format!(
+                "{brand} ne \"{title}\" ki payment ({summary}) bhejne ka mark kiya hai."
+            )],
+        )
+    };
+    if let Some(reference) = reference {
+        body_en.push(format!("Reference: {reference}"));
+        body_ur.push(format!("Reference: {reference}"));
+    }
+    body_en
+        .push("Once it reaches you, confirm it in the deal room to complete the deal.".to_owned());
+    body_ur.push(
+        "Milne ke baad deal room mein confirm karein taa ke deal mukammal ho jaye.".to_owned(),
+    );
+    Layout {
+        subject,
+        heading_en,
+        body_en,
+        button_en: "Confirm receipt",
+        note_en: "Didn't receive it? Tell the brand in the chat first; you can open a dispute from the deal room if needed.",
+        heading_ur,
+        body_ur,
+        button_ur: "Confirm karein",
+        note_ur: "Nahi mila? Pehle chat mein brand ko batayein; zaroorat ho to deal room se dispute khol sakte hain.",
+        footer: deal_footer(ctx),
+    }
+    .render(ctx, link)
+}
+
+/// "Deal completed" to each side (`facts.counterpart` is the other side): invites a
+/// review.
+pub fn deal_completed(ctx: &EmailContext<'_>, facts: &OfferFacts<'_>, link: &str) -> OutgoingEmail {
+    let (other, title) = (facts.counterpart, facts.title);
+    Layout {
+        subject: format!("Deal completed: {title}"),
+        heading_en: "Deal completed",
+        body_en: vec![
+            format!("\"{title}\" with {other} is complete. Thanks for keeping it smooth!"),
+            format!("Take a moment to rate {other}. Reviews help everyone on the platform pick good partners."),
+        ],
+        button_en: "Leave a review",
+        note_en: "Reviews are public on profiles and can't be edited later.",
+        heading_ur: "Deal mukammal ho gayi",
+        body_ur: vec![
+            format!("{other} ke saath \"{title}\" mukammal ho gayi hai. Shukriya!"),
+            format!("Ek minute nikaal kar {other} ko rate karein. Reviews se sab ko achay partners chunne mein madad milti hai."),
+        ],
+        button_ur: "Review dein",
+        note_ur: "Reviews profiles par sab ko nazar aate hain aur baad mein edit nahi ho sakte.",
+        footer: deal_footer(ctx),
+    }
+    .render(ctx, link)
+}
+
+/// "New review" to the reviewee (`facts.counterpart` is the reviewer).
+pub fn review_received(
+    ctx: &EmailContext<'_>,
+    facts: &OfferFacts<'_>,
+    rating: i16,
+    comment: Option<&str>,
+    link: &str,
+) -> OutgoingEmail {
+    let (reviewer, title) = (facts.counterpart, facts.title);
+    let mut body_en = vec![format!(
+        "{reviewer} rated you {rating} out of 5 for \"{title}\"."
+    )];
+    let mut body_ur = vec![format!(
+        "{reviewer} ne \"{title}\" ke liye aap ko 5 mein se {rating} rating di hai."
+    )];
+    if let Some(comment) = comment {
+        body_en.push(format!("\"{comment}\""));
+        body_ur.push(format!("\"{comment}\""));
+    }
+    Layout {
+        subject: format!("{reviewer} left you a review"),
+        heading_en: "You got a new review",
+        body_en,
+        button_en: "View review",
+        note_en: "Haven't reviewed them yet? You can do it from the same deal.",
+        heading_ur: "Aap ko naya review mila",
+        body_ur,
+        button_ur: "Review dekhein",
+        note_ur: "Abhi tak un ko review nahi diya? Usi deal se de sakte hain.",
+        footer: deal_footer(ctx),
+    }
+    .render(ctx, link)
+}
+
+/// "Payment late" to the brand (`payment_reminders`, at most once a day per deal).
+pub fn payment_late(
+    ctx: &EmailContext<'_>,
+    facts: &OfferFacts<'_>,
+    barter: bool,
+    summary: &str,
+    due: &str,
+    days_late: i64,
+    link: &str,
+) -> OutgoingEmail {
+    let (creator, title) = (facts.counterpart, facts.title);
+    let days_en = if days_late == 1 {
+        "1 day".to_owned()
+    } else {
+        format!("{days_late} days")
+    };
+    let (subject, first_en, first_ur, action_en, action_ur, button_en, button_ur) = if barter {
+        (
+            format!("Product overdue: {title}"),
+            format!("The product for \"{title}\" was due to {creator} on {due} ({days_en} ago)."),
+            format!(
+                "\"{title}\" ka product {creator} ko {due} tak milna tha ({days_late} din pehle)."
+            ),
+            "Please send it and mark it as delivered in the deal room.",
+            "Barah-e-karam isay bhej kar deal room mein delivered mark karein.",
+            "Mark as delivered",
+            "Delivered mark karein",
+        )
+    } else {
+        (
+            format!("Payment overdue: {title}"),
+            format!(
+                "Payment of {summary} for \"{title}\" was due to {creator} on {due} ({days_en} ago)."
+            ),
+            format!(
+                "\"{title}\" ki payment ({summary}) {creator} ko {due} tak milni thi ({days_late} din pehle)."
+            ),
+            "Please pay and mark the deal as paid in the deal room.",
+            "Barah-e-karam payment kar ke deal room mein paid mark karein.",
+            "Mark as paid",
+            "Paid mark karein",
+        )
+    };
+    Layout {
+        subject,
+        heading_en: "A deal is overdue",
+        body_en: vec![
+            first_en,
+            action_en.to_owned(),
+            "Paying on time keeps your pays-on-time score high, and creators check it before accepting offers.".to_owned(),
+        ],
+        button_en,
+        note_en: "Already sent it? Mark it in the deal room and these reminders stop.",
+        heading_ur: "Deal ki adaigi late hai",
+        body_ur: vec![
+            first_ur,
+            action_ur.to_owned(),
+            "Waqt par adaigi se aap ka pays-on-time score acha rehta hai, aur creators offer accept karne se pehle isay dekhte hain.".to_owned(),
+        ],
+        button_ur,
+        note_ur: "Pehle hi bhej diya hai? Deal room mein mark kar dein, phir yeh reminders band ho jayen ge.",
+        footer: format!(
+            "You got this email because your brand account at {} has this deal.",
             ctx.site
         ),
     }
@@ -531,7 +824,7 @@ mod tests {
         let received = offer_received(
             &ctx(&to, Some("Ayesha")),
             &facts,
-            "Rs 25,000.00",
+            "Rs 25,000",
             "5 Dec 2026",
             link,
         );
@@ -539,7 +832,7 @@ mod tests {
             received.subject,
             "New offer from Noor Threads: Winter <lawn> launch"
         );
-        assert!(received.text_body.contains("Rs 25,000.00"));
+        assert!(received.text_body.contains("Rs 25,000"));
         assert!(received.text_body.contains("5 Dec 2026"));
         assert!(received.text_body.contains("offer bheja hai"));
         assert_eq!(received.text_body.matches(link).count(), 2);
@@ -595,19 +888,145 @@ mod tests {
                 "5 Dec 2026",
                 "http://l/b",
             ),
-            offer_received(
-                &ctx(&to, None),
-                &facts,
-                "Rs 1.00",
-                "5 Dec 2026",
-                "http://l/d",
-            ),
+            offer_received(&ctx(&to, None), &facts, "Rs 1", "5 Dec 2026", "http://l/d"),
             offer_accepted(&ctx(&to, None), &facts, "http://l/d"),
             offer_declined(&ctx(&to, None), &facts, Some("no"), "http://l/d"),
             offer_expired(&ctx(&to, None), &facts, "http://l/d"),
+            deliverable_submitted(&ctx(&to, None), &facts, "https://i/p/x/", "http://l/d"),
+            revision_requested(&ctx(&to, None), &facts, "n", "http://l/d"),
+            deliverable_approved(&ctx(&to, None), &facts, false, "5 Dec 2026", "http://l/d"),
+            deliverable_approved(&ctx(&to, None), &facts, true, "5 Dec 2026", "http://l/d"),
+            payment_marked(
+                &ctx(&to, None),
+                &facts,
+                false,
+                "Rs 1",
+                Some("r"),
+                "http://l/d",
+            ),
+            payment_marked(&ctx(&to, None), &facts, true, "Barter", None, "http://l/d"),
+            deal_completed(&ctx(&to, None), &facts, "http://l/d"),
+            review_received(&ctx(&to, None), &facts, 5, Some("c"), "http://l/d"),
+            payment_late(
+                &ctx(&to, None),
+                &facts,
+                false,
+                "Rs 1",
+                "5 Dec 2026",
+                2,
+                "http://l/d",
+            ),
+            payment_late(
+                &ctx(&to, None),
+                &facts,
+                true,
+                "Barter",
+                "5 Dec 2026",
+                1,
+                "http://l/d",
+            ),
         ] {
             assert!(!email.text_body.contains('\u{2014}'));
             assert!(!email.html_body.unwrap().contains('\u{2014}'));
         }
+    }
+
+    #[test]
+    fn delivery_and_trust_emails() {
+        let to = Email::parse("team@chai.pk").unwrap();
+        let link = "http://localhost:3000/brand/deals/1";
+        let to_brand = OfferFacts {
+            title: "Winter <lawn>",
+            counterpart: "Ayesha Tariq",
+        };
+        let submitted = deliverable_submitted(
+            &ctx(&to, None),
+            &to_brand,
+            "https://www.instagram.com/reel/C0deAbc123x/",
+            link,
+        );
+        assert_eq!(
+            submitted.subject,
+            "Ayesha Tariq submitted their post: Winter <lawn>"
+        );
+        assert!(
+            submitted
+                .text_body
+                .contains("https://www.instagram.com/reel/C0deAbc123x/")
+        );
+        assert!(submitted.text_body.contains("post kar di hai"));
+        assert_eq!(submitted.text_body.matches(link).count(), 2);
+        assert!(submitted.html_body.unwrap().contains("Winter &lt;lawn&gt;"));
+
+        let to_creator = OfferFacts {
+            title: "Winter lawn",
+            counterpart: "Noor Threads",
+        };
+        let revision = revision_requested(&ctx(&to, None), &to_creator, "Show the <label>", link);
+        assert!(revision.subject.contains("asked for changes"));
+        assert!(revision.text_body.contains("\"Show the <label>\""));
+        assert!(
+            revision
+                .html_body
+                .unwrap()
+                .contains("Show the &lt;label&gt;")
+        );
+        let approved =
+            deliverable_approved(&ctx(&to, None), &to_creator, false, "30 Dec 2026", link);
+        assert!(
+            approved
+                .text_body
+                .contains("your payment is due by 30 Dec 2026")
+        );
+        assert!(approved.text_body.contains("payment 30 Dec 2026 tak"));
+        let barter = deliverable_approved(&ctx(&to, None), &to_creator, true, "30 Dec 2026", link);
+        assert!(barter.text_body.contains("the product is due by"));
+
+        let marked = payment_marked(
+            &ctx(&to, None),
+            &to_creator,
+            false,
+            "Rs 25,000",
+            Some("IBFT 4411"),
+            link,
+        );
+        assert!(marked.subject.contains("marked your payment as sent"));
+        assert!(marked.text_body.contains("(Rs 25,000)"));
+        assert!(marked.text_body.contains("Reference: IBFT 4411"));
+        let delivered = payment_marked(&ctx(&to, None), &to_creator, true, "x", None, link);
+        assert!(delivered.subject.contains("sent your product"));
+        assert!(!delivered.text_body.contains("Reference"));
+
+        let completed = deal_completed(&ctx(&to, None), &to_creator, link);
+        assert_eq!(completed.subject, "Deal completed: Winter lawn");
+        assert!(completed.text_body.contains("rate Noor Threads"));
+        assert!(completed.text_body.contains("mukammal"));
+
+        let review = review_received(&ctx(&to, None), &to_brand, 4, Some("Fast & friendly"), link);
+        assert_eq!(review.subject, "Ayesha Tariq left you a review");
+        assert!(review.text_body.contains("rated you 4 out of 5"));
+        assert!(review.text_body.contains("\"Fast & friendly\""));
+        assert!(review.html_body.unwrap().contains("Fast &amp; friendly"));
+        let no_comment = review_received(&ctx(&to, None), &to_brand, 5, None, link);
+        // Only the title is quoted (once per language) without a comment.
+        assert_eq!(no_comment.text_body.matches('"').count(), 4);
+
+        let late = payment_late(
+            &ctx(&to, Some("Byte Bazaar")),
+            &to_brand,
+            false,
+            "Rs 9,000",
+            "1 Dec 2026",
+            3,
+            link,
+        );
+        assert_eq!(late.subject, "Payment overdue: Winter <lawn>");
+        assert!(late.text_body.contains("Payment of Rs 9,000 "));
+        assert!(late.text_body.contains("(3 days ago)"));
+        assert!(late.text_body.contains("(3 din pehle)"));
+        assert!(late.text_body.contains("Hi Byte Bazaar!"));
+        let one_day = payment_late(&ctx(&to, None), &to_brand, true, "x", "1 Dec 2026", 1, link);
+        assert!(one_day.subject.starts_with("Product overdue"));
+        assert!(one_day.text_body.contains("(1 day ago)"));
     }
 }

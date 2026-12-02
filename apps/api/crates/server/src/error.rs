@@ -166,6 +166,8 @@ pub enum Conflict {
     InvalidState,
     /// `duplicate_open_offer`: the brand already has an open offer to this creator.
     DuplicateOpenOffer,
+    /// `already_reviewed`: the caller already reviewed this deal (once per side).
+    AlreadyReviewed,
 }
 
 impl Conflict {
@@ -174,6 +176,7 @@ impl Conflict {
             Self::EmailTaken | Self::EmailInUse => "email_taken",
             Self::InvalidState => "invalid_state",
             Self::DuplicateOpenOffer => "duplicate_open_offer",
+            Self::AlreadyReviewed => "already_reviewed",
         }
     }
 
@@ -187,6 +190,7 @@ impl Conflict {
             Self::DuplicateOpenOffer => {
                 "You already have an open offer with this creator. Wait for their reply or withdraw it first."
             }
+            Self::AlreadyReviewed => "You already reviewed this deal.",
         }
     }
 }
@@ -228,6 +232,10 @@ pub enum AppError {
     /// A barter offer to a creator who only takes paid offers (422 `creator_paid_only`).
     #[error("creator takes paid offers only")]
     CreatorPaidOnly,
+    /// A submitted post is not among the creator's recent Instagram posts (422
+    /// `post_not_verified`).
+    #[error("post not found on the creator's Instagram account")]
+    PostNotVerified,
     #[error("rate limited, retry after {retry_after_secs}s")]
     RateLimited { retry_after_secs: u64 },
     #[error("dependency unavailable: {0}")]
@@ -235,6 +243,10 @@ pub enum AppError {
     /// The chosen payment method has no provider yet (503 `provider_unavailable`).
     #[error("payment provider unavailable")]
     ProviderUnavailable,
+    /// Instagram could not be asked right now, e.g. to verify a post (503
+    /// `provider_unavailable`).
+    #[error("instagram unavailable: {0}")]
+    InstagramUnavailable(String),
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
     #[error("internal error: {0:#}")]
@@ -244,9 +256,10 @@ pub enum AppError {
 impl AppError {
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::Validation(_) | Self::InvalidBody(_) | Self::CreatorPaidOnly => {
-                StatusCode::UNPROCESSABLE_ENTITY
-            }
+            Self::Validation(_)
+            | Self::InvalidBody(_)
+            | Self::CreatorPaidOnly
+            | Self::PostNotVerified => StatusCode::UNPROCESSABLE_ENTITY,
             Self::InsufficientSparks => StatusCode::PAYMENT_REQUIRED,
             Self::MalformedJson(_) | Self::BadRequest(_) | Self::InvalidToken => {
                 StatusCode::BAD_REQUEST
@@ -258,7 +271,9 @@ impl AppError {
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
-            Self::Unavailable(_) | Self::ProviderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unavailable(_) | Self::ProviderUnavailable | Self::InstagramUnavailable(_) => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -312,6 +327,16 @@ impl AppError {
                 "provider_unavailable",
                 "This payment method is not available yet. Please choose another one.",
             ),
+            Self::PostNotVerified => Problem::new(
+                status,
+                "post_not_verified",
+                "We couldn't find this post on your connected Instagram account. Make sure it is public and posted from the account you signed in with, then try again.",
+            ),
+            Self::InstagramUnavailable(_) => Problem::new(
+                status,
+                "provider_unavailable",
+                "We couldn't reach Instagram to check your post. Please try again in a few minutes.",
+            ),
             // Server-side failures never leak internals; details go to the logs only.
             _ => Problem::for_status(status),
         }
@@ -321,8 +346,14 @@ impl AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let status = self.status();
-        // An unavailable payment method is an expected answer, not a failure.
-        if status.is_server_error() && !matches!(self, Self::ProviderUnavailable) {
+        // An unavailable provider is an expected answer, not a failure (callers log the
+        // cause as a warning).
+        if status.is_server_error()
+            && !matches!(
+                self,
+                Self::ProviderUnavailable | Self::InstagramUnavailable(_)
+            )
+        {
             // Logged inside the request span, so the entry carries the request id.
             tracing::error!(error = %self, error.debug = ?self, "request failed");
         }
@@ -472,6 +503,21 @@ mod tests {
                 AppError::CreatorPaidOnly,
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "creator_paid_only",
+            ),
+            (
+                AppError::PostNotVerified,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "post_not_verified",
+            ),
+            (
+                AppError::InstagramUnavailable("timeout".into()),
+                StatusCode::SERVICE_UNAVAILABLE,
+                "provider_unavailable",
+            ),
+            (
+                AppError::Conflict(Conflict::AlreadyReviewed),
+                StatusCode::CONFLICT,
+                "already_reviewed",
             ),
         ] {
             let (actual_status, headers, body) = render(error).await;

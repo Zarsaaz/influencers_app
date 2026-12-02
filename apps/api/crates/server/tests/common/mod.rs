@@ -902,3 +902,193 @@ impl TestApp {
         .expect("notifications")
     }
 }
+
+// ---------------------------------------------------------------- delivery helpers
+
+/// What [`ScriptedInstagram`] answers when a deal post is verified.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PostLookup {
+    /// Like the mock: any post or reel permalink is found, with made-up metrics.
+    Found,
+    /// The post is not among the creator's recent media.
+    NotFound,
+    /// Instagram is down.
+    Fail,
+}
+
+/// The mock Instagram provider with post verification scripted per test.
+pub struct ScriptedInstagram {
+    inner: MockInstagramProvider,
+    lookup: std::sync::Mutex<PostLookup>,
+    /// Post lookups made so far.
+    pub lookups: std::sync::atomic::AtomicUsize,
+}
+
+impl ScriptedInstagram {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self {
+            inner: MockInstagramProvider::new(
+                Url::parse(&format!("{APP_ORIGIN}/api/v1/dev/instagram/authorize")).expect("url"),
+                Url::parse(&format!("{APP_ORIGIN}/api/v1/auth/instagram/callback")).expect("url"),
+            ),
+            lookup: std::sync::Mutex::new(PostLookup::Found),
+            lookups: std::sync::atomic::AtomicUsize::new(0),
+        })
+    }
+
+    pub fn set(&self, lookup: PostLookup) {
+        *self.lookup.lock().expect("lookup lock") = lookup;
+    }
+
+    pub fn lookup_count(&self) -> usize {
+        self.lookups.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[async_trait::async_trait]
+impl InstagramProvider for ScriptedInstagram {
+    fn authorize_url(&self, state: &str) -> Url {
+        self.inner.authorize_url(state)
+    }
+    async fn exchange_code(
+        &self,
+        code: &str,
+    ) -> Result<integrations::InstagramToken, integrations::ProviderError> {
+        self.inner.exchange_code(code).await
+    }
+    async fn long_lived_token(
+        &self,
+        token: &SecretString,
+    ) -> Result<integrations::InstagramToken, integrations::ProviderError> {
+        self.inner.long_lived_token(token).await
+    }
+    async fn refresh_token(
+        &self,
+        token: &SecretString,
+    ) -> Result<integrations::InstagramToken, integrations::ProviderError> {
+        self.inner.refresh_token(token).await
+    }
+    async fn fetch_profile(
+        &self,
+        token: &SecretString,
+    ) -> Result<integrations::InstagramProfile, integrations::ProviderError> {
+        self.inner.fetch_profile(token).await
+    }
+    async fn fetch_media(
+        &self,
+        token: &SecretString,
+    ) -> Result<Vec<integrations::InstagramMedia>, integrations::ProviderError> {
+        self.inner.fetch_media(token).await
+    }
+    async fn find_media_by_permalink(
+        &self,
+        token: &SecretString,
+        permalink: &str,
+    ) -> Result<Option<integrations::InstagramMedia>, integrations::ProviderError> {
+        self.lookups
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let lookup = *self.lookup.lock().expect("lookup lock");
+        match lookup {
+            PostLookup::Found => self.inner.find_media_by_permalink(token, permalink).await,
+            PostLookup::NotFound => Ok(None),
+            PostLookup::Fail => Err(integrations::ProviderError::Unavailable("HTTP 503".into())),
+        }
+    }
+}
+
+/// A post permalink as creators paste it.
+pub const POST_URL: &str = "https://www.instagram.com/reel/C0deAbc123x/?igsh=MWQ1ZGUxMzBkMA==";
+/// [`POST_URL`] normalized.
+pub const POST_PERMALINK: &str = "https://www.instagram.com/reel/C0deAbc123x/";
+
+/// How far [`TestApp::deal_at`] takes a deal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Stage {
+    Offered,
+    Accepted,
+    Submitted,
+    Approved,
+    Paid,
+    Completed,
+}
+
+impl TestApp {
+    /// `POST /deals/{id}/submit {post_url}`.
+    pub async fn submit_post(&self, token: &str, id: Uuid, post_url: &str) -> TestResponse {
+        self.deal_action(token, id, "submit", Some(&json!({"post_url": post_url})))
+            .await
+    }
+
+    /// Runs `action` and asserts 200.
+    pub async fn expect_action(
+        &self,
+        token: &str,
+        id: Uuid,
+        action: &str,
+        body: Option<&Value>,
+    ) -> Value {
+        let res = self.deal_action(token, id, action, body).await;
+        assert_eq!(
+            res.status,
+            StatusCode::OK,
+            "{action}: {}",
+            String::from_utf8_lossy(&res.body)
+        );
+        res.json()
+    }
+
+    /// A deal from `brand` to `creator` (by username) taken to `stage` through the API.
+    pub async fn deal_at(
+        &self,
+        brand: &SignedIn,
+        creator: &Creator,
+        body: &Value,
+        stage: Stage,
+    ) -> Uuid {
+        let res = self.send_offer(&brand.token, body).await;
+        assert_eq!(
+            res.status,
+            StatusCode::CREATED,
+            "{}",
+            String::from_utf8_lossy(&res.body)
+        );
+        let id: Uuid = res.json()["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .expect("deal id");
+        let steps: [(Stage, bool, &str, Option<Value>); 5] = [
+            (Stage::Accepted, false, "accept", None),
+            (
+                Stage::Submitted,
+                false,
+                "submit",
+                Some(json!({"post_url": POST_URL})),
+            ),
+            (Stage::Approved, true, "approve", None),
+            (Stage::Paid, true, "mark-paid", Some(json!({}))),
+            (Stage::Completed, false, "confirm-payment", None),
+        ];
+        for (reached, by_brand, action, body) in steps {
+            if reached > stage {
+                break;
+            }
+            let token = if by_brand {
+                &brand.token
+            } else {
+                &creator.token
+            };
+            self.expect_action(token, id, action, body.as_ref()).await;
+        }
+        id
+    }
+
+    /// Posts `{rating, comment}` to `/deals/{id}/review`.
+    pub async fn review(&self, token: &str, id: Uuid, body: &Value) -> TestResponse {
+        self.call(
+            ApiRequest::post(&format!("/api/v1/deals/{id}/review"))
+                .cookie(token)
+                .json(body),
+        )
+        .await
+    }
+}

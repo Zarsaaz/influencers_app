@@ -113,7 +113,8 @@ async fn sending_an_offer_takes_a_spark_and_tells_the_creator(db: PgPool) {
             .text_body
             .contains(&format!("/creator/deals/{id}"))
     );
-    assert!(emails[0].text_body.contains("Rs 25,000.00"));
+    assert!(emails[0].text_body.contains("Rs 25,000"));
+    assert!(!emails[0].text_body.contains("Rs 25,000.00"));
 
     // The creator sees it too, with their own actions.
     let seen = app.get_deal(&creator.token, id).await;
@@ -647,7 +648,7 @@ async fn accepting_keeps_the_spark_and_opens_the_chat(db: PgPool) {
     assert!(deal["accepted_at"].is_string());
     assert_eq!(deal["closed_at"], Value::Null);
     assert_eq!(deal["chat"], json!({"open": true, "read_only": false}));
-    assert_eq!(deal["allowed_actions"], json!([]));
+    assert_eq!(deal["allowed_actions"], json!(["submit", "dispute"]));
     let timeline: Vec<&str> = deal["timeline"]
         .as_array()
         .unwrap()
@@ -656,7 +657,7 @@ async fn accepting_keeps_the_spark_and_opens_the_chat(db: PgPool) {
         .collect();
     assert_eq!(timeline, ["offered", "accepted"]);
     let brand_view = app.get_deal(&brand.token, id).await.json();
-    assert_eq!(brand_view["allowed_actions"], json!(["cancel"]));
+    assert_eq!(brand_view["allowed_actions"], json!(["cancel", "dispute"]));
 
     // The Spark stays spent.
     assert_eq!(app.sparks(brand.user_id).await, 2);

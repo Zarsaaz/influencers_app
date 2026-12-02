@@ -95,7 +95,16 @@ pub struct SeedDeal<'a> {
     pub decline_reason: Option<&'a str>,
     pub cancel_reason: Option<&'a str>,
     pub accepted_at: Option<OffsetDateTime>,
+    pub submitted_at: Option<OffsetDateTime>,
+    pub approved_at: Option<OffsetDateTime>,
+    pub paid_marked_at: Option<OffsetDateTime>,
+    pub completed_at: Option<OffsetDateTime>,
+    pub disputed_at: Option<OffsetDateTime>,
     pub closed_at: Option<OffsetDateTime>,
+    pub post_url: Option<&'a str>,
+    pub post_metrics: Option<serde_json::Value>,
+    pub payment_reference: Option<&'a str>,
+    pub dispute_reason: Option<&'a str>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }
@@ -111,9 +120,11 @@ pub async fn insert_deal<'e>(
         INSERT INTO deals (id, brand_id, creator_id, title, brief, deliverables, compensation,
                            amount_paisa, product_details, deadline, payment_due, status,
                            expires_at, decline_reason, cancel_reason, accepted_at, closed_at,
-                           created_at, updated_at)
+                           created_at, updated_at, submitted_at, approved_at, paid_marked_at,
+                           completed_at, disputed_at, post_url, post_verified, post_metrics,
+                           payment_reference, dispute_reason)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-                $18, $19)
+                $18, $19, $20, $21, $22, $23, $24, $25, $26::jsonb IS NOT NULL, $26, $27, $28)
         ON CONFLICT (brand_id, creator_id) WHERE status = 'offered' DO NOTHING
         RETURNING id
         "#,
@@ -136,6 +147,15 @@ pub async fn insert_deal<'e>(
         deal.closed_at,
         deal.created_at,
         deal.updated_at,
+        deal.submitted_at,
+        deal.approved_at,
+        deal.paid_marked_at,
+        deal.completed_at,
+        deal.disputed_at,
+        deal.post_url,
+        deal.post_metrics,
+        deal.payment_reference,
+        deal.dispute_reason,
     )
     .fetch_optional(db)
     .await?;
@@ -167,13 +187,14 @@ pub async fn insert_message<'e>(
 }
 
 /// A back-dated notification (`read_at` set for ones the user already saw).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct SeedNotification<'a> {
     pub user_id: Uuid,
     pub kind: &'a str,
     pub title: &'a str,
     pub body: &'a str,
     pub link: &'a str,
+    pub params: Option<serde_json::Value>,
     pub read_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
 }
@@ -184,9 +205,9 @@ pub async fn insert_notification<'e>(
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         r#"
-        INSERT INTO notifications (id, user_id, kind, title, body, link, read_at, created_at,
-                                   updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+        INSERT INTO notifications (id, user_id, kind, title, body, link, params, read_at,
+                                   created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
         "#,
         Uuid::now_v7(),
         notification.user_id,
@@ -194,10 +215,81 @@ pub async fn insert_notification<'e>(
         notification.title,
         notification.body,
         notification.link,
+        notification.params,
         notification.read_at,
         notification.created_at,
     )
     .execute(db)
     .await
     .map(drop)
+}
+
+/// A back-dated review.
+#[derive(Debug, Clone, Copy)]
+pub struct SeedReview<'a> {
+    pub deal_id: Uuid,
+    pub reviewer_id: Uuid,
+    pub reviewee_id: Uuid,
+    pub rating: i16,
+    pub comment: Option<&'a str>,
+    pub created_at: OffsetDateTime,
+}
+
+pub async fn insert_review<'e>(
+    db: impl PgExecutor<'e>,
+    review: &SeedReview<'_>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        INSERT INTO reviews (id, deal_id, reviewer_id, reviewee_id, rating, comment, created_at,
+                             updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+        "#,
+        Uuid::now_v7(),
+        review.deal_id,
+        review.reviewer_id,
+        review.reviewee_id,
+        review.rating,
+        review.comment,
+        review.created_at,
+    )
+    .execute(db)
+    .await
+    .map(drop)
+}
+
+/// A creator's stored post, to stand in as a demo deliverable.
+#[derive(Debug, Clone)]
+pub struct SeedPost {
+    pub id: String,
+    pub permalink: String,
+    pub media_type: String,
+    pub thumbnail_url: Option<String>,
+    pub like_count: i32,
+    pub comments_count: i32,
+    pub posted_at: OffsetDateTime,
+}
+
+/// The creator's newest stored post from before `before` (else their oldest one).
+pub async fn post_before<'e>(
+    db: impl PgExecutor<'e>,
+    user_id: Uuid,
+    before: OffsetDateTime,
+) -> Result<Option<SeedPost>, sqlx::Error> {
+    sqlx::query_as!(
+        SeedPost,
+        r#"
+        SELECT id, permalink, media_type, thumbnail_url, like_count, comments_count, posted_at
+        FROM ig_media
+        WHERE user_id = $1
+        ORDER BY posted_at <= $2 DESC,
+                 CASE WHEN posted_at <= $2 THEN posted_at END DESC,
+                 posted_at ASC
+        LIMIT 1
+        "#,
+        user_id,
+        before,
+    )
+    .fetch_optional(db)
+    .await
 }

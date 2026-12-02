@@ -55,7 +55,8 @@ impl Paisa {
     }
 }
 
-/// Formats as `Rs 1,234.50` (thousands grouped, always two decimals).
+/// Formats as `Rs 1,234` or `Rs 1,234.50`: thousands grouped, whole rupees without
+/// decimals, two decimals only when there are paisa.
 impl fmt::Display for Paisa {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let sign = if self.0 < 0 { "-" } else { "" };
@@ -70,7 +71,11 @@ impl fmt::Display for Paisa {
             }
             grouped.push(ch);
         }
-        write!(f, "{sign}Rs {grouped}.{paisa:02}")
+        if paisa == 0 {
+            write!(f, "{sign}Rs {grouped}")
+        } else {
+            write!(f, "{sign}Rs {grouped}.{paisa:02}")
+        }
     }
 }
 
@@ -94,10 +99,13 @@ mod tests {
 
     #[test]
     fn displays_as_rupees() {
-        assert_eq!(Paisa::new(0).to_string(), "Rs 0.00");
+        assert_eq!(Paisa::new(0).to_string(), "Rs 0");
         assert_eq!(Paisa::new(5).to_string(), "Rs 0.05");
         assert_eq!(Paisa::new(123_456).to_string(), "Rs 1,234.56");
-        assert_eq!(Paisa::new(100_000_000).to_string(), "Rs 1,000,000.00");
+        assert_eq!(Paisa::new(100_000_000).to_string(), "Rs 1,000,000");
+        assert_eq!(Paisa::new(2_000_000).to_string(), "Rs 20,000");
+        assert_eq!(Paisa::new(2_000_010).to_string(), "Rs 20,000.10");
+        assert_eq!(Paisa::new(-100).to_string(), "-Rs 1");
         assert_eq!(Paisa::new(-99_950).to_string(), "-Rs 999.50");
         assert_eq!(
             Paisa::new(i64::MIN).to_string(),

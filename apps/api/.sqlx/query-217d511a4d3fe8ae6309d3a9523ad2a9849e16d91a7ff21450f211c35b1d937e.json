@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, kind, title, body, link, read_at, created_at\n        FROM notifications\n        WHERE user_id = $1 AND (NOT $2 OR read_at IS NULL)\n        ORDER BY created_at DESC, id DESC\n        LIMIT $3 OFFSET $4\n        ",
+  "query": "\n        SELECT id, kind, title, body, link, params, read_at, created_at\n        FROM notifications\n        WHERE user_id = $1 AND (NOT $2 OR read_at IS NULL)\n        ORDER BY created_at DESC, id DESC\n        LIMIT $3 OFFSET $4\n        ",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "params",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "notifications",
+            "name": "params"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "read_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -96,8 +107,9 @@
       false,
       true,
       true,
+      true,
       false
     ]
   },
-  "hash": "e4d386e2450d3074309e8e52cac71233b69277c95c2ab36177510ae097e9e4fb"
+  "hash": "217d511a4d3fe8ae6309d3a9523ad2a9849e16d91a7ff21450f211c35b1d937e"
 }

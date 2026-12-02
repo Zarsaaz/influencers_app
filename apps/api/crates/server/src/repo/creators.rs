@@ -104,6 +104,9 @@ pub struct PublicCreatorRow {
     pub rate_story_paisa: Option<i64>,
     pub rate_post_paisa: Option<i64>,
     pub member_since: OffsetDateTime,
+    /// Reviews received and the sum of their stars.
+    pub rating_count: i64,
+    pub rating_sum: i64,
 }
 
 pub async fn public_creator<'e>(
@@ -117,10 +120,15 @@ pub async fn public_creator<'e>(
                c.city, c.bio, i.profile_picture_url, i.followers_count, i.follows_count,
                i.media_count, c.engagement_rate::float8 AS "engagement_rate?", c.realness,
                c.realness_breakdown, c.paid_only, c.rate_reel_paisa, c.rate_story_paisa,
-               c.rate_post_paisa, u.created_at AS member_since
+               c.rate_post_paisa, u.created_at AS member_since,
+               r.n AS "rating_count!", r.total AS "rating_sum!"
         FROM instagram_accounts i
         JOIN users u ON u.id = i.user_id
         JOIN creator_profiles c ON c.user_id = u.id
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS n, COALESCE(sum(rating), 0)::bigint AS total
+            FROM reviews WHERE reviewee_id = u.id
+        ) r
         WHERE i.username = $1::text::citext
           AND u.role = 'creator'
           AND u.status = 'active'
@@ -233,6 +241,9 @@ pub struct CreatorCardRow {
     pub recent_thumbnails: serde_json::Value,
     /// Holds an active Creator Pass.
     pub has_creator_pass: bool,
+    /// Reviews received and the sum of their stars.
+    pub rating_count: i64,
+    pub rating_sum: i64,
 }
 
 /// One page of discovery results for `filter`, in `filter.sort` order. Visibility and
@@ -262,7 +273,9 @@ pub async fn discover<'e>(
                        LIMIT 3
                    ) t
                ), '[]'::jsonb) AS "recent_thumbnails!",
-               pass.active AS "has_creator_pass!"
+               pass.active AS "has_creator_pass!",
+               r.n AS "rating_count!",
+               r.total AS "rating_sum!"
         FROM users u
         JOIN creator_profiles c ON c.user_id = u.id
         JOIN instagram_accounts i ON i.user_id = u.id
@@ -273,6 +286,10 @@ pub async fn discover<'e>(
                   AND p.starts_at <= now() AND p.ends_at > now()
             ) AS active
         ) pass
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS n, COALESCE(sum(rating), 0)::bigint AS total
+            FROM reviews WHERE reviewee_id = u.id
+        ) r
         WHERE u.role = 'creator' AND u.status = 'active' AND u.deleted_at IS NULL
           AND c.onboarded_at IS NOT NULL
           AND ($1::text IS NULL OR c.niche = $1)

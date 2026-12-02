@@ -22,7 +22,9 @@
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
-use crate::text::normalize_multi_line;
+use crate::text::{
+    CONTROL_CHARS_MESSAGE, has_control_chars, normalize_multi_line, normalize_single_line,
+};
 
 /// `deals.status`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -86,6 +88,21 @@ impl DealStatus {
         )
     }
 
+    /// The deal list tab of this status.
+    pub const fn tab(self) -> DealTab {
+        match self {
+            Self::Offered => DealTab::Offers,
+            Self::Accepted | Self::Submitted | Self::Approved | Self::Paid | Self::Disputed => {
+                DealTab::Active
+            }
+            Self::Completed
+            | Self::Declined
+            | Self::Withdrawn
+            | Self::Expired
+            | Self::Cancelled => DealTab::Closed,
+        }
+    }
+
     /// The deal room's chat in this status.
     pub const fn chat(self) -> ChatState {
         match self {
@@ -102,6 +119,30 @@ impl DealStatus {
                 read_only: true,
             },
         }
+    }
+}
+
+/// The deal list tab a status belongs to (`GET /deals/counts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DealTab {
+    /// `offered`.
+    Offers,
+    /// In progress: `accepted`, `submitted`, `approved`, `paid`, `disputed`.
+    Active,
+    /// Finished: `completed`, `declined`, `withdrawn`, `expired`, `cancelled`.
+    Closed,
+}
+
+impl DealTab {
+    pub const ALL: [Self; 3] = [Self::Offers, Self::Active, Self::Closed];
+
+    /// The statuses in this tab (as stored).
+    pub fn statuses(self) -> Vec<&'static str> {
+        DealStatus::ALL
+            .into_iter()
+            .filter(|status| status.tab() == self)
+            .map(DealStatus::as_str)
+            .collect()
     }
 }
 
@@ -267,7 +308,7 @@ impl DealAction {
                 PARTIES,
                 &[S::Accepted, S::Submitted, S::Approved, S::Paid],
                 S::Disputed,
-                Effects::NONE,
+                Effects::milestone(Milestone::Disputed),
             ),
             Self::ResolveCompleted => (
                 &[Actor::Admin],
@@ -313,6 +354,7 @@ pub enum Milestone {
     Approved,
     PaidMarked,
     Completed,
+    Disputed,
 }
 
 impl Milestone {
@@ -324,6 +366,7 @@ impl Milestone {
             Self::Approved => "approved_at",
             Self::PaidMarked => "paid_marked_at",
             Self::Completed => "completed_at",
+            Self::Disputed => "disputed_at",
         }
     }
 }
@@ -476,6 +519,134 @@ pub fn parse_note(raw: Option<&str>, max: usize, required: bool) -> Result<Optio
 /// A chat message: multi-line, 1-2000 characters, no control characters.
 pub fn parse_message_body(raw: &str) -> Result<String, String> {
     parse_note(Some(raw), MESSAGE_MAX_LEN, false)?.ok_or_else(|| "Write a message.".to_owned())
+}
+
+/// `mark-paid {reference?}`: a single-line payment reference (bank or wallet
+/// transaction id), whitespace collapsed, at most 200 characters. Blank is `None`.
+pub fn parse_payment_reference(raw: Option<&str>) -> Result<Option<String>, String> {
+    let Some(raw) = raw else { return Ok(None) };
+    if has_control_chars(raw) {
+        return Err(CONTROL_CHARS_MESSAGE.to_owned());
+    }
+    match normalize_single_line(raw) {
+        Some(value) if value.chars().count() > PAYMENT_REFERENCE_MAX_LEN => Err(format!(
+            "Must be at most {PAYMENT_REFERENCE_MAX_LEN} characters."
+        )),
+        value => Ok(value),
+    }
+}
+
+// ---------------------------------------------------------------- post links
+
+/// Longest `post_url` accepted (the column's limit).
+pub const POST_URL_MAX_LEN: usize = 500;
+
+/// What an Instagram permalink points at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PostKind {
+    /// `/p/{code}/`: a photo, carousel or (older) video post.
+    Post,
+    /// `/reel/{code}/` (also `/reels/`).
+    Reel,
+}
+
+impl PostKind {
+    /// The permalink path segment.
+    pub const fn segment(self) -> &'static str {
+        match self {
+            Self::Post => "p",
+            Self::Reel => "reel",
+        }
+    }
+}
+
+/// A submitted deliverable link, normalized to Instagram's canonical permalink form:
+/// `https://www.instagram.com/p/{code}/` or `https://www.instagram.com/reel/{code}/`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PostLink {
+    pub url: String,
+    pub shortcode: String,
+    pub kind: PostKind,
+}
+
+const POST_URL_MESSAGE: &str = "Paste the link to your Instagram post or reel, like https://www.instagram.com/p/… or https://www.instagram.com/reel/….";
+
+/// `submit {post_url}`: an Instagram post or reel permalink. Accepts what people copy
+/// from the app (`http`, no scheme, `m.` host, a username segment, `?igsh=` tracking,
+/// a `#fragment`, no trailing slash) and returns the canonical https permalink.
+pub fn parse_post_url(raw: Option<&str>) -> Result<PostLink, String> {
+    let raw = raw.map(str::trim).unwrap_or_default();
+    if raw.is_empty() {
+        return Err("Paste the link to your Instagram post or reel.".to_owned());
+    }
+    if raw.chars().count() > POST_URL_MAX_LEN {
+        return Err(format!("Must be at most {POST_URL_MAX_LEN} characters."));
+    }
+    if has_control_chars(raw) || raw.chars().any(char::is_whitespace) {
+        return Err(POST_URL_MESSAGE.to_owned());
+    }
+    let with_scheme = if raw.contains("://") {
+        raw.to_owned()
+    } else {
+        format!("https://{raw}")
+    };
+    let invalid = || POST_URL_MESSAGE.to_owned();
+    let url = url::Url::parse(&with_scheme).map_err(|_| invalid())?;
+    if !matches!(url.scheme(), "https" | "http")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+    {
+        return Err(invalid());
+    }
+    let host = url.host_str().unwrap_or_default();
+    if !matches!(
+        host,
+        "instagram.com" | "www.instagram.com" | "m.instagram.com"
+    ) {
+        return Err(invalid());
+    }
+    let segments: Vec<&str> = url
+        .path_segments()
+        .map(|segments| segments.filter(|s| !s.is_empty()).collect())
+        .unwrap_or_default();
+    // `[username/]p|reel|reels/{code}`.
+    let (kind_at, kind) = segments
+        .iter()
+        .enumerate()
+        .take(2)
+        .find_map(|(i, segment)| match *segment {
+            "p" => Some((i, PostKind::Post)),
+            "reel" | "reels" => Some((i, PostKind::Reel)),
+            _ => None,
+        })
+        .ok_or_else(invalid)?;
+    if segments.len() != kind_at + 2 {
+        return Err(invalid());
+    }
+    if kind_at == 1 && !is_instagram_username(segments[0]) {
+        return Err(invalid());
+    }
+    let code = segments[kind_at + 1];
+    let valid_code = (5..=64).contains(&code.len())
+        && code
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if !valid_code {
+        return Err(invalid());
+    }
+    Ok(PostLink {
+        url: format!("https://www.instagram.com/{}/{code}/", kind.segment()),
+        shortcode: code.to_owned(),
+        kind,
+    })
+}
+
+fn is_instagram_username(segment: &str) -> bool {
+    (1..=30).contains(&segment.len())
+        && segment
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_')
 }
 
 // ---------------------------------------------------------------- pays on time
@@ -676,13 +847,14 @@ mod tests {
             milestone(DealAction::ResolveCompleted),
             Some(Milestone::Completed)
         );
+        assert_eq!(milestone(DealAction::Dispute), Some(Milestone::Disputed));
+        assert_eq!(Milestone::Disputed.column(), "disputed_at");
         for action in [
             DealAction::Decline,
             DealAction::Withdraw,
             DealAction::Expire,
             DealAction::Cancel,
             DealAction::RequestRevision,
-            DealAction::Dispute,
             DealAction::ResolveCancelled,
         ] {
             assert_eq!(milestone(action), None, "{action:?}");
@@ -809,6 +981,27 @@ mod tests {
     }
 
     #[test]
+    fn every_status_is_in_one_tab() {
+        let mut all: Vec<&str> = DealTab::ALL
+            .into_iter()
+            .flat_map(DealTab::statuses)
+            .collect();
+        all.sort_unstable();
+        let mut expected: Vec<&str> = DealStatus::ALL.map(DealStatus::as_str).to_vec();
+        expected.sort_unstable();
+        assert_eq!(all, expected);
+        assert_eq!(DealTab::Offers.statuses(), ["offered"]);
+        assert_eq!(
+            DealTab::Active.statuses(),
+            ["accepted", "submitted", "approved", "paid", "disputed"]
+        );
+        assert_eq!(
+            DealTab::Closed.statuses(),
+            ["completed", "declined", "withdrawn", "cancelled", "expired"]
+        );
+    }
+
+    #[test]
     fn names_round_trip() {
         for status in DealStatus::ALL {
             assert_eq!(DealStatus::parse(status.as_str()), Some(status));
@@ -877,5 +1070,81 @@ mod tests {
             serde_json::to_value(new).unwrap(),
             serde_json::json!({"score": null, "paid_count": 0, "label": "new"})
         );
+    }
+
+    #[test]
+    fn post_links_are_normalized() {
+        for (raw, url, kind) in [
+            (
+                "https://www.instagram.com/p/C0deAbc123x/",
+                "https://www.instagram.com/p/C0deAbc123x/",
+                PostKind::Post,
+            ),
+            (
+                "  http://instagram.com/reel/C0de-bc_23x?igsh=MWQ1ZGUxMzBkMA==  ",
+                "https://www.instagram.com/reel/C0de-bc_23x/",
+                PostKind::Reel,
+            ),
+            (
+                "www.instagram.com/reels/C0deAbc123x/#comments",
+                "https://www.instagram.com/reel/C0deAbc123x/",
+                PostKind::Reel,
+            ),
+            (
+                "HTTPS://M.Instagram.com/sana.styles/p/C0deAbc123x",
+                "https://www.instagram.com/p/C0deAbc123x/",
+                PostKind::Post,
+            ),
+        ] {
+            let link = parse_post_url(Some(raw)).unwrap_or_else(|e| panic!("{raw}: {e}"));
+            assert_eq!(link.url, url, "{raw}");
+            assert_eq!(link.kind, kind, "{raw}");
+        }
+        assert_eq!(
+            parse_post_url(Some("https://www.instagram.com/p/C0deAbc123x/"))
+                .unwrap()
+                .shortcode,
+            "C0deAbc123x"
+        );
+        for bad in [
+            "",
+            "   ",
+            "not a link",
+            "ftp://www.instagram.com/p/C0deAbc123x/",
+            "https://evil.example/p/C0deAbc123x/",
+            "https://www.instagram.com.evil.example/p/C0deAbc123x/",
+            "https://user:pw@www.instagram.com/p/C0deAbc123x/",
+            "https://www.instagram.com:8443/p/C0deAbc123x/",
+            "https://www.instagram.com/sana.styles/",
+            "https://www.instagram.com/stories/sana.styles/123/",
+            "https://www.instagram.com/tv/C0deAbc123x/",
+            "https://www.instagram.com/p/",
+            "https://www.instagram.com/p/abc/",
+            "https://www.instagram.com/p/C0deAbc123x/extra/",
+            "https://www.instagram.com/a/b/p/C0deAbc123x/",
+            "https://www.instagram.com/p/C0de%20bc123x/",
+            "https://www.instagram.com/p/C0de\u{7}bc123x/",
+        ] {
+            assert!(parse_post_url(Some(bad)).is_err(), "{bad:?}");
+        }
+        assert!(parse_post_url(None).is_err());
+        let long = format!("https://www.instagram.com/p/{}/", "a".repeat(500));
+        assert_eq!(
+            parse_post_url(Some(&long)),
+            Err("Must be at most 500 characters.".to_owned())
+        );
+    }
+
+    #[test]
+    fn payment_references() {
+        assert_eq!(parse_payment_reference(None), Ok(None));
+        assert_eq!(parse_payment_reference(Some("   ")), Ok(None));
+        assert_eq!(
+            parse_payment_reference(Some("  JazzCash   TXN 123 ")),
+            Ok(Some("JazzCash TXN 123".to_owned()))
+        );
+        assert!(parse_payment_reference(Some(&"r".repeat(201))).is_err());
+        assert!(parse_payment_reference(Some(&"r".repeat(200))).is_ok());
+        assert!(parse_payment_reference(Some("line\nbreak")).is_err());
     }
 }

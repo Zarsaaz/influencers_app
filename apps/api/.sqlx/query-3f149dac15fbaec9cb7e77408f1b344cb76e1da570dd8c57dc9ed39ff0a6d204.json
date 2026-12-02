@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, brand_id, creator_id, status, title, expires_at\n        FROM deals\n        WHERE id = $1 AND (brand_id = $2 OR creator_id = $2)\n        FOR SHARE\n        ",
+  "query": "\n        SELECT id, brand_id, creator_id, status, title, expires_at, compensation,\n               amount_paisa, payment_due\n        FROM deals\n        WHERE id = $1 AND status = 'offered' AND expires_at < now()\n        FOR UPDATE SKIP LOCKED\n        ",
   "describe": {
     "columns": [
       {
@@ -68,11 +68,43 @@
             "name": "expires_at"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "compensation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "compensation"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "amount_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "amount_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "payment_due",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "payment_due"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "Uuid"
       ]
     },
@@ -82,8 +114,11 @@
       false,
       false,
       false,
+      false,
+      false,
+      true,
       false
     ]
   },
-  "hash": "aeab2b99167986e5ea9abbe45d61d2c99e474faa0a2dde63222b2222d89dbb03"
+  "hash": "3f149dac15fbaec9cb7e77408f1b344cb76e1da570dd8c57dc9ed39ff0a6d204"
 }

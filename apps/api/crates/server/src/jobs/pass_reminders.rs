@@ -5,13 +5,13 @@
 
 use anyhow::bail;
 use domain::Email;
-use domain::calendar::display_karachi_date;
+use domain::calendar::{display_karachi_date, karachi_date};
 
 use super::JobReport;
 use crate::billing::pass_name;
 use crate::emails::{self, EmailContext, ExpiringPass};
 use crate::repo;
-use crate::repo::notifications::NewNotification;
+use crate::repo::notifications::{NewNotification, NotificationParams};
 use crate::repo::passes::{DueReminder, PassKind};
 use crate::state::AppState;
 
@@ -61,6 +61,11 @@ async fn remind(state: &AppState, pass: &DueReminder) -> anyhow::Result<bool> {
     let body = format!(
         "Your {name} ends on {ends_on}. Renew it on the billing page to keep its features."
     );
+    let params = NotificationParams {
+        product: Some(pass.kind.clone()),
+        date: Some(karachi_date(pass.ends_at).to_string()),
+        ..NotificationParams::default()
+    };
     repo::notifications::insert(
         &mut *tx,
         &NewNotification {
@@ -69,6 +74,7 @@ async fn remind(state: &AppState, pass: &DueReminder) -> anyhow::Result<bool> {
             title: &title,
             body: &body,
             link: Some(&link),
+            params: Some(&params),
         },
     )
     .await?;

@@ -158,6 +158,16 @@ pub const CHAT_USER: RateLimitPolicy = RateLimitPolicy {
     on_backend_error: FailureMode::Open,
 };
 
+/// `POST /api/v1/deals/{id}/submit`: 10 post verifications per 10 minutes per user, so
+/// retries can't burn through the Instagram API quota. Fails closed like the other
+/// provider-facing limits.
+pub const POST_VERIFY_USER: RateLimitPolicy = RateLimitPolicy {
+    name: "post_verify_user",
+    max_requests: 10,
+    window: Duration::from_mins(10),
+    on_backend_error: FailureMode::Closed,
+};
+
 /// Payment provider returns (`POST /api/v1/payments/jazzcash/return`): 60 per 10 minutes
 /// per client IP, so junk posts can't flood `payment_events`. Fails *open*: a buyer
 /// coming back from a real payment must never be turned away because Redis is down.
@@ -318,6 +328,7 @@ mod tests {
             EMAIL_CHANGE_USER,
             CHECKOUT_USER,
             OFFER_BRAND,
+            POST_VERIFY_USER,
         ];
         for policy in policies {
             assert_eq!(

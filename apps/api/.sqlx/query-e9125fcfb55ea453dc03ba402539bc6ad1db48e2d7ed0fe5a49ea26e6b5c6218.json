@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO deals (id, brand_id, creator_id, title, brief, deliverables, compensation,\n                           amount_paisa, product_details, deadline, payment_due, status,\n                           expires_at, decline_reason, cancel_reason, accepted_at, closed_at,\n                           created_at, updated_at, submitted_at, approved_at, paid_marked_at,\n                           completed_at, disputed_at, post_url, post_verified, post_metrics,\n                           payment_reference, dispute_reason)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,\n                $18, $19, $20, $21, $22, $23, $24, $25, $26::jsonb IS NOT NULL, $26, $27, $28)\n        ON CONFLICT (brand_id, creator_id) WHERE status = 'offered' DO NOTHING\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Int8",
+        "Text",
+        "Date",
+        "Date",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e9125fcfb55ea453dc03ba402539bc6ad1db48e2d7ed0fe5a49ea26e6b5c6218"
+}

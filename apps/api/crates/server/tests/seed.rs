@@ -47,6 +47,7 @@ struct Counts {
     deals: i64,
     messages: i64,
     notifications: i64,
+    reviews: i64,
 }
 
 async fn counts(db: &PgPool) -> Counts {
@@ -67,6 +68,7 @@ async fn counts(db: &PgPool) -> Counts {
         deals: count(db, "SELECT count(*) FROM deals").await,
         messages: count(db, "SELECT count(*) FROM messages").await,
         notifications: count(db, "SELECT count(*) FROM notifications").await,
+        reviews: count(db, "SELECT count(*) FROM reviews").await,
     }
 }
 
@@ -95,19 +97,25 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
             snapshots: 12 * 31,
             media: 12 * 25,
             // brand1: admin_adjust + pass_grant; brand2: admin_adjust; then one
-            // offer_hold per demo deal (7) and a refund for the declined, withdrawn and
-            // expired ones (3).
-            ledger: 3 + 7 + 3,
+            // offer_hold per demo deal (13), a refund for the declined, withdrawn and
+            // expired ones (3), and a demo-seed Spark for brand3's first offer (1).
+            ledger: 3 + 13 + 3 + 1,
             // brand1's Brand Pass + two Creator Passes.
             passes: 3,
             // seed.demo + admin.create.
             audit: 2,
-            deals: 7,
-            // The accepted deal (4) and the cancelled one (2).
-            messages: 6,
-            // offer_received x7, accepted: offer_accepted + new_message, declined: 1,
-            // withdrawn: 1, expired: 2, cancelled: offer_accepted + deal_cancelled.
-            notifications: 7 + 2 + 1 + 1 + 2 + 2,
+            deals: 13,
+            // C5: the accepted deal (4) and the cancelled one (2). C6: submitted 3,
+            // approved 3, paid 3, completed 2, disputed 3, barter 1.
+            messages: 6 + 15,
+            // C5: offer_received x7, accepted: offer_accepted + new_message, declined:
+            // 1, withdrawn: 1, expired: 2, cancelled: offer_accepted + deal_cancelled.
+            // C6 (offer_received + offer_accepted each, then their steps): submitted
+            // 3, approved 4, paid 5, completed 9 (incl. 2 reviews), disputed 4,
+            // barter 8 (1 review).
+            notifications: 7 + 2 + 1 + 1 + 2 + 2 + 3 + 4 + 5 + 9 + 4 + 8,
+            // Completed: both sides; barter: the brand only.
+            reviews: 3,
         }
     );
     assert_eq!(ledger_mismatches(&db).await, 0);
@@ -130,17 +138,17 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
     assert_eq!(
         sparks,
         [
-            ("brand1@demo.pk".to_owned(), 17, true),
-            ("brand2@demo.pk".to_owned(), 4, false),
+            ("brand1@demo.pk".to_owned(), 14, true),
+            ("brand2@demo.pk".to_owned(), 2, false),
             ("brand3@demo.pk".to_owned(), 0, false),
         ]
     );
     assert_eq!(
         first.brands.iter().map(|b| b.sparks).collect::<Vec<_>>(),
-        [17, 4, 0]
+        [14, 2, 0]
     );
-    // Deals in every C5 status; the wallet matches the ledger for everyone.
-    assert_eq!(first.deals.len(), 7);
+    // Deals in every status; the wallet matches the ledger for everyone.
+    assert_eq!(first.deals.len(), 13);
     assert!(first.deals.iter().all(|d| d.created && !d.skipped));
     let statuses: Vec<(String, i64)> =
         sqlx::query_as("SELECT status, count(*) FROM deals GROUP BY status ORDER BY status")
@@ -151,12 +159,42 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
         statuses,
         [
             ("accepted".to_owned(), 1),
+            ("approved".to_owned(), 1),
             ("cancelled".to_owned(), 1),
+            ("completed".to_owned(), 2),
             ("declined".to_owned(), 1),
+            ("disputed".to_owned(), 1),
             ("expired".to_owned(), 1),
             ("offered".to_owned(), 2),
+            ("paid".to_owned(), 1),
+            ("submitted".to_owned(), 1),
             ("withdrawn".to_owned(), 1),
         ]
+    );
+    // Delivered deals carry a verified post with metrics; one approved deal is overdue.
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM deals WHERE submitted_at IS NOT NULL AND post_verified AND post_url LIKE 'https://www.instagram.com/%' AND post_metrics ? 'likes'"
+        )
+        .await,
+        6
+    );
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM deals WHERE status = 'approved' AND payment_due < (now() AT TIME ZONE 'Asia/Karachi')::date"
+        )
+        .await,
+        1
+    );
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM deals WHERE status = 'disputed' AND disputed_at IS NOT NULL AND dispute_reason IS NOT NULL"
+        )
+        .await,
+        1
     );
     // One open offer expires within hours (and is not due yet).
     assert_eq!(
@@ -173,7 +211,7 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
             "SELECT count(*) FROM spark_ledger WHERE note = 'demo seed' AND reason IN ('admin_adjust', 'pass_grant')"
         )
         .await,
-        3
+        4
     );
     assert_eq!(
         count(
@@ -281,7 +319,7 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
     assert_eq!(me["brand_profile"]["brand_name"], "Noor Threads");
     assert_eq!(me["brand_profile"]["industry"], "fashion");
     assert!(me["brand_profile"]["verified_at"].is_string());
-    assert_eq!(me["wallet"]["sparks"], 17);
+    assert_eq!(me["wallet"]["sparks"], 14);
     assert_eq!(me["passes"][0]["kind"], "brand_pass");
 
     // brand1's seeded deals: two open offers, newest activity first.
@@ -289,7 +327,32 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
         .call(ApiRequest::get("/api/v1/deals?per_page=50").cookie(&token))
         .await
         .json();
-    assert_eq!(deals["total"], 5);
+    assert_eq!(deals["total"], 8);
+    // Two deals marked paid on time give brand1 a pays-on-time score.
+    assert_eq!(
+        deals["items"][0]["brand"]["pays_on_time"],
+        serde_json::json!({"score": 100, "paid_count": 2, "label": "score"})
+    );
+    let counts = app
+        .call(ApiRequest::get("/api/v1/deals/counts").cookie(&token))
+        .await
+        .json();
+    assert_eq!(
+        counts,
+        serde_json::json!({"offers": 2, "active": 3, "closed": 3})
+    );
+    let brand1_id = me["user"]["id"].as_str().unwrap().to_owned();
+    let profile = app
+        .call(ApiRequest::get(&format!("/api/v1/brands/{brand1_id}")).cookie(&token))
+        .await
+        .json();
+    assert_eq!(profile["completed_deals"], 1);
+    assert_eq!(
+        profile["rating"],
+        serde_json::json!({"average": 5.0, "count": 1})
+    );
+    assert_eq!(profile["recent_reviews"].as_array().unwrap().len(), 1);
+    assert_eq!(profile["pays_on_time"]["score"], 100);
     let offers = app
         .call(ApiRequest::get("/api/v1/deals?status=offered").cookie(&token))
         .await
@@ -385,6 +448,50 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
         count(&db, "SELECT count(*) FROM users WHERE role = 'creator'").await,
         12
     );
+    // Her completed deal: both reviews are in, so she can't review again.
+    let completed = app
+        .call(ApiRequest::get("/api/v1/deals?status=completed").cookie(&creator))
+        .await
+        .json();
+    assert_eq!(completed["total"], 1);
+    assert_eq!(
+        completed["items"][0]["creator"]["rating"],
+        serde_json::json!({"average": 5.0, "count": 1})
+    );
+    let completed_id = completed["items"][0]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let deal = app.get_deal(&creator, completed_id).await.json();
+    assert_eq!(deal["reviews"].as_array().unwrap().len(), 2);
+    assert_eq!(deal["can_review"], false);
+    assert_eq!(deal["post_verified"], true);
+    assert!(deal["post_metrics"]["likes"].as_i64().unwrap() > 0);
+    let earnings = app
+        .call(ApiRequest::get("/api/v1/me/earnings").cookie(&creator))
+        .await
+        .json();
+    assert_eq!(earnings["completed_deals"], 1);
+    assert_eq!(earnings["earned_paisa"], 2_000_000);
+    assert_eq!(earnings["pending_paisa"], 0);
+
+    // The overdue approved deal: brand3 gets one late-payment email per day.
+    let run = || async {
+        app.call(ApiRequest::post("/api/v1/dev/jobs/payment_reminders/run"))
+            .await
+            .json()
+    };
+    assert_eq!(run().await["succeeded"], 1);
+    assert_eq!(run().await["succeeded"], 0);
+    let late: Vec<_> = app
+        .emails_to("brand3@demo.pk")
+        .await
+        .into_iter()
+        .filter(|e| e.subject.starts_with("Payment overdue"))
+        .collect();
+    assert_eq!(late.len(), 1);
+    assert!(late[0].text_body.contains("Rs 9,000"));
 }
 
 #[test]

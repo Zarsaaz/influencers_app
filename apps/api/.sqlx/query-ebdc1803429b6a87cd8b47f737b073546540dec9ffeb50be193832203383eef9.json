@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT to_char(completed_at AT TIME ZONE 'Asia/Karachi', 'YYYY-MM') AS \"month!\",\n               COALESCE(sum(amount_paisa), 0)::bigint AS \"earned_paisa!\"\n        FROM deals\n        WHERE creator_id = $1 AND status = 'completed' AND compensation <> 'barter'\n          AND completed_at >= $2\n        GROUP BY 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "month!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "earned_paisa!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "ebdc1803429b6a87cd8b47f737b073546540dec9ffeb50be193832203383eef9"
+}

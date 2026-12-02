@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT d.id, d.brand_id, d.creator_id, d.campaign_id, d.title, d.brief, d.deliverables,\n               d.compensation, d.amount_paisa, d.product_details, d.deadline, d.payment_due,\n               d.status, d.expires_at, d.post_url, d.post_verified, d.post_metrics,\n               d.revision_note, d.payment_reference, d.decline_reason, d.cancel_reason,\n               d.dispute_reason, d.accepted_at, d.submitted_at, d.approved_at, d.paid_marked_at,\n               d.completed_at, d.closed_at, d.created_at, d.updated_at,\n               b.brand_name AS \"brand_name?\",\n               b.verified_at AS \"brand_verified_at?\",\n               b.instagram_handle AS \"brand_instagram_handle?\",\n               b.city AS \"brand_city?\",\n               i.username::text AS \"creator_username?\",\n               c.display_name AS \"creator_display_name?\",\n               i.profile_picture_url AS \"creator_profile_picture_url?\",\n               i.followers_count AS \"creator_followers_count?\",\n               c.realness AS \"creator_realness?\"\n        FROM deals d\n        LEFT JOIN brand_profiles b ON b.user_id = d.brand_id\n        LEFT JOIN creator_profiles c ON c.user_id = d.creator_id\n        LEFT JOIN instagram_accounts i ON i.user_id = d.creator_id\n        WHERE d.id = $1 AND (d.brand_id = $2 OR d.creator_id = $2)\n        ",
+  "query": "\n        SELECT d.id, d.brand_id, d.creator_id, d.campaign_id, d.title, d.brief, d.deliverables,\n               d.compensation, d.amount_paisa, d.product_details, d.deadline, d.payment_due,\n               d.status, d.expires_at, d.post_url, d.post_verified, d.post_metrics,\n               d.revision_note, d.payment_reference, d.decline_reason, d.cancel_reason,\n               d.dispute_reason, d.accepted_at, d.submitted_at, d.approved_at, d.paid_marked_at,\n               d.completed_at, d.disputed_at, d.closed_at, d.created_at, d.updated_at,\n               b.brand_name AS \"brand_name?\",\n               b.verified_at AS \"brand_verified_at?\",\n               b.instagram_handle AS \"brand_instagram_handle?\",\n               b.city AS \"brand_city?\",\n               i.username::text AS \"creator_username?\",\n               c.display_name AS \"creator_display_name?\",\n               i.profile_picture_url AS \"creator_profile_picture_url?\",\n               i.followers_count AS \"creator_followers_count?\",\n               c.realness AS \"creator_realness?\",\n               br.n AS \"brand_rating_count!\",\n               br.total AS \"brand_rating_sum!\",\n               cr.n AS \"creator_rating_count!\",\n               cr.total AS \"creator_rating_sum!\"\n        FROM deals d\n        LEFT JOIN brand_profiles b ON b.user_id = d.brand_id\n        LEFT JOIN creator_profiles c ON c.user_id = d.creator_id\n        LEFT JOIN instagram_accounts i ON i.user_id = d.creator_id\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS n, COALESCE(sum(rating), 0)::bigint AS total\n            FROM reviews WHERE reviewee_id = d.brand_id\n        ) br\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS n, COALESCE(sum(rating), 0)::bigint AS total\n            FROM reviews WHERE reviewee_id = d.creator_id\n        ) cr\n        WHERE d.id = $1 AND (d.brand_id = $2 OR d.creator_id = $2)\n        ",
   "describe": {
     "columns": [
       {
@@ -302,6 +302,17 @@
       },
       {
         "ordinal": 27,
+        "name": "disputed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "disputed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
         "name": "closed_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -312,7 +323,7 @@
         }
       },
       {
-        "ordinal": 28,
+        "ordinal": 29,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -323,7 +334,7 @@
         }
       },
       {
-        "ordinal": 29,
+        "ordinal": 30,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -334,7 +345,7 @@
         }
       },
       {
-        "ordinal": 30,
+        "ordinal": 31,
         "name": "brand_name?",
         "type_info": "Text",
         "origin": {
@@ -345,7 +356,7 @@
         }
       },
       {
-        "ordinal": 31,
+        "ordinal": 32,
         "name": "brand_verified_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -356,7 +367,7 @@
         }
       },
       {
-        "ordinal": 32,
+        "ordinal": 33,
         "name": "brand_instagram_handle?",
         "type_info": "Text",
         "origin": {
@@ -367,7 +378,7 @@
         }
       },
       {
-        "ordinal": 33,
+        "ordinal": 34,
         "name": "brand_city?",
         "type_info": "Text",
         "origin": {
@@ -378,13 +389,13 @@
         }
       },
       {
-        "ordinal": 34,
+        "ordinal": 35,
         "name": "creator_username?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 35,
+        "ordinal": 36,
         "name": "creator_display_name?",
         "type_info": "Text",
         "origin": {
@@ -395,7 +406,7 @@
         }
       },
       {
-        "ordinal": 36,
+        "ordinal": 37,
         "name": "creator_profile_picture_url?",
         "type_info": "Text",
         "origin": {
@@ -406,7 +417,7 @@
         }
       },
       {
-        "ordinal": 37,
+        "ordinal": 38,
         "name": "creator_followers_count?",
         "type_info": "Int4",
         "origin": {
@@ -417,7 +428,7 @@
         }
       },
       {
-        "ordinal": 38,
+        "ordinal": 39,
         "name": "creator_realness?",
         "type_info": "Int2",
         "origin": {
@@ -426,6 +437,30 @@
             "name": "realness"
           }
         }
+      },
+      {
+        "ordinal": 40,
+        "name": "brand_rating_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 41,
+        "name": "brand_rating_sum!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 42,
+        "name": "creator_rating_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 43,
+        "name": "creator_rating_sum!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -463,18 +498,23 @@
       true,
       true,
       true,
-      false,
-      false,
       true,
+      false,
+      false,
+      false,
       true,
       true,
       true,
       null,
+      false,
       true,
+      false,
       true,
-      true,
-      true
+      null,
+      null,
+      null,
+      null
     ]
   },
-  "hash": "2ea2e8c11a717c0bd0b21a1ac5063dc78a97ca87abe9aa29ed1b8706c5e1ce67"
+  "hash": "8bffaf71dc2cce57e31b9239f204855a290a2c364e430df60859331456038f94"
 }

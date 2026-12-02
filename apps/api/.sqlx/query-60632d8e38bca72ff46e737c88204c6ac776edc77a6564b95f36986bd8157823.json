@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, brand_id, creator_id, status, title, expires_at\n        FROM deals\n        WHERE id = $1 AND status = 'offered' AND expires_at < now()\n        FOR UPDATE SKIP LOCKED\n        ",
+  "query": "\n        UPDATE deals SET last_late_reminder_on = $2\n        WHERE id = $1 AND status = 'approved' AND payment_due < $2\n          AND (last_late_reminder_on IS NULL OR last_late_reminder_on < $2)\n        RETURNING id, brand_id, creator_id, title, compensation, amount_paisa, payment_due\n        ",
   "describe": {
     "columns": [
       {
@@ -38,17 +38,6 @@
       },
       {
         "ordinal": 3,
-        "name": "status",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "deals",
-            "name": "status"
-          }
-        }
-      },
-      {
-        "ordinal": 4,
         "name": "title",
         "type_info": "Text",
         "origin": {
@@ -59,20 +48,43 @@
         }
       },
       {
-        "ordinal": 5,
-        "name": "expires_at",
-        "type_info": "Timestamptz",
+        "ordinal": 4,
+        "name": "compensation",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "deals",
-            "name": "expires_at"
+            "name": "compensation"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "amount_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "amount_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "payment_due",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "payment_due"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Date"
       ]
     },
     "nullable": [
@@ -81,8 +93,9 @@
       false,
       false,
       false,
+      true,
       false
     ]
   },
-  "hash": "937c07f6a70a74973919d438e1aa7f8c3f99bc7e28c19e75a30bcbe366ce5394"
+  "hash": "60632d8e38bca72ff46e737c88204c6ac776edc77a6564b95f36986bd8157823"
 }

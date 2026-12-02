@@ -59,6 +59,7 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   | Add creator email (`POST /me/email`) | 5 / hour per user |
   | Checkout | 20 / hour per user |
   | Payment return (`/payments/jazzcash/return`) | 60 / 10 min per IP (fails open) |
+  | Post submit (Instagram verification) | 10 / 10 min per user |
   | Chat | 30 / min per user |
   | Offer creation | 20 / hour per brand |
   | Instagram refresh | 1 / 10 min per user |
@@ -73,7 +74,7 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   - `forbidden`, `email_unverified`, `account_suspended`, `bad_origin`, `pass_required` (403)
   - `insufficient_sparks` (402)
   - `invalid_state` (409, a deal action not allowed in the current status), `duplicate_open_offer` (409), `active_deals` (409, `DELETE /me` with open deals), `email_taken` (409, a creator adds an email that another account owns)
-  - `creator_paid_only` (422), `quota_exceeded` (429)
+  - `creator_paid_only` (422), `post_not_verified` (422), `quota_exceeded` (429), `already_reviewed` (409)
   - `invalid_credentials` (401, wrong email or password; same response for unknown emails)
   - `invalid_token` (400, an expired, used or unknown email token)
   - `provider_unavailable` (503)
@@ -337,6 +338,18 @@ Prefix `/api/v1`. JSON in and out; problem+json errors; every endpoint is docume
   - Messages: `GET` returns `{items, has_more}` (limit ≤ 100, default 50, oldest first after the cursor; the cursor is a message id or RFC 3339 time).
   - Notification kinds: `offer_received`, `offer_accepted`, `offer_declined`, `offer_withdrawn`, `offer_expired` (both sides), `deal_cancelled`, `new_message`, `order_paid`, `pass_expiring`. Unread `new_message` notifications coalesce per deal (one row, text and time refreshed).
   - A deal holds its Spark once and refunds at most once (unique ledger index per deal and reason).
+- **As built (C6):**
+  - `submit {post_url}` stores the canonical `https://www.instagram.com/{p|reel}/{code}/` (http, no scheme, the `m.` host, a username segment, `/reels/` and `?igsh=` are accepted; `/tv/` and stories are rejected). Not found on the creator's account → 422 `post_not_verified`; Instagram down or no usable token → 503 `provider_unavailable`. Verification runs outside the row lock (404/409 are checked before and again inside the lock). 10 submits / 10 min per user (fails closed). `post_metrics` is typed: `{media_id, media_type, likes, comments, posted_at, fetched_at, thumbnail_url}`.
+  - `request-revision {note ≤1000}`, `approve`, `mark-paid {reference? ≤200}` (send `{}` when empty), `confirm-payment`, `dispute {reason ≤1000}` (sets `disputed_at`; notifies the other side, no email).
+  - `POST /deals/{id}/review` → 201 `Review {id, rating, comment, reviewer_role, created_at}`; before `completed` → 409 `invalid_state`; twice → 409 `already_reviewed`. Body validation (422) runs before 404/409, like other action bodies.
+  - `Deal` adds `disputed_at`, `reviews[]`, `can_review`, and `rating {average (1 decimal) | null, count}` on both parties. `rating` is also on `CreatorProfile`, `CreatorCard` and both `DealSummary` parties; `DealSummary` adds `revision_requested` and `brand.pays_on_time`.
+  - `GET /deals/counts` → `{offers, active, closed}`.
+  - `GET /brands/{id}` (signed-in brands and creators; admins 403) → `{id, brand_name, verified, city, industry, website, instagram_handle, about, pays_on_time, rating, completed_deals, member_since, recent_reviews[≤5]}`.
+  - `GET /me/earnings` (creator) → `{completed_deals, earned_paisa, pending_paisa, barter_completed, by_month[6]}`.
+  - Dev only: `POST /dev/deals/{id}/backdate-payment-due` (sets `payment_due` to yesterday for e2e).
+  - Notifications carry optional `params` (`deal_title, other_party, amount_paisa, compensation, date, text, reference, rating, days_late, product`) so the web can render Roman Urdu bodies. New kinds: `deliverable_submitted, revision_requested, deliverable_approved, payment_marked, payment_late, payment_reminder_sent, deal_completed, review_received, deal_disputed`.
+  - Money text everywhere (emails, notifications, validation messages, mock pages) shows whole rupees (`Rs 20,000`), with paisa only when non-zero.
+  - A payment reminder sets `last_late_reminder_on`, which bumps the deal's `last_activity_at`.
 - `POST /deals/{id}/review {rating,comment}`
 
 **Campaigns**

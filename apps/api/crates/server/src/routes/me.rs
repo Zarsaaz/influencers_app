@@ -9,7 +9,7 @@ use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderName, HeaderValue, StatusCode};
 use domain::account::{PasswordChange, parse_email};
 use domain::brand::BrandProfilePatch;
-use domain::calendar::karachi_date;
+use domain::calendar::{karachi_date, karachi_midnight, month_key, recent_month_starts};
 use domain::creator::CreatorProfilePatch;
 use domain::patch::Patch;
 use domain::realness::Realness;
@@ -49,6 +49,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(add_email))
         .routes(routes!(refresh_instagram))
         .routes(routes!(creator_stats))
+        .routes(routes!(earnings))
 }
 
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
@@ -570,5 +571,86 @@ pub async fn creator_stats(
         snapshots,
         realness_breakdown: parse_breakdown(user.id, breakdown),
         recent_media,
+    }))
+}
+
+// ---------------------------------------------------------------- GET /me/earnings
+
+/// Months in the earnings chart (including the current one).
+pub const EARNINGS_MONTHS: u8 = 6;
+
+/// Cash earned in one Asia/Karachi month.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct MonthlyEarnings {
+    #[schema(example = "2026-12")]
+    pub month: String,
+    /// Integer paisa.
+    #[schema(example = 2_000_000)]
+    pub earned_paisa: i64,
+}
+
+/// The creator's earnings for the dashboard. Money is integer paisa; barter products
+/// are counted, not valued.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Earnings {
+    /// Deals that reached `completed` (paid and barter).
+    pub completed_deals: i64,
+    /// Cash from completed `paid` and `paid_plus_product` deals.
+    #[schema(example = 4_500_000)]
+    pub earned_paisa: i64,
+    /// Cash of `approved` and `paid` deals not confirmed yet.
+    #[schema(example = 900_000)]
+    pub pending_paisa: i64,
+    /// Completed barter deals.
+    pub barter_completed: i64,
+    /// The last 6 months (Asia/Karachi, by completion date), oldest first; every month
+    /// is present (0 when nothing was earned).
+    pub by_month: Vec<MonthlyEarnings>,
+}
+
+/// The creator's earnings: totals, pending payments and the last 6 months.
+#[utoipa::path(
+    get,
+    path = "/api/v1/me/earnings",
+    tag = "me",
+    security(("session" = [])),
+    responses(
+        (status = 200, description = "Earnings", body = Earnings),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (not a creator) or `account_suspended`", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store unavailable", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn earnings(
+    State(state): State<AppState>,
+    CreatorUser(user): CreatorUser,
+) -> Result<Json<Earnings>, AppError> {
+    let months = recent_month_starts(karachi_date(OffsetDateTime::now_utc()), EARNINGS_MONTHS);
+    let since = months
+        .first()
+        .copied()
+        .map_or_else(OffsetDateTime::now_utc, karachi_midnight);
+    let totals = repo::deals::earnings_totals(&state.db, user.id).await?;
+    let earned = repo::deals::earnings_by_month(&state.db, user.id, since).await?;
+    let by_month = months
+        .into_iter()
+        .map(|start| {
+            let month = month_key(start);
+            let earned_paisa = earned
+                .iter()
+                .find(|(key, _)| *key == month)
+                .map_or(0, |(_, paisa)| *paisa);
+            MonthlyEarnings {
+                month,
+                earned_paisa,
+            }
+        })
+        .collect();
+    Ok(Json(Earnings {
+        completed_deals: totals.completed_deals,
+        earned_paisa: totals.earned_paisa,
+        pending_paisa: totals.pending_paisa,
+        barter_completed: totals.barter_completed,
+        by_month,
     }))
 }

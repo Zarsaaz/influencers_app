@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE deals SET payment_due = $2, deadline = LEAST(deadline, $2)\n        WHERE id = $1 AND status IN ('accepted', 'submitted', 'approved')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3bbace92b55a284bd24ed25321d0a6ed3832f498ed28c1576da44c282a0eda16"
+}

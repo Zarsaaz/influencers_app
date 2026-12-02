@@ -7,6 +7,7 @@
 pub mod expire_offers;
 pub mod instagram_sync;
 pub mod pass_reminders;
+pub mod payment_reminders;
 
 use std::time::Duration;
 
@@ -30,16 +31,25 @@ pub enum Job {
     InstagramSync,
     /// Daily: remind owners of passes that end within 3 days (email + notification).
     PassReminders,
+    /// Hourly: remind brands of approved deals past `payment_due` (once per deal per
+    /// day).
+    PaymentReminders,
 }
 
 impl Job {
-    pub const ALL: [Self; 3] = [Self::ExpireOffers, Self::InstagramSync, Self::PassReminders];
+    pub const ALL: [Self; 4] = [
+        Self::ExpireOffers,
+        Self::InstagramSync,
+        Self::PassReminders,
+        Self::PaymentReminders,
+    ];
 
     pub const fn name(self) -> &'static str {
         match self {
             Self::ExpireOffers => "expire_offers",
             Self::InstagramSync => "instagram_sync",
             Self::PassReminders => "pass_reminders",
+            Self::PaymentReminders => "payment_reminders",
         }
     }
 
@@ -51,6 +61,7 @@ impl Job {
     pub const fn lock_key(self) -> i64 {
         match self {
             Self::ExpireOffers => 0x6470_0001,
+            Self::PaymentReminders => 0x6470_0002,
             Self::InstagramSync => 0x6470_0003,
             Self::PassReminders => 0x6470_0004,
         }
@@ -61,6 +72,7 @@ impl Job {
             Self::ExpireOffers => Duration::from_mins(1),
             Self::InstagramSync => Duration::from_hours(6),
             Self::PassReminders => Duration::from_hours(24),
+            Self::PaymentReminders => Duration::from_hours(1),
         }
     }
 }
@@ -154,6 +166,7 @@ async fn run_unlocked(
         Job::ExpireOffers => expire_offers::run(state, &mut report).await?,
         Job::InstagramSync => instagram_sync::run(state, &mut report).await?,
         Job::PassReminders => pass_reminders::run(state, &mut report).await?,
+        Job::PaymentReminders => payment_reminders::run(state, &mut report).await?,
     }
     report.finished_at = OffsetDateTime::now_utc();
     Ok(report)
@@ -214,5 +227,10 @@ mod tests {
         assert_eq!(Job::from_name("pass_reminders"), Some(Job::PassReminders));
         assert_eq!(Job::from_name("expire_offers"), Some(Job::ExpireOffers));
         assert_eq!(Job::ExpireOffers.interval(), Duration::from_mins(1));
+        assert_eq!(
+            Job::from_name("payment_reminders"),
+            Some(Job::PaymentReminders)
+        );
+        assert_eq!(Job::PaymentReminders.interval(), Duration::from_hours(1));
     }
 }

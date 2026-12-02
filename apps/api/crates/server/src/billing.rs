@@ -27,7 +27,7 @@ use uuid::Uuid;
 use crate::config::Config;
 use crate::error::AppError;
 use crate::repo;
-use crate::repo::notifications::NewNotification;
+use crate::repo::notifications::{NewNotification, NotificationParams};
 use crate::repo::orders::OrderWithBuyer;
 use crate::repo::passes::PassKind;
 use crate::repo::sparks::{LedgerEntry, LedgerReason};
@@ -223,6 +223,11 @@ async fn credit(
         }
     };
     let link = billing_path(&order.role, order.id);
+    let params = NotificationParams {
+        amount_paisa: Some(order.amount_paisa),
+        product: Some(order.product.clone()),
+        ..NotificationParams::default()
+    };
     repo::notifications::insert(
         &mut *conn,
         &NewNotification {
@@ -231,6 +236,7 @@ async fn credit(
             title: &title,
             body: &body,
             link: Some(&link),
+            params: Some(&params),
         },
     )
     .await?;

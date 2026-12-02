@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id, permalink, media_type, thumbnail_url, like_count, comments_count, posted_at\n        FROM ig_media\n        WHERE user_id = $1\n        ORDER BY posted_at <= $2 DESC,\n                 CASE WHEN posted_at <= $2 THEN posted_at END DESC,\n                 posted_at ASC\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "permalink",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "permalink"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "media_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "media_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "thumbnail_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "thumbnail_url"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "like_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "like_count"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "comments_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "comments_count"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "posted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ig_media",
+            "name": "posted_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4af9844bd37763b7b095c4e3622d866f930cf06e3476a5e35f659ee31055cee1"
+}

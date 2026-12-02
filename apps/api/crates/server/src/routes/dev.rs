@@ -10,6 +10,8 @@
 //! - `POST /api/v1/dev/jobs/{job}/run`: runs a background job now and returns its report.
 //! - `POST /api/v1/dev/deals/{id}/force-expire`: makes an open offer due for expiry, so
 //!   e2e tests can run `expire_offers` right away (participants or admins).
+//! - `POST /api/v1/dev/deals/{id}/backdate-payment-due`: makes payment overdue (due
+//!   yesterday), so e2e tests can run `payment_reminders` right away.
 
 use std::fmt::Write as _;
 
@@ -49,6 +51,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(mock_payment_complete))
         .routes(routes!(run_job))
         .routes(routes!(force_expire_offer))
+        .routes(routes!(backdate_payment_due))
 }
 
 /// Dev tooling exists only in development and test environments (never in staging or
@@ -574,7 +577,8 @@ button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
 /// Run a background job now (development and test only).
 ///
 /// Takes the job's advisory lock like the scheduler does (`ran: false` if another run
-/// holds it). Jobs: `expire_offers`, `instagram_sync`, `pass_reminders`.
+/// holds it). Jobs: `expire_offers`, `instagram_sync`, `pass_reminders`,
+/// `payment_reminders`.
 #[utoipa::path(
     post,
     path = "/api/v1/dev/jobs/{job}/run",
@@ -624,18 +628,62 @@ pub async fn force_expire_offer(
     if !dev_tools_enabled(&state) {
         return Err(AppError::NotFound);
     }
-    let id = Uuid::parse_str(&id).map_err(|_| AppError::NotFound)?;
-    let (brand_id, creator_id, _) = repo::deals::parties(&state.db, id)
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let allowed = user.role == domain::Role::Admin || user.id == brand_id || user.id == creator_id;
-    if !allowed {
-        return Err(AppError::NotFound);
-    }
+    let id = dev_deal_access(&state, &user, &id).await?;
     if !repo::deals::force_expire(&state.db, id).await? {
         return Err(AppError::Conflict(Conflict::InvalidState));
     }
     tracing::info!(deal_id = %id, "offer forced past its expiry (dev)");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The deal id if `user` is its brand or creator, or an admin (404 otherwise, and for a
+/// malformed id).
+async fn dev_deal_access(state: &AppState, user: &AuthUser, id: &str) -> Result<Uuid, AppError> {
+    let id = Uuid::parse_str(id).map_err(|_| AppError::NotFound)?;
+    let (brand_id, creator_id, _) = repo::deals::parties(&state.db, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let allowed = user.role == domain::Role::Admin || user.id == brand_id || user.id == creator_id;
+    if allowed {
+        Ok(id)
+    } else {
+        Err(AppError::NotFound)
+    }
+}
+
+/// Make a deal's payment overdue (development and test only).
+///
+/// Sets `payment_due` to yesterday (Asia/Karachi), and `deadline` too when it was
+/// later, for a deal that is `accepted`, `submitted` or `approved`. Once approved, the
+/// next `payment_reminders` run (or `POST /api/v1/dev/jobs/payment_reminders/run`)
+/// reminds the brand. For the deal's brand or creator, or an admin.
+#[utoipa::path(
+    post,
+    path = "/api/v1/dev/deals/{id}/backdate-payment-due",
+    tag = "dev",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "Deal id")),
+    responses(
+        (status = 204, description = "Payment is now overdue"),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Not available here, no such deal, or not the caller's", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`invalid_state`: the deal is not accepted, submitted or approved", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn backdate_payment_due(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    if !dev_tools_enabled(&state) {
+        return Err(AppError::NotFound);
+    }
+    let id = dev_deal_access(&state, &user, &id).await?;
+    let yesterday = crate::deals::karachi_today() - time::Duration::days(1);
+    if !repo::deals::backdate_payment_due(&state.db, id, yesterday).await? {
+        return Err(AppError::Conflict(Conflict::InvalidState));
+    }
+    tracing::info!(deal_id = %id, "payment due date moved to yesterday (dev)");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -699,7 +747,8 @@ mod tests {
             "http://l/brand/billing?order=1&x=<y>",
         );
         assert!(page.contains("5 Sparks"));
-        assert!(page.contains("Rs 499.00"));
+        assert!(page.contains("Rs 499"));
+        assert!(!page.contains("Rs 499.00"));
         assert!(page.contains("JazzCash"));
         assert!(page.contains(r#"name="amount_paisa" value="49900""#));
         assert!(page.contains("ab&quot;&gt;&lt;script&gt;"));

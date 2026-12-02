@@ -310,7 +310,7 @@ mod tests {
         );
         assert_eq!(
             errors.message_for("rate_story_paisa"),
-            Some("Must be at most Rs 100,000.00.")
+            Some("Must be at most Rs 100,000.")
         );
         assert_eq!(
             errors.message_for("niche"),

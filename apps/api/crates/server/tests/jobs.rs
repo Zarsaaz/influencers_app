@@ -1,10 +1,10 @@
-//! Background jobs: the advisory-lock guard, `instagram_sync` and the dev trigger
-//! (SPEC §10).
+//! Background jobs: the advisory-lock guard, `instagram_sync`, `pass_reminders`,
+//! `payment_reminders` and the dev triggers (SPEC §10).
 
 mod common;
 
 use axum::http::StatusCode;
-use common::{ApiRequest, deployed_config, spawn_app, spawn_app_with_config};
+use common::{ApiRequest, Stage, deployed_config, offer_body, spawn_app, spawn_app_with_config};
 use server::jobs::{self, Job};
 use sqlx::PgPool;
 use time::OffsetDateTime;
@@ -271,4 +271,188 @@ async fn pass_reminders_go_out_once(db: PgPool) {
     assert_eq!(res.json()["processed"], 0);
     assert_eq!(reminder_emails(&app, &soon.email).await.len(), 1);
     assert_eq!(notifications(&app, soon.user_id).await.len(), 1);
+}
+
+// ---------------------------------------------------------------- payment_reminders
+
+/// Late-payment emails to `address`.
+async fn late_emails(app: &common::TestApp, address: &str) -> Vec<integrations::OutgoingEmail> {
+    app.emails_to(address)
+        .await
+        .into_iter()
+        .filter(|e| e.subject.starts_with("Payment overdue"))
+        .collect()
+}
+
+async fn backdate(app: &common::TestApp, token: &str, id: uuid::Uuid) -> common::TestResponse {
+    app.call(
+        ApiRequest::post(&format!("/api/v1/dev/deals/{id}/backdate-payment-due")).cookie(token),
+    )
+    .await
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn payment_reminders_go_out_once_a_day(db: PgPool) {
+    let app = spawn_app(db).await;
+    let brand = app.brand_with_sparks("brand", 5).await;
+    let creator = app.onboarded_creator(0).await;
+    let body = offer_body(&creator.username);
+    // Overdue and approved: reminded.
+    let overdue = app.deal_at(&brand, &creator, &body, Stage::Approved).await;
+    assert_eq!(
+        backdate(&app, &brand.token, overdue).await.status,
+        StatusCode::NO_CONTENT
+    );
+    // Approved but not due yet: skipped.
+    app.deal_at(&brand, &creator, &body, Stage::Approved).await;
+    // Overdue but already paid: skipped.
+    let paid = app.deal_at(&brand, &creator, &body, Stage::Approved).await;
+    assert_eq!(
+        backdate(&app, &creator.token, paid).await.status,
+        StatusCode::NO_CONTENT
+    );
+    app.expect_action(
+        &brand.token,
+        paid,
+        "mark-paid",
+        Some(&serde_json::json!({})),
+    )
+    .await;
+
+    let report = jobs::run(&app.state, Job::PaymentReminders).await.unwrap();
+    assert!(report.ran);
+    assert_eq!(
+        (report.processed, report.succeeded, report.failed),
+        (1, 1, 0)
+    );
+    let emails = late_emails(&app, &brand.email).await;
+    assert_eq!(emails.len(), 1);
+    assert!(emails[0].subject.ends_with("Winter lawn launch"));
+    assert!(emails[0].text_body.contains("Payment of Rs 25,000 "));
+    assert!(emails[0].text_body.contains("(1 day ago)"));
+    assert!(
+        emails[0]
+            .text_body
+            .contains(&format!("http://localhost:3000/brand/deals/{overdue}"))
+    );
+    let brand_kinds = app.notification_kinds(brand.user_id).await;
+    assert_eq!(brand_kinds[0], ("payment_late".to_owned(), false));
+    let creator_kinds = app.notification_kinds(creator.user_id).await;
+    assert_eq!(
+        creator_kinds[0],
+        ("payment_reminder_sent".to_owned(), false)
+    );
+    let params: serde_json::Value = sqlx::query_scalar(
+        "SELECT params FROM notifications WHERE user_id = $1 AND kind = 'payment_late'",
+    )
+    .bind(brand.user_id)
+    .fetch_one(&app.db)
+    .await
+    .unwrap();
+    assert_eq!(params["days_late"], 1);
+    assert_eq!(params["amount_paisa"], 2_500_000);
+    let reminded_on: Option<time::Date> =
+        sqlx::query_scalar("SELECT last_late_reminder_on FROM deals WHERE id = $1")
+            .bind(overdue)
+            .fetch_one(&app.db)
+            .await
+            .unwrap();
+    assert_eq!(reminded_on, Some(server::deals::karachi_today()));
+
+    // The same day again (job or dev endpoint): nothing new.
+    let report = jobs::run(&app.state, Job::PaymentReminders).await.unwrap();
+    assert_eq!(report.processed, 0);
+    let res = app
+        .call(ApiRequest::post("/api/v1/dev/jobs/payment_reminders/run"))
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.json()["processed"], 0);
+    assert_eq!(late_emails(&app, &brand.email).await.len(), 1);
+
+    // The next day it is reminded again.
+    sqlx::query("UPDATE deals SET last_late_reminder_on = last_late_reminder_on - 1 WHERE id = $1")
+        .bind(overdue)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let report = jobs::run(&app.state, Job::PaymentReminders).await.unwrap();
+    assert_eq!(report.succeeded, 1);
+    assert_eq!(late_emails(&app, &brand.email).await.len(), 2);
+
+    // Once paid, reminders stop.
+    app.expect_action(
+        &brand.token,
+        overdue,
+        "mark-paid",
+        Some(&serde_json::json!({})),
+    )
+    .await;
+    sqlx::query("UPDATE deals SET last_late_reminder_on = NULL WHERE id = $1")
+        .bind(overdue)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let report = jobs::run(&app.state, Job::PaymentReminders).await.unwrap();
+    assert_eq!(report.processed, 0);
+    assert_eq!(late_emails(&app, &brand.email).await.len(), 2);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn backdating_payment_due_is_a_dev_tool_for_participants(db: PgPool) {
+    let app = spawn_app(db).await;
+    let brand = app.brand_with_sparks("brand", 3).await;
+    let creator = app.onboarded_creator(0).await;
+    let stranger = app.verified_brand("stranger").await;
+    let offered = app.offer(&brand.token, &creator.username).await;
+    // Only deals not paid yet (and past the offer stage).
+    backdate(&app, &brand.token, offered)
+        .await
+        .assert_problem(StatusCode::CONFLICT, "invalid_state");
+    app.expect_action(&creator.token, offered, "accept", None)
+        .await;
+    let id = offered;
+    backdate(&app, &stranger.token, id)
+        .await
+        .assert_problem(StatusCode::NOT_FOUND, "not_found");
+    app.call(
+        ApiRequest::post("/api/v1/dev/deals/not-a-uuid/backdate-payment-due").cookie(&brand.token),
+    )
+    .await
+    .assert_problem(StatusCode::NOT_FOUND, "not_found");
+    let admin = app.admin().await;
+    assert_eq!(
+        backdate(&app, &admin.token, id).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let (deadline, due): (time::Date, time::Date) =
+        sqlx::query_as("SELECT deadline, payment_due FROM deals WHERE id = $1")
+            .bind(id)
+            .fetch_one(&app.db)
+            .await
+            .unwrap();
+    let yesterday = server::deals::karachi_today() - time::Duration::days(1);
+    assert_eq!(due, yesterday);
+    assert!(deadline <= due);
+    // Not in deployed environments.
+    let deployed = spawn_app_with_config(
+        app.db.clone(),
+        deployed_config("production", &[("ALLOW_MOCK_PROVIDERS", "true")]),
+    )
+    .await;
+    let token = deployed
+        .signin(&brand.email, &brand.password)
+        .await
+        .session_token()
+        .unwrap();
+    deployed
+        .call(
+            ApiRequest::post(&format!("/api/v1/dev/deals/{id}/backdate-payment-due"))
+                .cookie(&token),
+        )
+        .await
+        .assert_problem(StatusCode::NOT_FOUND, "not_found");
+    deployed
+        .call(ApiRequest::post("/api/v1/dev/jobs/payment_reminders/run"))
+        .await
+        .assert_problem(StatusCode::NOT_FOUND, "not_found");
 }

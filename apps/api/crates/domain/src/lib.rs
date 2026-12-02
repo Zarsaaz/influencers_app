@@ -19,6 +19,7 @@ pub mod password;
 pub mod patch;
 pub mod realness;
 pub mod redirect;
+pub mod review;
 pub mod role;
 pub mod text;
 pub mod token;

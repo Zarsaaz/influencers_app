@@ -14,6 +14,7 @@ pub mod notifications;
 pub mod orders;
 pub mod passes;
 pub mod profiles;
+pub mod reviews;
 pub mod seed;
 pub mod sparks;
 pub mod users;

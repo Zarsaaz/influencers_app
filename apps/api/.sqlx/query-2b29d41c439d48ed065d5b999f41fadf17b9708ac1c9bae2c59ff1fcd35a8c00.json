@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id FROM deals\n        WHERE status = 'approved' AND payment_due < $1\n          AND (last_late_reminder_on IS NULL OR last_late_reminder_on < $1)\n        ORDER BY payment_due, id\n        LIMIT $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2b29d41c439d48ed065d5b999f41fadf17b9708ac1c9bae2c59ff1fcd35a8c00"
+}

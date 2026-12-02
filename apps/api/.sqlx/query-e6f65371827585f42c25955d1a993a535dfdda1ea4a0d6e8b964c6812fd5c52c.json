@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT brand_id AS \"brand_id!\",\n               count(*) AS \"paid!\",\n               count(*) FILTER (\n                   WHERE (paid_marked_at AT TIME ZONE 'Asia/Karachi')::date <= payment_due\n               ) AS \"on_time!\"\n        FROM (\n            SELECT brand_id, paid_marked_at, payment_due,\n                   row_number() OVER (PARTITION BY brand_id ORDER BY paid_marked_at DESC) AS n\n            FROM deals\n            WHERE brand_id = ANY($1) AND paid_marked_at IS NOT NULL\n        ) recent\n        WHERE n <= $2\n        GROUP BY brand_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "brand_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "brand_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "paid!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "on_time!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "e6f65371827585f42c25955d1a993a535dfdda1ea4a0d6e8b964c6812fd5c52c"
+}

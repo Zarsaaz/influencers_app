@@ -5,6 +5,7 @@ use axum::extract::{Path, State};
 use domain::Role;
 use domain::discovery::{CreatorSearch, CreatorSort};
 use domain::realness::{Band, Realness, ReasonKey, Tone};
+use domain::review::Rating;
 use integrations::instagram::is_valid_username;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -145,6 +146,8 @@ pub struct CreatorCard {
     pub recent_thumbnails: Vec<CardThumbnail>,
     /// Ranked higher by an active Creator Pass (only with `sort=realness`).
     pub boosted: bool,
+    /// Stars from the brands they worked with.
+    pub rating: Rating,
 }
 
 impl CreatorCard {
@@ -186,6 +189,7 @@ impl CreatorCard {
             top_reasons: top_reasons.into_iter().take(2).collect(),
             recent_thumbnails,
             boosted: boost_applies && row.has_creator_pass,
+            rating: Rating::from_totals(row.rating_count, row.rating_sum),
         }
     }
 }
@@ -347,6 +351,8 @@ pub struct CreatorProfile {
     #[serde(with = "time::serde::rfc3339")]
     #[schema(value_type = String, format = DateTime)]
     pub member_since: OffsetDateTime,
+    /// Stars from the brands they worked with.
+    pub rating: Rating,
 }
 
 /// Parses a stored breakdown; `None` (logged) if it no longer matches the shape.
@@ -412,5 +418,6 @@ pub async fn get_creator(
         }),
         recent_media,
         member_since: row.member_since,
+        rating: Rating::from_totals(row.rating_count, row.rating_sum),
     }))
 }

@@ -28,6 +28,7 @@ pub const DOCS_UI_PATH: &str = "/api/docs";
         (name = "me", description = "The signed-in account"),
         (name = "instagram", description = "Creator sign-in with Instagram (OAuth redirects)"),
         (name = "creators", description = "Creator discovery (brands) and public creator profiles"),
+        (name = "brands", description = "Brand profiles with their track record (signed-in users)"),
         (name = "options", description = "Niches, cities, industries, products and deliverable kinds"),
         (name = "billing", description = "Sparks, passes, checkout, orders and the Sparks ledger"),
         (name = "deals", description = "Offers, the deal state machine and the deal chat"),

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO notifications (id, user_id, kind, title, body, link, params)\n        VALUES ($1, $2, $3, $4, $5, $6, $7)\n        ON CONFLICT (user_id, link) WHERE kind = 'new_message' AND read_at IS NULL\n        DO UPDATE SET title = EXCLUDED.title, body = EXCLUDED.body, params = EXCLUDED.params,\n                      created_at = now()\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6f2787ee5279f01b6859a2ae174ba2d3e8073bad39cbb43ac7f47c4cfbd0e03c"
+}
