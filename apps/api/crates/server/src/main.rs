@@ -80,14 +80,18 @@ enum Command {
 }
 
 async fn create_admin(config: Config, args: CreateAdminArgs) -> anyhow::Result<()> {
+    let redis = server::state::connect_redis(&config.redis_url)?;
+    let sessions = server::auth::SessionStore::new(redis);
     let db = server::connect_and_migrate(&config).await?;
-    let outcome = server::admin::create_admin(&db, &args.email, &args.password).await;
+    let outcome =
+        server::admin::create_admin_and_revoke(&db, &sessions, &args.email, &args.password).await;
     db.close().await;
     let message = match outcome? {
-        CreateAdminOutcome::Created(id) => format!("Admin created (id {id})."),
-        CreateAdminOutcome::Updated(id) => {
+        (CreateAdminOutcome::Created(id), _) => format!("Admin created (id {id})."),
+        (CreateAdminOutcome::Updated(id), revoked) => {
             format!(
-                "Admin already existed (id {id}): password reset, email verified, account active."
+                "Admin already existed (id {id}): password reset, email verified, account active; \
+                 {revoked} old session(s) signed out."
             )
         }
     };

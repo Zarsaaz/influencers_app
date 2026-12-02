@@ -14,6 +14,7 @@ pub mod extract;
 pub mod instagram;
 pub mod jobs;
 pub mod middleware;
+pub mod moderation;
 pub mod openapi;
 pub mod pagination;
 pub mod rate_limit;

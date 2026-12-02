@@ -199,6 +199,84 @@ pub struct SeedNotification<'a> {
     pub created_at: OffsetDateTime,
 }
 
+/// Fills `params` on deal-room and order notifications stored without them (rows from
+/// before notifications carried params), from their deal or order, so the web app can
+/// show them in Roman Urdu. Returns how many rows changed.
+pub async fn backfill_notification_params<'e>(db: impl PgExecutor<'e>) -> Result<u64, sqlx::Error> {
+    let deals = sqlx::query!(
+        r#"
+        WITH linked AS (
+            SELECT n.id AS notification_id,
+                   jsonb_strip_nulls(jsonb_build_object(
+                       'deal_title', d.title,
+                       'other_party', CASE WHEN n.user_id = d.brand_id
+                                          THEN COALESCE(cp.display_name, i.username::text)
+                                          ELSE bp.brand_name END,
+                       'amount_paisa', d.amount_paisa,
+                       'compensation', d.compensation,
+                       'date', CASE
+                           WHEN n.kind = 'offer_received'
+                               THEN ((d.expires_at AT TIME ZONE 'Asia/Karachi')::date)::text
+                           WHEN n.kind IN ('deliverable_approved', 'payment_late',
+                                           'payment_reminder_sent')
+                               THEN d.payment_due::text
+                       END,
+                       'text', CASE n.kind
+                           WHEN 'offer_declined' THEN d.decline_reason
+                           WHEN 'deal_cancelled' THEN d.cancel_reason
+                           WHEN 'deal_disputed' THEN d.dispute_reason
+                           WHEN 'revision_requested' THEN d.revision_note
+                           WHEN 'new_message' THEN CASE
+                               WHEN starts_with(n.body, d.title || ': ')
+                                   THEN substr(n.body, char_length(d.title) + 3)
+                           END
+                       END,
+                       'reference', CASE WHEN n.kind = 'payment_marked'
+                                         THEN d.payment_reference END,
+                       'campaign_title', CASE WHEN n.kind = 'offer_received' THEN c.title END
+                   )) AS params
+            FROM notifications n
+            JOIN deals d ON d.id::text = split_part(n.link, '/', 4)
+            LEFT JOIN brand_profiles bp ON bp.user_id = d.brand_id
+            LEFT JOIN creator_profiles cp ON cp.user_id = d.creator_id
+            LEFT JOIN instagram_accounts i ON i.user_id = d.creator_id
+            LEFT JOIN campaigns c ON c.id = d.campaign_id
+            WHERE n.params IS NULL
+              AND n.link ~ '^/(brand|creator)/deals/[0-9a-f-]{36}$'
+              AND n.user_id IN (d.brand_id, d.creator_id)
+        )
+        UPDATE notifications n SET params = linked.params
+        FROM linked
+        WHERE n.id = linked.notification_id
+        "#,
+    )
+    .execute(db)
+    .await?;
+    Ok(deals.rows_affected())
+}
+
+/// [`backfill_notification_params`] for `order_paid` notifications (amount and product
+/// from the order they link to).
+pub async fn backfill_order_notification_params<'e>(
+    db: impl PgExecutor<'e>,
+) -> Result<u64, sqlx::Error> {
+    let orders = sqlx::query!(
+        r#"
+        UPDATE notifications n
+        SET params = jsonb_build_object('amount_paisa', o.amount_paisa, 'product', o.product)
+        FROM orders o
+        WHERE n.params IS NULL
+          AND n.kind = 'order_paid'
+          AND n.link ~ '^/(brand|creator)/billing\?order=[0-9a-f-]{36}$'
+          AND o.id::text = split_part(n.link, '=', 2)
+          AND o.user_id = n.user_id
+        "#,
+    )
+    .execute(db)
+    .await?;
+    Ok(orders.rows_affected())
+}
+
 pub async fn insert_notification<'e>(
     db: impl PgExecutor<'e>,
     notification: &SeedNotification<'_>,
@@ -320,6 +398,7 @@ pub struct SeedCampaign<'a> {
     pub city: Option<&'a str>,
     pub compensation: &'a str,
     pub budget_per_creator_paisa: Option<i64>,
+    pub product_details: Option<&'a str>,
     pub deliverables: serde_json::Value,
     pub deadline: Date,
     pub status: &'a str,
@@ -335,8 +414,8 @@ pub async fn insert_campaign<'e>(
         r#"
         INSERT INTO campaigns (id, brand_id, title, description, niche, city, compensation,
                                budget_per_creator_paisa, deliverables, deadline, status,
-                               created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                               created_at, updated_at, product_details)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
         "#,
         campaign.id,
         campaign.brand_id,
@@ -351,10 +430,31 @@ pub async fn insert_campaign<'e>(
         campaign.status,
         campaign.created_at,
         campaign.updated_at,
+        campaign.product_details,
     )
     .execute(db)
     .await
     .map(drop)
+}
+
+/// Sets a demo campaign's `product_details` if it still holds the migration's
+/// placeholder (its description). `true` when it changed.
+pub async fn replace_placeholder_product<'e>(
+    db: impl PgExecutor<'e>,
+    id: Uuid,
+    details: &str,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query!(
+        r#"
+        UPDATE campaigns SET product_details = $2
+        WHERE id = $1 AND compensation <> 'paid' AND product_details = left(description, 500)
+        "#,
+        id,
+        details,
+    )
+    .execute(db)
+    .await?;
+    Ok(result.rows_affected() == 1)
 }
 
 /// A back-dated demo application (not `converted`: that goes through the offer path).
@@ -393,4 +493,99 @@ pub async fn insert_application<'e>(
     .fetch_optional(db)
     .await?;
     Ok(inserted.is_some())
+}
+
+/// A demo report in any status (closed ones carry their resolver).
+#[derive(Debug, Clone)]
+pub struct SeedUserReport<'a> {
+    pub id: Uuid,
+    pub reporter_id: Uuid,
+    pub target_user_id: Uuid,
+    pub deal_id: Option<Uuid>,
+    pub reason: &'a str,
+    pub details: &'a str,
+    pub status: &'a str,
+    pub resolution_note: Option<&'a str>,
+    pub resolved_by: Option<Uuid>,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+}
+
+/// A demo report by its natural key (reporter, target, details).
+pub async fn find_report<'e>(
+    db: impl PgExecutor<'e>,
+    reporter_id: Uuid,
+    target_user_id: Uuid,
+    details: &str,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT id FROM reports
+        WHERE reporter_id = $1 AND target_user_id = $2 AND details = $3
+        "#,
+        reporter_id,
+        target_user_id,
+        details,
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// Inserts a demo report. `false` when an open report with the same key already exists
+/// (one filed by hand while testing).
+pub async fn insert_report<'e>(
+    db: impl PgExecutor<'e>,
+    report: &SeedUserReport<'_>,
+) -> Result<bool, sqlx::Error> {
+    let inserted = sqlx::query_scalar!(
+        r#"
+        INSERT INTO reports (id, reporter_id, target_user_id, deal_id, reason, details, status,
+                             resolution_note, resolved_by, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        ON CONFLICT (reporter_id, target_user_id, deal_id) WHERE status = 'open' DO NOTHING
+        RETURNING id
+        "#,
+        report.id,
+        report.reporter_id,
+        report.target_user_id,
+        report.deal_id,
+        report.reason,
+        report.details,
+        report.status,
+        report.resolution_note,
+        report.resolved_by,
+        report.created_at,
+        report.updated_at,
+    )
+    .fetch_optional(db)
+    .await?;
+    Ok(inserted.is_some())
+}
+
+/// A back-dated audit entry (what the seeded action would have written then).
+pub async fn insert_audit<'e>(
+    db: impl PgExecutor<'e>,
+    actor_id: Option<Uuid>,
+    action: &str,
+    target: (&str, Uuid),
+    meta: &serde_json::Value,
+    at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        INSERT INTO audit_log (id, actor_id, action, target_type, target_id, meta, created_at,
+                               updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+        "#,
+        Uuid::now_v7(),
+        actor_id,
+        action,
+        target.0,
+        target.1,
+        meta,
+        at,
+    )
+    .execute(db)
+    .await
+    .map(drop)
 }

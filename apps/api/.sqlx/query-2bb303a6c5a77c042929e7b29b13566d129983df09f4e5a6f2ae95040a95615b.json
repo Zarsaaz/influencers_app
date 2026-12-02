@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO campaigns (id, brand_id, title, description, niche, city, compensation,\n                               budget_per_creator_paisa, deliverables, deadline, status,\n                               product_details)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'open', $11)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Jsonb",
+        "Date",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2bb303a6c5a77c042929e7b29b13566d129983df09f4e5a6f2ae95040a95615b"
+}

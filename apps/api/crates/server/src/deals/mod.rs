@@ -27,6 +27,7 @@ use std::fmt::Write as _;
 use anyhow::Context as _;
 use domain::calendar::{display_date, display_karachi_date, karachi_date};
 use domain::deal::{self, Actor, DealAction, DealStatus, PaysOnTime, PostLink, Transition};
+use domain::moderation::{DisputeOutcome, DisputeResolution};
 use domain::offer::{Compensation, Offer};
 use domain::review::NewReview;
 use domain::{Email, Paisa, ValidationErrors};
@@ -295,6 +296,8 @@ pub struct ActionFields {
     /// What verification found for `post` (filled in by [`perform`], not the body).
     pub post_metrics: Option<PostMetrics>,
     pub payment_reference: Option<String>,
+    /// An admin's note when closing a dispute (shown to both parties).
+    pub resolution_note: Option<String>,
 }
 
 impl ActionFields {
@@ -643,9 +646,35 @@ fn notes_for(action: DealAction, ctx: &NoteContext<'_>, fields: &ActionFields) -
         | DealAction::MarkPaid
         | DealAction::ConfirmPayment
         | DealAction::Dispute => delivery_notes(action, ctx, fields),
-        // Admin resolutions (C8) notify from the admin API.
-        DealAction::ResolveCompleted | DealAction::ResolveCancelled => Vec::new(),
+        DealAction::ResolveCompleted | DealAction::ResolveCancelled => {
+            resolution_notes(action, title, fields.resolution_note.as_deref())
+        }
     }
+}
+
+/// Both parties hear how an admin closed their dispute.
+fn resolution_notes(action: DealAction, title: &str, note: Option<&str>) -> Vec<Note> {
+    let (kind, heading, outcome) = if action == DealAction::ResolveCompleted {
+        (
+            "dispute_resolved_completed",
+            "Dispute resolved: deal completed",
+            "closed it as completed",
+        )
+    } else {
+        (
+            "dispute_resolved_cancelled",
+            "Dispute resolved: deal cancelled",
+            "closed it as cancelled",
+        )
+    };
+    let mut body = format!("Our team reviewed the dispute on \"{title}\" and {outcome}.");
+    if let Some(note) = note {
+        let _ = write!(body, " Note: {note}");
+    }
+    [DealSide::Brand, DealSide::Creator]
+        .into_iter()
+        .map(|to| Note::new(to, kind, heading.to_owned(), body.clone()))
+        .collect()
 }
 
 /// The notifications of the delivery, payment and dispute actions.
@@ -826,8 +855,9 @@ fn action_params(
         compensation: Some(compensation),
         date: (action == DealAction::Approve).then(|| deal.payment_due.to_string()),
         text: fields
-            .decline_reason
+            .resolution_note
             .clone()
+            .or_else(|| fields.decline_reason.clone())
             .or_else(|| fields.cancel_reason.clone())
             .or_else(|| fields.revision_note.clone())
             .or_else(|| fields.dispute_reason.clone()),
@@ -918,14 +948,85 @@ fn deal_emails(
                 emails::deal_completed(ctx, &to_creator, &creator_room)
             });
         }
+        DealAction::ResolveCompleted | DealAction::ResolveCancelled => {
+            let completed = action == DealAction::ResolveCompleted;
+            let note = fields.resolution_note.as_deref().unwrap_or_default();
+            outbox.push(state, brand, "dispute_resolved", |ctx| {
+                emails::dispute_resolved(ctx, &to_brand, completed, note, &brand_room)
+            });
+            outbox.push(state, creator, "dispute_resolved", |ctx| {
+                emails::dispute_resolved(ctx, &to_creator, completed, note, &creator_room)
+            });
+        }
         // No email: the other side gets an in-app notification (SPEC §11 lists none).
-        DealAction::Withdraw
-        | DealAction::Cancel
-        | DealAction::Dispute
-        | DealAction::ResolveCompleted
-        | DealAction::ResolveCancelled => {}
+        DealAction::Withdraw | DealAction::Cancel | DealAction::Dispute => {}
     }
     outbox
+}
+
+// ---------------------------------------------------------------- admin
+
+/// Closes a disputed deal for an admin (SPEC §4 "admin resolve"): `completed` (reviews
+/// open) or `cancelled` (the note becomes the cancel reason, cut to 500 characters).
+/// No Spark changes. Writes the audit entry and notifies both parties in the same
+/// transaction; parties with a verified email also get an email after the commit.
+///
+/// 404 for an unknown deal; 409 `invalid_state` unless it is `disputed`.
+pub async fn resolve_dispute(
+    state: &AppState,
+    admin: &AuthUser,
+    deal_id: Uuid,
+    resolution: &DisputeResolution,
+) -> Result<(), AppError> {
+    let mut tx = state.db.begin().await?;
+    let deal = repo::deals::lock_unscoped(&mut tx, deal_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let status = DealStatus::parse(&deal.status)
+        .with_context(|| format!("deal {} has unknown status {}", deal.id, deal.status))?;
+    let transition =
+        deal::transition(status, resolution.outcome.action(), Actor::Admin).map_err(|error| {
+            tracing::info!(deal_id = %deal.id, %error, "dispute resolution refused");
+            AppError::from(error)
+        })?;
+    let fields = ActionFields {
+        cancel_reason: (resolution.outcome == DisputeOutcome::Cancelled)
+            .then(|| truncate(&resolution.note, deal::CANCEL_REASON_MAX_LEN)),
+        resolution_note: Some(resolution.note.clone()),
+        ..ActionFields::default()
+    };
+    apply(&mut tx, &deal, &transition, &fields).await?;
+    repo::audit::record(
+        &mut *tx,
+        Some(admin.id),
+        "deal.resolve",
+        Some(("deal", deal.id)),
+        &serde_json::json!({
+            "from": transition.from.as_str(),
+            "status": transition.to.as_str(),
+            "note": resolution.note,
+        }),
+    )
+    .await?;
+    let outbox = notify(state, &mut tx, &deal, &transition, &fields, None).await?;
+    tx.commit().await?;
+    tracing::info!(
+        deal_id = %deal.id,
+        to = transition.to.as_str(),
+        "dispute resolved by an admin"
+    );
+    outbox.send(state);
+    Ok(())
+}
+
+/// Any deal as an admin sees it (no participant check), or 404.
+pub async fn load_admin_view(db: &PgPool, deal_id: Uuid) -> Result<Deal, AppError> {
+    let row = repo::deals::find_view_unscoped(db, deal_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let pays_on_time = pays_on_time(db, row.brand_id).await?;
+    let reviews = repo::reviews::for_deal(db, row.id).await?;
+    Deal::build_for_admin(row, pays_on_time, reviews, OffsetDateTime::now_utc())
 }
 
 // ---------------------------------------------------------------- reviews
@@ -1377,7 +1478,6 @@ mod tests {
                 (DealSide::Creator, "deal_completed")
             ]
         );
-        assert!(notes(DealAction::ResolveCompleted).is_empty());
 
         // Barter wording: the product instead of a payment.
         let barter = ctx(Compensation::Barter, None);
@@ -1404,6 +1504,31 @@ mod tests {
         );
         assert_eq!(by_brand[0].to, DealSide::Creator);
         assert_eq!(by_brand[0].kind, "deal_disputed");
+    }
+
+    #[test]
+    fn admin_resolutions_notify_both_sides() {
+        let paid = ctx(Compensation::Paid, None);
+        let fields = ActionFields {
+            resolution_note: Some("Post restored.".into()),
+            ..ActionFields::default()
+        };
+        let resolved = notes_for(DealAction::ResolveCompleted, &paid, &fields);
+        assert_eq!(
+            resolved.iter().map(|n| (n.to, n.kind)).collect::<Vec<_>>(),
+            [
+                (DealSide::Brand, "dispute_resolved_completed"),
+                (DealSide::Creator, "dispute_resolved_completed")
+            ]
+        );
+        assert!(
+            resolved[0]
+                .body
+                .contains("closed it as completed. Note: Post restored.")
+        );
+        let cancelled = notes_for(DealAction::ResolveCancelled, &paid, &fields);
+        assert_eq!(cancelled[1].kind, "dispute_resolved_cancelled");
+        assert_eq!(cancelled[1].title, "Dispute resolved: deal cancelled");
     }
 
     #[test]

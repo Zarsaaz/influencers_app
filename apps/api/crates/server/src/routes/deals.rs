@@ -201,7 +201,7 @@ pub struct DealsQuery {
 }
 
 /// Parses `a,b,c` into status names (all known).
-fn parse_statuses(raw: Option<&str>) -> Result<Vec<String>, String> {
+pub(crate) fn parse_statuses(raw: Option<&str>) -> Result<Vec<String>, String> {
     let mut statuses = Vec::new();
     for part in raw.unwrap_or_default().split(',') {
         let part = part.trim().to_ascii_lowercase();

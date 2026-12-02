@@ -6,8 +6,9 @@
 //! - [`CampaignInput::validate`]: `POST /campaigns`. `title` 3-120 (single line),
 //!   `description` 1-4000 (multi-line), `niche` (and optional `city`) from the catalog,
 //!   `compensation` like offers with `budget_per_creator_paisa` (1 to 10,000,000) for
-//!   the paid kinds and none for barter, `deliverables` exactly like offers, `deadline`
-//!   from tomorrow (Asia/Karachi) up to 180 days ahead.
+//!   the paid kinds and none for barter, `product_details` (multi-line, ≤500) required
+//!   for barter and paid + product and refused for paid (like offers), `deliverables`
+//!   exactly like offers, `deadline` from tomorrow (Asia/Karachi) up to 180 days ahead.
 //! - [`CampaignPatch::apply`]: `PATCH /campaigns/{id}`, the same rules per field plus
 //!   `status open|closed`. Content can change only while the campaign is (or is being
 //!   re-) opened; reopening needs a deadline that has not passed.
@@ -92,6 +93,7 @@ pub struct CampaignInput {
     pub city: Option<String>,
     pub compensation: Option<String>,
     pub budget_per_creator_paisa: Option<i64>,
+    pub product_details: Option<String>,
     pub deliverables: Option<Vec<DeliverableInput>>,
     pub deadline: Option<String>,
 }
@@ -108,6 +110,8 @@ pub struct CampaignFields {
     pub compensation: Compensation,
     /// Set exactly when the compensation includes cash.
     pub budget: Option<Paisa>,
+    /// What creators get; set exactly when the compensation includes a product.
+    pub product_details: Option<String>,
     pub deliverables: Vec<Deliverable>,
     pub deadline: Date,
 }
@@ -138,6 +142,14 @@ impl CampaignInput {
             ),
             None => None,
         };
+        let product_details = match compensation {
+            Some(compensation) => take(
+                e,
+                "product_details",
+                parse_product(compensation, self.product_details.as_deref()),
+            ),
+            None => None,
+        };
         let deadline = take(
             e,
             "deadline",
@@ -145,22 +157,14 @@ impl CampaignInput {
         );
         let deliverables = parse_deliverables(self.deliverables, &mut errors);
         match (
-            title,
-            description,
-            niche,
-            city,
-            compensation,
-            budget,
+            (title, description, niche, city),
+            (compensation, budget, product_details),
             deliverables,
             deadline,
         ) {
             (
-                Some(title),
-                Some(description),
-                Some(niche),
-                Some(city),
-                Some(compensation),
-                Some(budget),
+                (Some(title), Some(description), Some(niche), Some(city)),
+                (Some(compensation), Some(budget), Some(product_details)),
                 Some(deliverables),
                 Some(deadline),
             ) if errors.is_empty() => Ok(CampaignFields {
@@ -170,6 +174,7 @@ impl CampaignInput {
                 city,
                 compensation,
                 budget,
+                product_details,
                 deliverables,
                 deadline,
             }),
@@ -179,8 +184,8 @@ impl CampaignInput {
 }
 
 /// `PATCH /campaigns/{id}` as received: a missing field keeps its value; `null` clears
-/// `city` (any city) and `budget_per_creator_paisa` (barter only) and is an error for
-/// the required fields.
+/// `city` (any city), `budget_per_creator_paisa` (barter only) and `product_details`
+/// (paid only) and is an error for the required fields.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CampaignPatch {
     pub title: Patch<String>,
@@ -189,6 +194,7 @@ pub struct CampaignPatch {
     pub city: Patch<String>,
     pub compensation: Patch<String>,
     pub budget_per_creator_paisa: Patch<i64>,
+    pub product_details: Patch<String>,
     pub deliverables: Patch<Vec<DeliverableInput>>,
     pub deadline: Patch<String>,
     pub status: Patch<String>,
@@ -221,7 +227,8 @@ impl CampaignPatch {
     /// current Asia/Karachi date.
     ///
     /// Switching `compensation` to `barter` drops the budget; switching to a paid kind
-    /// needs a budget (sent now or already stored). A new `deadline` follows the create
+    /// needs a budget (sent now or already stored). Likewise switching to `paid` drops
+    /// the product details, and a kind with a product needs them. A new `deadline` follows the create
     /// rules; reopening keeps the stored deadline only if it has not passed.
     pub fn apply(
         self,
@@ -252,27 +259,8 @@ impl CampaignPatch {
             &current.compensation,
             parse_compensation,
         );
-        let budget = match self.budget_per_creator_paisa {
-            Patch::Set(paisa) => take(
-                e,
-                "budget_per_creator_paisa",
-                parse_budget(compensation, Some(paisa)),
-            )
-            .flatten(),
-            Patch::Clear => take(
-                e,
-                "budget_per_creator_paisa",
-                parse_budget(compensation, None),
-            )
-            .flatten(),
-            Patch::Keep if compensation.has_cash() => {
-                if current.budget.is_none() {
-                    e.push("budget_per_creator_paisa", "Enter the budget per creator.");
-                }
-                current.budget
-            }
-            Patch::Keep => None,
-        };
+        let budget = patched_budget(e, &self.budget_per_creator_paisa, compensation, current);
+        let product_details = patched_product(e, self.product_details, compensation, current);
         let deliverables = match self.deliverables {
             Patch::Keep => current.deliverables.clone(),
             Patch::Clear => parse_deliverables(None, e).unwrap_or_default(),
@@ -309,6 +297,7 @@ impl CampaignPatch {
             city,
             compensation,
             budget,
+            product_details,
             deliverables,
             deadline,
         };
@@ -322,6 +311,50 @@ impl CampaignPatch {
             content_changed,
             reopened,
         })
+    }
+}
+
+/// The budget after a patch: kept, replaced or cleared, following `compensation`
+/// (a kind with cash needs one; barter has none).
+fn patched_budget(
+    errors: &mut ValidationErrors,
+    patch: &Patch<i64>,
+    compensation: Compensation,
+    current: &CampaignFields,
+) -> Option<Paisa> {
+    const FIELD: &str = "budget_per_creator_paisa";
+    match *patch {
+        Patch::Set(paisa) => take(errors, FIELD, parse_budget(compensation, Some(paisa))).flatten(),
+        Patch::Clear => take(errors, FIELD, parse_budget(compensation, None)).flatten(),
+        Patch::Keep if compensation.has_cash() => {
+            if current.budget.is_none() {
+                errors.push(FIELD, "Enter the budget per creator.");
+            }
+            current.budget
+        }
+        Patch::Keep => None,
+    }
+}
+
+/// The product details after a patch, following `compensation` like the budget
+/// (barter and paid + product need them; paid has none).
+fn patched_product(
+    errors: &mut ValidationErrors,
+    patch: Patch<String>,
+    compensation: Compensation,
+    current: &CampaignFields,
+) -> Option<String> {
+    const FIELD: &str = "product_details";
+    match patch {
+        Patch::Set(raw) => take(errors, FIELD, parse_product(compensation, Some(&raw))).flatten(),
+        Patch::Clear => take(errors, FIELD, parse_product(compensation, None)).flatten(),
+        Patch::Keep if compensation.has_product() => {
+            if current.product_details.is_none() {
+                errors.push(FIELD, PRODUCT_MISSING);
+            }
+            current.product_details.clone()
+        }
+        Patch::Keep => None,
     }
 }
 
@@ -405,6 +438,28 @@ fn parse_budget(compensation: Compensation, raw: Option<i64>) -> Result<Option<P
                 Ok(Some(budget))
             }
         }
+    }
+}
+
+const PRODUCT_MISSING: &str = "Describe the product creators get.";
+
+/// `product_details`: required (multi-line, at most 500 characters) when the
+/// compensation includes a product, refused for `paid`.
+fn parse_product(compensation: Compensation, raw: Option<&str>) -> Result<Option<String>, String> {
+    let details = raw.map(normalize_multi_line).transpose()?.flatten();
+    match (compensation.has_product(), details) {
+        (false, None) => Ok(None),
+        (false, Some(_)) => {
+            Err("Only barter and paid + product campaigns include a product.".to_owned())
+        }
+        (true, None) => Err(PRODUCT_MISSING.to_owned()),
+        (true, Some(details)) if details.chars().count() > offer::PRODUCT_DETAILS_MAX_LEN => {
+            Err(format!(
+                "Must be at most {} characters.",
+                offer::PRODUCT_DETAILS_MAX_LEN
+            ))
+        }
+        (true, Some(details)) => Ok(Some(details)),
     }
 }
 
@@ -746,6 +801,7 @@ mod tests {
             city: Some("LAHORE".into()),
             compensation: Some("paid".into()),
             budget_per_creator_paisa: Some(2_000_000),
+            product_details: None,
             deliverables: Some(vec![DeliverableInput {
                 kind: Some("reel".into()),
                 count: Some(1),
@@ -795,12 +851,17 @@ mod tests {
             city: Some("  ".into()),
             compensation: Some("barter".into()),
             budget_per_creator_paisa: None,
+            product_details: Some("  A shawl \r\n\r\n\r\nworth Rs 6,000 ".into()),
             ..valid()
         }
         .validate(TODAY)
         .unwrap();
         assert_eq!(campaign.city, None);
         assert_eq!(campaign.budget, None);
+        assert_eq!(
+            campaign.product_details.as_deref(),
+            Some("A shawl\n\nworth Rs 6,000")
+        );
         let errors = CampaignInput {
             compensation: Some("barter".into()),
             ..valid()
@@ -811,6 +872,72 @@ mod tests {
             errors.message_for("budget_per_creator_paisa"),
             Some("Barter campaigns have no cash budget.")
         );
+        assert_eq!(
+            errors.message_for("product_details"),
+            Some("Describe the product creators get.")
+        );
+    }
+
+    #[test]
+    fn product_details_follow_the_compensation() {
+        // Paid campaigns have no product.
+        let errors = CampaignInput {
+            product_details: Some("A shawl".into()),
+            ..valid()
+        }
+        .validate(TODAY)
+        .unwrap_err();
+        assert_eq!(
+            errors.message_for("product_details"),
+            Some("Only barter and paid + product campaigns include a product.")
+        );
+        let both = CampaignInput {
+            compensation: Some("paid_plus_product".into()),
+            product_details: Some("Two lawn suits".into()),
+            ..valid()
+        }
+        .validate(TODAY)
+        .unwrap();
+        assert_eq!(both.product_details.as_deref(), Some("Two lawn suits"));
+        let errors = CampaignInput {
+            compensation: Some("paid_plus_product".into()),
+            product_details: Some("x".repeat(501)),
+            ..valid()
+        }
+        .validate(TODAY)
+        .unwrap_err();
+        assert_eq!(
+            errors.message_for("product_details"),
+            Some("Must be at most 500 characters.")
+        );
+
+        // Patches: clearing needs a paid campaign; switching to paid drops it.
+        let errors = invalid(
+            CampaignPatch {
+                product_details: Patch::Clear,
+                ..CampaignPatch::default()
+            }
+            .apply(&both, CampaignStatus::Open, TODAY),
+        );
+        assert!(errors.message_for("product_details").is_some());
+        let paid = CampaignPatch {
+            compensation: Patch::Set("paid".into()),
+            ..CampaignPatch::default()
+        }
+        .apply(&both, CampaignStatus::Open, TODAY)
+        .unwrap();
+        assert_eq!(paid.fields.product_details, None);
+        let changed = CampaignPatch {
+            product_details: Patch::Set(" One lawn suit ".into()),
+            ..CampaignPatch::default()
+        }
+        .apply(&both, CampaignStatus::Open, TODAY)
+        .unwrap();
+        assert_eq!(
+            changed.fields.product_details.as_deref(),
+            Some("One lawn suit")
+        );
+        assert!(changed.content_changed);
     }
 
     #[test]
@@ -839,6 +966,7 @@ mod tests {
             city: Some("london".into()),
             compensation: Some("paid_plus_product".into()),
             budget_per_creator_paisa: Some(10_000_001),
+            product_details: Some("A lawn suit".into()),
             deliverables: Some(vec![DeliverableInput {
                 kind: Some("tweet".into()),
                 count: Some(11),
@@ -968,9 +1096,18 @@ mod tests {
     #[test]
     fn compensation_changes_carry_the_budget_rules() {
         let current = fields();
-        // Paid -> barter drops the budget.
+        // Paid -> barter drops the budget (and needs the product).
+        let errors = invalid(
+            CampaignPatch {
+                compensation: Patch::Set("barter".into()),
+                ..CampaignPatch::default()
+            }
+            .apply(&current, CampaignStatus::Open, TODAY),
+        );
+        assert!(errors.message_for("product_details").is_some());
         let barter = CampaignPatch {
             compensation: Patch::Set("barter".into()),
+            product_details: Patch::Set("A shawl".into()),
             ..CampaignPatch::default()
         }
         .apply(&current, CampaignStatus::Open, TODAY)

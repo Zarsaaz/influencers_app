@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE notifications n\n        SET params = jsonb_build_object('amount_paisa', o.amount_paisa, 'product', o.product)\n        FROM orders o\n        WHERE n.params IS NULL\n          AND n.kind = 'order_paid'\n          AND n.link ~ '^/(brand|creator)/billing\\?order=[0-9a-f-]{36}$'\n          AND o.id::text = split_part(n.link, '=', 2)\n          AND o.user_id = n.user_id\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "6a37d3d2185d5c8328bfa949f2a2e89a51eb3d1bae4241c416076b3746a5b41c"
+}

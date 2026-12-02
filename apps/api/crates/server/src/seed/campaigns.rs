@@ -50,6 +50,8 @@ pub struct DemoCampaign {
     pub city: Option<&'static str>,
     pub compensation: Compensation,
     pub budget_paisa: Option<i64>,
+    /// What creators get (barter and paid + product).
+    pub product_details: Option<&'static str>,
     pub deliverables: &'static [(DeliverableKind, u8, Option<&'static str>)],
     pub status: CampaignStatus,
     pub posted_days_ago: i64,
@@ -90,6 +92,7 @@ pub const DEMO_CAMPAIGNS: [DemoCampaign; 4] = [
         city: Some("lahore"),
         compensation: Compensation::Paid,
         budget_paisa: Some(2_000_000),
+        product_details: None,
         deliverables: &[
             (DeliverableKind::Reel, 1, Some("30 to 45 seconds")),
             (DeliverableKind::Story, 2, None),
@@ -141,6 +144,9 @@ pub const DEMO_CAMPAIGNS: [DemoCampaign; 4] = [
         city: None,
         compensation: Compensation::PaidPlusProduct,
         budget_paisa: Some(1_500_000),
+        product_details: Some(
+            "One unstitched three-piece lawn suit from the new print (worth Rs 8,500), yours to keep.",
+        ),
         deliverables: &[(DeliverableKind::Reel, 1, None)],
         status: CampaignStatus::Open,
         posted_days_ago: 2,
@@ -176,6 +182,7 @@ pub const DEMO_CAMPAIGNS: [DemoCampaign; 4] = [
         city: Some("karachi"),
         compensation: Compensation::Barter,
         budget_paisa: None,
+        product_details: Some("Two festive suits from the Eid range (worth Rs 18,000 together)."),
         deliverables: &[(DeliverableKind::Carousel, 1, Some("At least 5 photos"))],
         status: CampaignStatus::Closed,
         posted_days_ago: 6,
@@ -204,6 +211,7 @@ pub const DEMO_CAMPAIGNS: [DemoCampaign; 4] = [
         city: None,
         compensation: Compensation::Barter,
         budget_paisa: None,
+        product_details: Some("One embroidered kurta in your size (worth Rs 5,500)."),
         deliverables: &[
             (DeliverableKind::Carousel, 1, None),
             (DeliverableKind::Story, 1, None),
@@ -262,7 +270,14 @@ pub async fn seed(
     for demo in &DEMO_CAMPAIGNS {
         let (id, created) =
             match repo::seed::find_campaign(&mut *conn, brand.user_id, demo.title).await? {
-                Some(id) => (id, false),
+                Some(id) => {
+                    // Campaigns seeded before `product_details` existed got their
+                    // description as a placeholder (migration); give them the real text.
+                    if let Some(details) = demo.product_details {
+                        repo::seed::replace_placeholder_product(&mut *conn, id, details).await?;
+                    }
+                    (id, false)
+                }
                 None => (insert_campaign(conn, demo, brand, now).await?, true),
             };
         let mut summary = CampaignSummary {
@@ -316,6 +331,7 @@ async fn insert_campaign(
             city: demo.city,
             compensation: demo.compensation.as_str(),
             budget_per_creator_paisa: demo.budget_paisa,
+            product_details: demo.product_details,
             deliverables: serde_json::to_value(&deliverables).context("deliverables")?,
             deadline: calendar::karachi_date(now) + Duration::days(demo.deadline_days),
             status: demo.status.as_str(),
@@ -579,6 +595,7 @@ mod tests {
                 city: demo.city.map(str::to_owned),
                 compensation: Some(demo.compensation.as_str().to_owned()),
                 budget_per_creator_paisa: demo.budget_paisa,
+                product_details: demo.product_details.map(str::to_owned),
                 deliverables: Some(
                     demo.deliverables
                         .iter()

@@ -41,6 +41,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_campaigns, create_campaign))
         .routes(routes!(get_campaign, update_campaign))
         .routes(routes!(list_applications, apply))
+        .routes(routes!(get_application))
         .routes(routes!(shortlist))
         .routes(routes!(reject))
         .routes(routes!(offer_from_application))
@@ -205,6 +206,11 @@ pub struct CampaignRequest {
     #[serde(default)]
     #[schema(minimum = 1, maximum = 10_000_000, example = 2_000_000)]
     pub budget_per_creator_paisa: Option<i64>,
+    /// What creators get, up to 500 characters (line breaks kept): required for
+    /// `barter` and `paid_plus_product`, must be absent/`null` for `paid`.
+    #[serde(default)]
+    #[schema(max_length = 500, example = "One Noor Threads shawl (worth Rs 6,000).")]
+    pub product_details: Option<String>,
     /// 1-10 items, like an offer's.
     #[serde(default)]
     #[schema(required = true, value_type = Vec<DeliverableRequest>, min_items = 1, max_items = 10)]
@@ -225,6 +231,7 @@ impl From<CampaignRequest> for CampaignInput {
             city: body.city,
             compensation: body.compensation,
             budget_per_creator_paisa: body.budget_per_creator_paisa,
+            product_details: body.product_details,
             deliverables: body.deliverables.map(deliverable_inputs),
             deadline: body.deadline,
         }
@@ -302,8 +309,9 @@ pub async fn get_campaign(
 
 // ---------------------------------------------------------------- PATCH /campaigns/{id}
 
-/// Changes to a campaign: send only what changes. `null` clears `city` (any city) and
-/// `budget_per_creator_paisa` (barter only); the other fields can't be cleared.
+/// Changes to a campaign: send only what changes. `null` clears `city` (any city),
+/// `budget_per_creator_paisa` (barter only) and `product_details` (paid only); the
+/// other fields can't be cleared.
 #[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct CampaignUpdate {
     #[serde(default)]
@@ -325,6 +333,11 @@ pub struct CampaignUpdate {
     #[serde(default)]
     #[schema(value_type = Option<i64>, minimum = 1, maximum = 10_000_000)]
     pub budget_per_creator_paisa: Patch<i64>,
+    /// Switching to `paid` drops it; `barter` and `paid_plus_product` need it (sent
+    /// now or already stored). `null` clears it (paid campaigns only).
+    #[serde(default)]
+    #[schema(value_type = Option<String>, max_length = 500)]
+    pub product_details: Patch<String>,
     #[serde(default)]
     #[schema(value_type = Option<Vec<DeliverableRequest>>, min_items = 1, max_items = 10)]
     pub deliverables: Patch<Vec<DeliverableRequest>>,
@@ -348,6 +361,7 @@ impl From<CampaignUpdate> for CampaignPatch {
             city: body.city,
             compensation: body.compensation,
             budget_per_creator_paisa: body.budget_per_creator_paisa,
+            product_details: body.product_details,
             deliverables: body.deliverables.map(deliverable_inputs),
             deadline: body.deadline,
             status: body.status,
@@ -528,6 +542,41 @@ async fn decide(
     Ok(Json(
         campaigns::load_application(&state.db, id, true).await?,
     ))
+}
+
+/// One application: to the campaign's brand (with `allowed_actions`) or to the
+/// applicant (without them). Anyone else gets 404.
+#[utoipa::path(
+    get,
+    path = "/api/v1/applications/{id}",
+    tag = "campaigns",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "Application id")),
+    responses(
+        (status = 200, description = "The application", body = Application),
+        (status = 401, description = "`unauthenticated`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "`forbidden` (admins) or `account_suspended`", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "No such application, or neither the campaign's brand nor the applicant", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store unavailable", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn get_application(
+    State(state): State<AppState>,
+    DealParty(user): DealParty,
+    Path(id): Path<String>,
+) -> Result<Json<Application>, AppError> {
+    let id = path_id(&id)?;
+    let owner = user.role == Role::Brand;
+    if owner {
+        repo::applications::find_for_owner(&state.db, id, user.id)
+            .await?
+            .ok_or(AppError::NotFound)?;
+    }
+    let row = repo::applications::find_view(&state.db, id)
+        .await?
+        .filter(|row| owner || row.creator_id == user.id)
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(Application::build(row, owner)?))
 }
 
 /// Shortlist an application (the campaign's brand). Only `pending` ones; the creator

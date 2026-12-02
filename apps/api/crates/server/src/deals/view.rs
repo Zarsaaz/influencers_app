@@ -355,6 +355,21 @@ fn post_metrics_of(id: Uuid, raw: Option<serde_json::Value>) -> Option<PostMetri
 }
 
 impl Deal {
+    /// The view an admin gets: as the brand would see it, but with no
+    /// `allowed_actions` and `can_review` false (admins act through the admin API).
+    pub fn build_for_admin(
+        row: DealRow,
+        pays_on_time: PaysOnTime,
+        reviews: Vec<ReviewRow>,
+        now: OffsetDateTime,
+    ) -> Result<Self, AppError> {
+        let brand_id = row.brand_id;
+        let mut deal = Self::build(row, brand_id, pays_on_time, reviews, now)?;
+        deal.allowed_actions.clear();
+        deal.can_review = false;
+        Ok(deal)
+    }
+
     /// Builds the view for `viewer_id` (one of the deal's parties). `reviews` are the
     /// deal's reviews.
     pub fn build(

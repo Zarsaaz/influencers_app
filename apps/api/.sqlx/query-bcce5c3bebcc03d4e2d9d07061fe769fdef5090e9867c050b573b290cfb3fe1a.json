@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE users SET status = 'active', suspended_reason = NULL\n        WHERE id = $1 AND status = 'suspended'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bcce5c3bebcc03d4e2d9d07061fe769fdef5090e9867c050b573b290cfb3fe1a"
+}

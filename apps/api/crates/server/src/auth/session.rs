@@ -223,6 +223,16 @@ impl SessionStore {
         Ok(())
     }
 
+    /// Checks that the session store answers (the `create-admin` CLI asks before it
+    /// changes a password, so the revocation that follows can't silently fail).
+    pub async fn ping(&self) -> Result<(), SessionError> {
+        let mut conn = self.redis.clone();
+        let cmd = redis::cmd("PING");
+        self.run::<String>(cmd.query_async(&mut conn))
+            .await
+            .map(drop)
+    }
+
     /// Ends every session of `user_id`. Returns how many were listed.
     pub async fn revoke_all(&self, user_id: Uuid) -> Result<u64, SessionError> {
         let mut conn = self.redis.clone();

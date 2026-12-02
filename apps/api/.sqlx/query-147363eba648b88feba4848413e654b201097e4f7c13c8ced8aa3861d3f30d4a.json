@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, title, description, niche, city, compensation, budget_per_creator_paisa,\n               deliverables, deadline, status\n        FROM campaigns\n        WHERE id = $1 AND brand_id = $2\n        FOR UPDATE\n        ",
+  "query": "\n        SELECT id, title, description, niche, city, compensation, budget_per_creator_paisa,\n               product_details, deliverables, deadline, status\n        FROM campaigns\n        WHERE id = $1 AND brand_id = $2\n        FOR UPDATE\n        ",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "product_details",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "product_details"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "deliverables",
         "type_info": "Jsonb",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "deadline",
         "type_info": "Date",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -128,10 +139,11 @@
       true,
       false,
       true,
+      true,
       false,
       false,
       false
     ]
   },
-  "hash": "d9c6bd18cea20d66711a395ea744065493cb734838590914a290c3ae8d96c976"
+  "hash": "147363eba648b88feba4848413e654b201097e4f7c13c8ced8aa3861d3f30d4a"
 }

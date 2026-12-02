@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE campaigns SET product_details = $2\n        WHERE id = $1 AND compensation <> 'paid' AND product_details = left(description, 500)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7ce0f7754b4cca9367740d4d719e306164cc2527e47ed5c94b231d3fa2359a37"
+}

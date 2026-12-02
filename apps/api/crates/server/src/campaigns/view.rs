@@ -89,6 +89,10 @@ pub struct Campaign {
     /// Integer paisa per creator; `null` for barter.
     #[schema(required = true, example = 2_000_000)]
     pub budget_per_creator_paisa: Option<i64>,
+    /// What creators get (multi-line): set for `barter` and `paid_plus_product`,
+    /// `null` for `paid`.
+    #[schema(required = true, example = "One Noor Threads shawl (worth Rs 6,000).")]
+    pub product_details: Option<String>,
     pub deliverables: Vec<Deliverable>,
     /// Last day to apply (Asia/Karachi).
     #[schema(format = Date, example = "2026-12-20")]
@@ -146,6 +150,7 @@ impl Campaign {
             city: row.city,
             compensation: compensation_of(row.id, &row.compensation)?,
             budget_per_creator_paisa: row.budget_per_creator_paisa,
+            product_details: row.product_details,
             deliverables: deliverables_of(row.id, row.deliverables),
             deadline: row.deadline.to_string(),
             status,
@@ -173,6 +178,7 @@ pub fn stored_fields(row: &CampaignState) -> Result<(CampaignFields, CampaignSta
         city: row.city.clone(),
         compensation: compensation_of(row.id, &row.compensation)?,
         budget: row.budget_per_creator_paisa.map(Paisa::new),
+        product_details: row.product_details.clone(),
         deliverables: deliverables_of(row.id, row.deliverables.clone()),
         deadline: row.deadline,
     };

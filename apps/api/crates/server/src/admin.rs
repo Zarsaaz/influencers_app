@@ -1,5 +1,8 @@
 //! `server create-admin --email <e> --password <p>`: creates an admin account, or resets
 //! an existing admin's password (SPEC §1, §13). There is no public admin signup.
+//!
+//! A reset signs the admin out everywhere: [`create_admin_and_revoke`] checks that the
+//! session store answers first, then revokes every session of the reset account.
 
 use std::fmt;
 
@@ -9,7 +12,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::auth::password;
+use crate::auth::{SessionStore, password};
 use crate::repo;
 
 /// What `create_admin` did.
@@ -36,6 +39,18 @@ pub enum CreateAdminError {
     EmailInUse(Role),
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
+    /// Redis is needed to sign a reset admin out everywhere.
+    #[error(
+        "the session store (Redis at REDIS_URL) is not reachable: {0}. It is needed to sign \
+         the admin out everywhere after a password reset; start Redis and run the command again"
+    )]
+    SessionStoreUnavailable(String),
+    /// The password was reset, but the old sessions could not be revoked.
+    #[error(
+        "the password was reset, but the old sessions could not be revoked ({0}); run the \
+         command again once Redis is reachable"
+    )]
+    RevokeFailed(String),
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
 }
@@ -97,6 +112,30 @@ pub async fn create_admin(
     .await?;
     tx.commit().await?;
     Ok(outcome)
+}
+
+/// What the CLI runs: [`create_admin`], and on a reset, revoking every session of that
+/// admin (a reset is how a leaked password is replaced). The session store is checked
+/// before anything changes, so an unreachable Redis changes nothing.
+pub async fn create_admin_and_revoke(
+    db: &PgPool,
+    sessions: &SessionStore,
+    email: &str,
+    password: &str,
+) -> Result<(CreateAdminOutcome, u64), CreateAdminError> {
+    sessions
+        .ping()
+        .await
+        .map_err(|error| CreateAdminError::SessionStoreUnavailable(error.to_string()))?;
+    let outcome = create_admin(db, email, password).await?;
+    let revoked = match outcome {
+        CreateAdminOutcome::Created(_) => 0,
+        CreateAdminOutcome::Updated(id) => sessions
+            .revoke_all(id)
+            .await
+            .map_err(|error| CreateAdminError::RevokeFailed(error.to_string()))?,
+    };
+    Ok((outcome, revoked))
 }
 
 /// Parsed `create-admin` arguments.

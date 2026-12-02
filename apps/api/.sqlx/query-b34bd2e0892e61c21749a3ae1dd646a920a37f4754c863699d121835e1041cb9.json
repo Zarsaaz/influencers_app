@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) AS \"count!\"\n        FROM deals d\n        LEFT JOIN brand_profiles b ON b.user_id = d.brand_id\n        LEFT JOIN instagram_accounts i ON i.user_id = d.creator_id\n        WHERE (cardinality($1::text[]) = 0 OR d.status = ANY($1))\n          AND ($2::text IS NULL\n               OR d.title ILIKE $2 ESCAPE '\\'\n               OR b.brand_name ILIKE $2 ESCAPE '\\'\n               OR i.username::text ILIKE $2 ESCAPE '\\')\n          AND ($3::uuid IS NULL OR d.brand_id = $3 OR d.creator_id = $3)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b34bd2e0892e61c21749a3ae1dd646a920a37f4754c863699d121835e1041cb9"
+}

@@ -774,7 +774,11 @@ async fn create(
         creator,
         deal_id: id,
     };
-    for note in notifications(&recipients, &times) {
+    for mut note in notifications(&recipients, &times) {
+        // Offer notifications name the reply-by date, like the live ones.
+        if note.kind == "offer_received" {
+            note = note.with_date(domain::calendar::karachi_date(times.expires));
+        }
         repo::seed::insert_notification(&mut *conn, &note.as_row()).await?;
     }
     tracing::info!(deal_id = %id, status = demo.status.as_str(), "demo deal created");
@@ -916,6 +920,12 @@ impl Note {
     /// Adds the other party's free text (a reason or note) to the params.
     fn with_text(mut self, text: Option<&str>) -> Self {
         self.params.text = text.map(str::to_owned);
+        self
+    }
+
+    /// Adds the date the notification mentions (`YYYY-MM-DD`, Asia/Karachi).
+    fn with_date(mut self, date: time::Date) -> Self {
+        self.params.date = Some(date.to_string());
         self
     }
 }

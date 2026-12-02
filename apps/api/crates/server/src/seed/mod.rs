@@ -14,8 +14,11 @@
 //!    the converted one goes through the offer path. One creator is near the free
 //!    monthly quota.
 //! 5. The admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (via [`create_admin`]).
+//! 6. [`reports`]: an open report, a resolved and a dismissed one (closed by that
+//!    admin), with their audit entries and notifications.
 //!
-//! Steps 1-4 share one transaction. Later phases append their own step modules (more deal
+//! Steps 1-4 share one transaction, which also fills `params` on older deal and order
+//! notifications stored without them; step 6 has its own (it needs the admin). Later phases append their own step modules (more deal
 //! statuses, reviews, an open report) after `deals::seed`, taking the seeded accounts
 //! from [`SeedReport`]-style summaries and checking for their own existing rows the same
 //! way.
@@ -24,6 +27,7 @@ pub mod brands;
 pub mod campaigns;
 pub mod creators;
 pub mod deals;
+pub mod reports;
 
 use std::fmt;
 use std::io::{self, Write};
@@ -43,6 +47,7 @@ pub use brands::{BrandSummary, DEMO_BRAND_PASSWORD, DEMO_BRANDS};
 pub use campaigns::DEMO_CAMPAIGNS;
 pub use creators::{CreatorSummary, DEMO_CREATORS};
 pub use deals::DEMO_DEALS;
+pub use reports::DEMO_REPORTS;
 
 /// Used when `ADMIN_EMAIL` is unset or blank.
 pub const DEFAULT_ADMIN_EMAIL: &str = "admin@demo.pk";
@@ -144,6 +149,9 @@ pub struct SeedReport {
     pub deals: Vec<deals::DealSummary>,
     pub campaigns: Vec<campaigns::CampaignSummary>,
     pub admin: AdminSummary,
+    pub reports: Vec<reports::ReportSummary>,
+    /// Older notifications that got their `params` filled in by this run.
+    pub backfilled_notifications: u64,
 }
 
 impl SeedReport {
@@ -157,6 +165,8 @@ impl SeedReport {
                 .iter()
                 .any(|c| c.created || c.new_applications > 0)
             || self.admin.status != AdminStatus::Unchanged
+            || self.reports.iter().any(|r| r.created)
+            || self.backfilled_notifications > 0
     }
 
     /// The credentials table printed at the end of `seed-demo`.
@@ -253,8 +263,45 @@ impl SeedReport {
         writeln!(out)?;
         self.write_campaigns(out)?;
         writeln!(out)?;
+        self.write_reports(out)?;
         if !self.changed_anything() {
             writeln!(out, "Nothing to do: the demo data already exists.")?;
+        }
+        Ok(())
+    }
+
+    /// The reports part of [`write_table`](Self::write_table).
+    fn write_reports(&self, out: &mut impl Write) -> io::Result<()> {
+        writeln!(out, "Reports (admins review them at /admin/reports)")?;
+        writeln!(
+            out,
+            "  {:<20} {:<20} {:<15} {:<10} STATUS",
+            "REPORTER", "ABOUT", "REASON", "REPORT"
+        )?;
+        for report in &self.reports {
+            let state = if report.skipped {
+                "skipped"
+            } else if report.created {
+                "created"
+            } else {
+                "existed"
+            };
+            writeln!(
+                out,
+                "  {:<20} {:<20} {:<15} {:<10} {state}",
+                report.reporter,
+                report.target,
+                report.reason.as_str(),
+                report.status.as_str(),
+            )?;
+        }
+        writeln!(out)?;
+        if self.backfilled_notifications > 0 {
+            writeln!(
+                out,
+                "Filled in params on {} older notifications.\n",
+                self.backfilled_notifications
+            )?;
         }
         Ok(())
     }
@@ -303,6 +350,8 @@ pub async fn run(
     let mut brands = brands::seed(&mut tx, now).await?;
     let deals = deals::seed(&mut tx, &creators, &brands, now).await?;
     let campaigns = campaigns::seed(&mut tx, &creators, &brands, now).await?;
+    let backfilled_notifications = repo::seed::backfill_notification_params(&mut *tx).await?
+        + repo::seed::backfill_order_notification_params(&mut *tx).await?;
     // Show balances after the offers the deals took.
     for brand in &mut brands {
         brand.sparks = repo::profiles::wallet_sparks(&mut *tx, brand.user_id)
@@ -337,12 +386,32 @@ pub async fn run(
     tx.commit().await?;
 
     let admin = seed_admin(db, options).await?;
+    let admin_id = repo::users::password_account_by_email(db, &admin.email)
+        .await?
+        .map(|account| account.id)
+        .ok_or_else(|| anyhow::anyhow!("the demo admin {} is missing", admin.email))?;
+    let mut tx = db.begin().await?;
+    repo::seed::lock(&mut *tx).await?;
+    let reports = reports::seed(
+        &mut tx,
+        &reports::Accounts {
+            creators: &creators,
+            brands: &brands,
+            deals: &deals,
+            admin_id,
+        },
+        now,
+    )
+    .await?;
+    tx.commit().await?;
     tracing::info!(
         creators = created_creators,
         brands = created_brands,
         deals = created_deals,
         campaigns = created_campaigns,
         applications = created_applications,
+        reports = reports.iter().filter(|r| r.created).count(),
+        backfilled_notifications,
         "demo data seeded"
     );
     Ok(SeedReport {
@@ -351,6 +420,8 @@ pub async fn run(
         deals,
         campaigns,
         admin,
+        reports,
+        backfilled_notifications,
     })
 }
 

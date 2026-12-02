@@ -1,0 +1,180 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT u.id, u.role, u.email::text AS \"email?\", u.status, u.suspended_reason,\n               u.email_verified_at, u.last_login_at, u.created_at, u.deleted_at,\n               b.brand_name AS \"brand_name?\", b.verified_at AS \"brand_verified_at?\",\n               i.username::text AS \"username?\", c.display_name AS \"creator_display_name?\",\n               w.sparks AS \"sparks?\"\n        FROM users u\n        LEFT JOIN brand_profiles b ON b.user_id = u.id\n        LEFT JOIN creator_profiles c ON c.user_id = u.id\n        LEFT JOIN instagram_accounts i ON i.user_id = u.id\n        LEFT JOIN wallets w ON w.user_id = u.id\n        WHERE ($1::uuid IS NULL OR u.id = $1)\n          AND ($2::text IS NULL OR u.role = $2)\n          AND ($3::text IS NULL OR u.status = $3)\n          AND ($4::bool IS NULL OR (b.verified_at IS NOT NULL) = $4)\n          AND ($5::text IS NULL\n               OR u.email::text ILIKE $5 ESCAPE '\\'\n               OR b.brand_name ILIKE $5 ESCAPE '\\'\n               OR i.username::text ILIKE $5 ESCAPE '\\'\n               OR c.display_name ILIKE $5 ESCAPE '\\')\n        ORDER BY u.created_at DESC, u.id DESC\n        LIMIT $6 OFFSET $7\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "email?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "suspended_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "suspended_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "email_verified_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email_verified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "last_login_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "last_login_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "brand_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "brand_name"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "brand_verified_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "verified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "username?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "creator_display_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "sparks?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "wallets",
+            "name": "sparks"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "e366ba63ae51d5c0e44ae50ad7a2b250eadd9683b467939461e62029a8ae8a82"
+}

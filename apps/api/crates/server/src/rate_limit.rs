@@ -166,6 +166,14 @@ pub const APPLICATION_CREATOR: RateLimitPolicy = RateLimitPolicy {
     on_backend_error: FailureMode::Closed,
 };
 
+/// `POST /api/v1/reports`: 10 reports per day per user (against report spam).
+pub const REPORT_USER: RateLimitPolicy = RateLimitPolicy {
+    name: "report_user",
+    max_requests: 10,
+    window: Duration::from_hours(24),
+    on_backend_error: FailureMode::Closed,
+};
+
 /// `POST /api/v1/deals/{id}/messages`: 30 messages per minute per user. Fails *open*:
 /// chat is low risk, and a Redis outage should not silence deal rooms.
 pub const CHAT_USER: RateLimitPolicy = RateLimitPolicy {
@@ -348,6 +356,7 @@ mod tests {
             POST_VERIFY_USER,
             CAMPAIGN_BRAND,
             APPLICATION_CREATOR,
+            REPORT_USER,
         ];
         for policy in policies {
             assert_eq!(

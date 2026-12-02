@@ -3,6 +3,7 @@
 //!
 //! Functions take `impl PgExecutor<'e>` so they work with a pool or inside a transaction.
 
+pub mod admin;
 pub mod applications;
 pub mod audit;
 pub mod brands;
@@ -16,6 +17,7 @@ pub mod notifications;
 pub mod orders;
 pub mod passes;
 pub mod profiles;
+pub mod reports;
 pub mod reviews;
 pub mod seed;
 pub mod sparks;

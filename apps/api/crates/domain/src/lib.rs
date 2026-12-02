@@ -13,6 +13,7 @@ pub mod creator;
 pub mod deal;
 pub mod discovery;
 pub mod email;
+pub mod moderation;
 pub mod money;
 pub mod offer;
 pub mod pagination;

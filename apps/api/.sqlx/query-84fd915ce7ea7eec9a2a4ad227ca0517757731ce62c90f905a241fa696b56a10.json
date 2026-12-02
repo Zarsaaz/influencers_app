@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT c.id, c.brand_id, c.title, c.description, c.niche, c.city, c.compensation,\n               c.budget_per_creator_paisa, c.deliverables, c.deadline, c.status, c.created_at,\n               b.brand_name AS \"brand_name!\",\n               b.verified_at AS \"brand_verified_at?\",\n               r.n AS \"brand_rating_count!\",\n               r.total AS \"brand_rating_sum!\",\n               0::int8 AS \"pending_count!\",\n               0::int8 AS \"shortlisted_count!\",\n               0::int8 AS \"rejected_count!\",\n               0::int8 AS \"converted_count!\",\n               a.id AS \"my_application_id?\",\n               a.status AS \"my_application_status?\",\n               a.pitch AS \"my_application_pitch?\",\n               a.created_at AS \"my_application_created_at?\",\n               a.deal_id AS \"my_application_deal_id?\"\n        FROM campaigns c\n        JOIN users u ON u.id = c.brand_id\n        JOIN brand_profiles b ON b.user_id = c.brand_id\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS n, COALESCE(sum(rating), 0)::bigint AS total\n            FROM reviews WHERE reviewee_id = c.brand_id\n        ) r\n        LEFT JOIN applications a ON a.campaign_id = c.id AND a.creator_id = $1\n        WHERE c.status = 'open' AND c.deadline >= $2\n          AND u.status = 'active' AND u.deleted_at IS NULL\n          AND ($3::text IS NULL OR c.niche = $3)\n          AND ($4::text IS NULL OR c.city = $4 OR c.city IS NULL)\n          AND ($5::text IS NULL\n               OR c.title ILIKE $5 ESCAPE '\\'\n               OR c.description ILIKE $5 ESCAPE '\\'\n               OR b.brand_name ILIKE $5 ESCAPE '\\')\n        ORDER BY\n            CASE WHEN $6::text = 'deadline' THEN c.deadline END ASC NULLS LAST,\n            c.created_at DESC,\n            c.id DESC\n        LIMIT $7 OFFSET $8\n        ",
+  "query": "\n        SELECT c.id, c.brand_id, c.title, c.description, c.niche, c.city, c.compensation,\n               c.budget_per_creator_paisa, c.product_details, c.deliverables, c.deadline,\n               c.status, c.created_at,\n               b.brand_name AS \"brand_name!\",\n               b.verified_at AS \"brand_verified_at?\",\n               r.n AS \"brand_rating_count!\",\n               r.total AS \"brand_rating_sum!\",\n               n.pending AS \"pending_count!\",\n               n.shortlisted AS \"shortlisted_count!\",\n               n.rejected AS \"rejected_count!\",\n               n.converted AS \"converted_count!\",\n               a.id AS \"my_application_id?\",\n               a.status AS \"my_application_status?\",\n               a.pitch AS \"my_application_pitch?\",\n               a.created_at AS \"my_application_created_at?\",\n               a.deal_id AS \"my_application_deal_id?\"\n        FROM campaigns c\n        JOIN users u ON u.id = c.brand_id\n        JOIN brand_profiles b ON b.user_id = c.brand_id\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS n, COALESCE(sum(rating), 0)::bigint AS total\n            FROM reviews WHERE reviewee_id = c.brand_id\n        ) r\n        CROSS JOIN LATERAL (\n            SELECT count(*) FILTER (WHERE status = 'pending') AS pending,\n                   count(*) FILTER (WHERE status = 'shortlisted') AS shortlisted,\n                   count(*) FILTER (WHERE status = 'rejected') AS rejected,\n                   count(*) FILTER (WHERE status = 'converted') AS converted\n            FROM applications WHERE campaign_id = c.id\n        ) n\n        LEFT JOIN applications a ON a.campaign_id = c.id AND a.creator_id = $2\n        WHERE c.id = $1\n          AND (\n              c.brand_id = $2\n              OR ($3::bool\n                  AND u.status = 'active' AND u.deleted_at IS NULL\n                  AND ((c.status = 'open' AND c.deadline >= $4) OR a.id IS NOT NULL))\n          )\n        ",
   "describe": {
     "columns": [
       {
@@ -93,6 +93,17 @@
       },
       {
         "ordinal": 8,
+        "name": "product_details",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "product_details"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
         "name": "deliverables",
         "type_info": "Jsonb",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "deadline",
         "type_info": "Date",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -136,7 +147,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "brand_name!",
         "type_info": "Text",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "brand_verified_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,43 +169,43 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "brand_rating_count!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "brand_rating_sum!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "pending_count!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "shortlisted_count!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "rejected_count!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "converted_count!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "my_application_id?",
         "type_info": "Uuid",
         "origin": {
@@ -205,7 +216,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "my_application_status?",
         "type_info": "Text",
         "origin": {
@@ -216,7 +227,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "my_application_pitch?",
         "type_info": "Text",
         "origin": {
@@ -227,7 +238,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "my_application_created_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -238,7 +249,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "my_application_deal_id?",
         "type_info": "Uuid",
         "origin": {
@@ -252,13 +263,9 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Date",
-        "Text",
-        "Text",
-        "Text",
-        "Text",
-        "Int8",
-        "Int8"
+        "Uuid",
+        "Bool",
+        "Date"
       ]
     },
     "nullable": [
@@ -269,6 +276,7 @@
       false,
       true,
       false,
+      true,
       true,
       false,
       false,
@@ -289,5 +297,5 @@
       true
     ]
   },
-  "hash": "69a48bc23b8821708848d2a479f4a15af84be90e200c547eb4aff6d1666d3282"
+  "hash": "84fd915ce7ea7eec9a2a4ad227ca0517757731ce62c90f905a241fa696b56a10"
 }

@@ -34,6 +34,8 @@ pub const DOCS_UI_PATH: &str = "/api/docs";
         (name = "deals", description = "Offers, the deal state machine and the deal chat"),
         (name = "campaigns", description = "Brand campaigns, creator applications and offers from applications"),
         (name = "notifications", description = "The signed-in account's in-app notifications"),
+        (name = "reports", description = "Reporting another account (brands and creators)"),
+        (name = "admin", description = "Moderation for admins: stats, users, brand verification, reports, orders, deals and the audit log"),
         (name = "payments", description = "Payment provider returns (posted by the buyer's browser; verified server-side)"),
         (name = "dev", description = "Development-only tools (404 in staging and production)"),
     ),

@@ -77,3 +77,16 @@ pub async fn list<'e>(
     .fetch_all(db)
     .await
 }
+
+/// How many messages the deal's chat has (admin deal view).
+pub async fn count_for_deal<'e>(
+    db: impl PgExecutor<'e>,
+    deal_id: Uuid,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM messages WHERE deal_id = $1"#,
+        deal_id
+    )
+    .fetch_one(db)
+    .await
+}

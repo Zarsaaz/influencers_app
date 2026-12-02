@@ -506,6 +506,56 @@ pub fn deal_completed(ctx: &EmailContext<'_>, facts: &OfferFacts<'_>, link: &str
     .render(ctx, link)
 }
 
+/// "Dispute resolved" to both parties of a disputed deal an admin closed
+/// (`completed`: the deal counts as done; otherwise it was cancelled).
+pub fn dispute_resolved(
+    ctx: &EmailContext<'_>,
+    facts: &OfferFacts<'_>,
+    completed: bool,
+    note: &str,
+    link: &str,
+) -> OutgoingEmail {
+    let (other, title) = (facts.counterpart, facts.title);
+    let (outcome_en, outcome_ur, next_en, next_ur) = if completed {
+        (
+            "closed it as completed",
+            "isay mukammal qarar de kar band kar diya hai",
+            format!("You can now leave a review for {other}."),
+            format!("Ab aap {other} ko review de sakte hain."),
+        )
+    } else {
+        (
+            "closed it as cancelled",
+            "isay cancel kar ke band kar diya hai",
+            "The deal is closed and its chat is read-only.".to_owned(),
+            "Deal band ho gayi hai aur us ki chat ab sirf parhi ja sakti hai.".to_owned(),
+        )
+    };
+    Layout {
+        subject: format!("Dispute resolved: {title}"),
+        heading_en: "Dispute resolved",
+        body_en: vec![
+            format!("Our team reviewed the dispute on \"{title}\" with {other} and {outcome_en}."),
+            format!("Note from our team: {note}"),
+            next_en,
+        ],
+        button_en: "Open the deal",
+        note_en: "Questions about this decision? Reply to this email.",
+        heading_ur: "Dispute ka faisla ho gaya",
+        body_ur: vec![
+            format!(
+                "Hamari team ne {other} ke saath \"{title}\" ka dispute dekha aur {outcome_ur}."
+            ),
+            format!("Team ka note: {note}"),
+            next_ur,
+        ],
+        button_ur: "Deal kholein",
+        note_ur: "Is faisle ke baare mein sawal hai? Is email ka jawab dein.",
+        footer: deal_footer(ctx),
+    }
+    .render(ctx, link)
+}
+
 /// "New review" to the reviewee (`facts.counterpart` is the reviewer).
 pub fn review_received(
     ctx: &EmailContext<'_>,
@@ -907,6 +957,8 @@ mod tests {
             payment_marked(&ctx(&to, None), &facts, true, "Barter", None, "http://l/d"),
             deal_completed(&ctx(&to, None), &facts, "http://l/d"),
             review_received(&ctx(&to, None), &facts, 5, Some("c"), "http://l/d"),
+            dispute_resolved(&ctx(&to, None), &facts, true, "n", "http://l/d"),
+            dispute_resolved(&ctx(&to, None), &facts, false, "n", "http://l/d"),
             payment_late(
                 &ctx(&to, None),
                 &facts,
@@ -929,6 +981,45 @@ mod tests {
             assert!(!email.text_body.contains('\u{2014}'));
             assert!(!email.html_body.unwrap().contains('\u{2014}'));
         }
+    }
+
+    #[test]
+    fn dispute_resolved_names_the_outcome() {
+        let to = Email::parse("team@chai.pk").unwrap();
+        let facts = OfferFacts {
+            title: "Road trip <reel>",
+            counterpart: "Masala Box",
+        };
+        let link = "http://localhost:3000/creator/deals/1";
+        let completed =
+            dispute_resolved(&ctx(&to, None), &facts, true, "The reel is back up.", link);
+        assert_eq!(completed.subject, "Dispute resolved: Road trip <reel>");
+        assert!(completed.text_body.contains("closed it as completed"));
+        assert!(
+            completed
+                .text_body
+                .contains("Note from our team: The reel is back up.")
+        );
+        assert!(
+            completed
+                .text_body
+                .contains("Team ka note: The reel is back up.")
+        );
+        assert!(
+            completed
+                .text_body
+                .contains("leave a review for Masala Box")
+        );
+        assert_eq!(completed.text_body.matches(link).count(), 2);
+        assert!(
+            completed
+                .html_body
+                .unwrap()
+                .contains("Road trip &lt;reel&gt;")
+        );
+        let cancelled = dispute_resolved(&ctx(&to, None), &facts, false, "Refunded.", link);
+        assert!(cancelled.text_body.contains("closed it as cancelled"));
+        assert!(cancelled.text_body.contains("cancel kar ke"));
     }
 
     #[test]

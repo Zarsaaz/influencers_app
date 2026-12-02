@@ -151,6 +151,26 @@ pub async fn lock_for_party(
     .await
 }
 
+/// Locks any deal (`FOR UPDATE`) for an admin decision.
+pub async fn lock_unscoped(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> Result<Option<LockedDeal>, sqlx::Error> {
+    sqlx::query_as!(
+        LockedDeal,
+        r#"
+        SELECT id, brand_id, creator_id, status, title, expires_at, compensation,
+               amount_paisa, payment_due
+        FROM deals
+        WHERE id = $1
+        FOR UPDATE
+        "#,
+        id,
+    )
+    .fetch_optional(conn)
+    .await
+}
+
 /// Locks the deal for a chat post (`FOR SHARE`: waits for a transition in progress, and
 /// a transition waits for the post) if `user_id` is its brand or creator.
 pub async fn share_lock_for_party(
@@ -389,6 +409,23 @@ pub async fn find_view<'e>(
     id: Uuid,
     user_id: Uuid,
 ) -> Result<Option<DealRow>, sqlx::Error> {
+    find_view_scoped(db, id, Some(user_id)).await
+}
+
+/// Any deal, whoever its parties are (admins only).
+pub async fn find_view_unscoped<'e>(
+    db: impl PgExecutor<'e>,
+    id: Uuid,
+) -> Result<Option<DealRow>, sqlx::Error> {
+    find_view_scoped(db, id, None).await
+}
+
+/// The deal if `user_id` is its brand or creator; any deal for `None`.
+async fn find_view_scoped<'e>(
+    db: impl PgExecutor<'e>,
+    id: Uuid,
+    user_id: Option<Uuid>,
+) -> Result<Option<DealRow>, sqlx::Error> {
     sqlx::query_as!(
         DealRow,
         r#"
@@ -423,7 +460,7 @@ pub async fn find_view<'e>(
             SELECT count(*) AS n, COALESCE(sum(rating), 0)::bigint AS total
             FROM reviews WHERE reviewee_id = d.creator_id
         ) cr
-        WHERE d.id = $1 AND (d.brand_id = $2 OR d.creator_id = $2)
+        WHERE d.id = $1 AND ($2::uuid IS NULL OR d.brand_id = $2 OR d.creator_id = $2)
         "#,
         id,
         user_id,

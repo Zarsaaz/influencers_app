@@ -19,6 +19,7 @@ pub struct NewCampaign<'a> {
     pub city: Option<&'a str>,
     pub compensation: &'a str,
     pub budget_per_creator_paisa: Option<i64>,
+    pub product_details: Option<&'a str>,
     pub deliverables: serde_json::Value,
     pub deadline: Date,
 }
@@ -30,8 +31,9 @@ pub async fn insert<'e>(
     sqlx::query!(
         r#"
         INSERT INTO campaigns (id, brand_id, title, description, niche, city, compensation,
-                               budget_per_creator_paisa, deliverables, deadline, status)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'open')
+                               budget_per_creator_paisa, deliverables, deadline, status,
+                               product_details)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'open', $11)
         "#,
         campaign.id,
         campaign.brand_id,
@@ -43,6 +45,7 @@ pub async fn insert<'e>(
         campaign.budget_per_creator_paisa,
         campaign.deliverables,
         campaign.deadline,
+        campaign.product_details,
     )
     .execute(db)
     .await
@@ -59,6 +62,7 @@ pub struct CampaignState {
     pub city: Option<String>,
     pub compensation: String,
     pub budget_per_creator_paisa: Option<i64>,
+    pub product_details: Option<String>,
     pub deliverables: serde_json::Value,
     pub deadline: Date,
     pub status: String,
@@ -74,7 +78,7 @@ pub async fn lock_for_owner(
         CampaignState,
         r#"
         SELECT id, title, description, niche, city, compensation, budget_per_creator_paisa,
-               deliverables, deadline, status
+               product_details, deliverables, deadline, status
         FROM campaigns
         WHERE id = $1 AND brand_id = $2
         FOR UPDATE
@@ -95,6 +99,7 @@ pub struct CampaignUpdate<'a> {
     pub city: Option<&'a str>,
     pub compensation: &'a str,
     pub budget_per_creator_paisa: Option<i64>,
+    pub product_details: Option<&'a str>,
     pub deliverables: serde_json::Value,
     pub deadline: Date,
     pub status: &'a str,
@@ -109,7 +114,8 @@ pub async fn update<'e>(
         r#"
         UPDATE campaigns SET
             title = $2, description = $3, niche = $4, city = $5, compensation = $6,
-            budget_per_creator_paisa = $7, deliverables = $8, deadline = $9, status = $10
+            budget_per_creator_paisa = $7, deliverables = $8, deadline = $9, status = $10,
+            product_details = $11
         WHERE id = $1
         "#,
         id,
@@ -122,6 +128,7 @@ pub async fn update<'e>(
         campaign.deliverables,
         campaign.deadline,
         campaign.status,
+        campaign.product_details,
     )
     .execute(db)
     .await
@@ -155,6 +162,7 @@ pub struct CampaignRow {
     pub city: Option<String>,
     pub compensation: String,
     pub budget_per_creator_paisa: Option<i64>,
+    pub product_details: Option<String>,
     pub deliverables: serde_json::Value,
     pub deadline: Date,
     pub status: String,
@@ -189,7 +197,8 @@ pub async fn find_view<'e>(
         CampaignRow,
         r#"
         SELECT c.id, c.brand_id, c.title, c.description, c.niche, c.city, c.compensation,
-               c.budget_per_creator_paisa, c.deliverables, c.deadline, c.status, c.created_at,
+               c.budget_per_creator_paisa, c.product_details, c.deliverables, c.deadline,
+               c.status, c.created_at,
                b.brand_name AS "brand_name!",
                b.verified_at AS "brand_verified_at?",
                r.n AS "brand_rating_count!",
@@ -249,7 +258,8 @@ pub async fn list_open<'e>(
         CampaignRow,
         r#"
         SELECT c.id, c.brand_id, c.title, c.description, c.niche, c.city, c.compensation,
-               c.budget_per_creator_paisa, c.deliverables, c.deadline, c.status, c.created_at,
+               c.budget_per_creator_paisa, c.product_details, c.deliverables, c.deadline,
+               c.status, c.created_at,
                b.brand_name AS "brand_name!",
                b.verified_at AS "brand_verified_at?",
                r.n AS "brand_rating_count!",
@@ -341,7 +351,8 @@ pub async fn list_for_brand<'e>(
         CampaignRow,
         r#"
         SELECT c.id, c.brand_id, c.title, c.description, c.niche, c.city, c.compensation,
-               c.budget_per_creator_paisa, c.deliverables, c.deadline, c.status, c.created_at,
+               c.budget_per_creator_paisa, c.product_details, c.deliverables, c.deadline,
+               c.status, c.created_at,
                b.brand_name AS "brand_name!",
                b.verified_at AS "brand_verified_at?",
                r.n AS "brand_rating_count!",

@@ -116,6 +116,8 @@ pub struct CardReason {
 /// A creator in discovery results.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct CreatorCard {
+    /// The creator's user id (e.g. `POST /reports {target_user_id}`).
+    pub id: Uuid,
     #[schema(example = "sana.styles")]
     pub username: String,
     #[schema(example = "Sana Khan")]
@@ -168,6 +170,7 @@ impl CreatorCard {
             })
             .unwrap_or_default();
         Self {
+            id: row.user_id,
             username: row.username,
             display_name: row.display_name,
             niche: row.niche,
@@ -315,6 +318,8 @@ pub struct CreatorRates {
 /// Public creator profile (media kit).
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct CreatorProfile {
+    /// The creator's user id (e.g. `POST /reports {target_user_id}`).
+    pub id: Uuid,
     #[schema(example = "sana.styles")]
     pub username: String,
     #[schema(example = "Sana Khan")]
@@ -398,6 +403,7 @@ pub async fn get_creator(
         .collect();
     let show_rates = viewer.is_some_and(|viewer| viewer.role == Role::Brand);
     Ok(Json(CreatorProfile {
+        id: row.user_id,
         username: row.username,
         display_name: row.display_name,
         niche: row.niche,

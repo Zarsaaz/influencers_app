@@ -307,13 +307,14 @@ async fn campaign_bodies_are_validated(db: PgPool) {
             &brand.token,
             &with(
                 campaign_body(),
-                &json!({"compensation": "barter", "budget_per_creator_paisa": null, "city": null}),
+                &json!({"compensation": "barter", "budget_per_creator_paisa": null, "city": null, "product_details": " Two shawls\r\nworth Rs 9,000 "}),
             ),
         )
         .await;
     assert_eq!(res.status, StatusCode::CREATED);
     assert_eq!(res.json()["city"], Value::Null);
     assert_eq!(res.json()["budget_per_creator_paisa"], Value::Null);
+    assert_eq!(res.json()["product_details"], "Two shawls\nworth Rs 9,000");
     assert_eq!(app.count("SELECT count(*) FROM campaigns").await, 1);
 }
 
@@ -372,7 +373,7 @@ async fn editing_closing_and_reopening(db: PgPool) {
         &app,
         &brand.token,
         id,
-        &json!({"title": "  Shawls,   again ", "city": null, "compensation": "barter"}),
+        &json!({"title": "  Shawls,   again ", "city": null, "compensation": "barter", "product_details": "One shawl"}),
     )
     .await;
     assert_eq!(
@@ -385,6 +386,7 @@ async fn editing_closing_and_reopening(db: PgPool) {
     assert_eq!(campaign["title"], "Shawls, again");
     assert_eq!(campaign["city"], Value::Null);
     assert_eq!(campaign["compensation"], "barter");
+    assert_eq!(campaign["product_details"], "One shawl");
     // Switching to barter drops the budget.
     assert_eq!(campaign["budget_per_creator_paisa"], Value::Null);
     patch_campaign(&app, &brand.token, id, &json!({"compensation": "paid"}))
@@ -482,6 +484,7 @@ async fn creators_see_campaigns_they_can_apply_to(db: PgPool) {
                     "city": "karachi",
                     "compensation": "barter",
                     "budget_per_creator_paisa": null,
+                    "product_details": "A food tour voucher",
                     "deadline": (today() + Duration::days(3)).to_string(),
                 }),
             ),
@@ -1170,7 +1173,7 @@ async fn creators_list_their_applications_with_the_quota(db: PgPool) {
             &brand.token,
             &with(
                 campaign_body(),
-                &json!({"title": "Barter in Karachi", "city": "karachi", "compensation": "barter", "budget_per_creator_paisa": null}),
+                &json!({"title": "Barter in Karachi", "city": "karachi", "compensation": "barter", "budget_per_creator_paisa": null, "product_details": "Two shawls"}),
             ),
         )
         .await;

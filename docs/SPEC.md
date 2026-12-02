@@ -62,6 +62,7 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   | Post submit (Instagram verification) | 10 / 10 min per user |
   | Campaign creation | 10 / day per brand |
   | Campaign applications | 30 / hour per creator (plus the monthly quota) |
+  | Reports | 10 / day per user |
   | Chat | 30 / min per user |
   | Offer creation | 20 / hour per brand |
   | Instagram refresh | 1 / 10 min per user |
@@ -76,7 +77,7 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   - `forbidden`, `email_unverified`, `account_suspended`, `bad_origin`, `pass_required` (403)
   - `insufficient_sparks` (402)
   - `invalid_state` (409, a deal action not allowed in the current status), `duplicate_open_offer` (409), `active_deals` (409, `DELETE /me` with open deals), `email_taken` (409, a creator adds an email that another account owns)
-  - `creator_paid_only` (422), `post_not_verified` (422), `quota_exceeded` (429), `already_reviewed` (409), `already_applied` (409), `onboarding_required` (403)
+  - `creator_paid_only` (422), `post_not_verified` (422), `quota_exceeded` (429), `already_reviewed` (409), `already_applied` (409), `onboarding_required` (403), `duplicate_report` (409)
   - `invalid_credentials` (401, wrong email or password; same response for unknown emails)
   - `invalid_token` (400, an expired, used or unknown email token)
   - `provider_unavailable` (503)
@@ -402,6 +403,19 @@ Prefix `/api/v1`. JSON in and out; problem+json errors; every endpoint is docume
 - `GET /admin/orders`
 - `GET /admin/deals?status`
 - `POST /admin/deals/{id}/resolve {status: completed|cancelled, note}` (**Refinement:** closes a disputed deal)
+- **As built (C8):**
+  - `POST /reports {target_user_id, deal_id?, reason, details 10–2000}` → 201 `Report {id, target_user_id, deal_id, reason, details, status, created_at}`. Reporting yourself, an admin, an unknown or deleted account, or a deal the target is not part of → 422; a deal that is not the reporter's → 404; one open report per (reporter, target, deal) → 409 `duplicate_report`; 10 per day per user. Admins and suspended users get 403.
+  - Every `/admin/*` route: 401 anonymous, 403 for brands and creators. Every admin write records `audit_log` in the same transaction (`user.suspend`, `user.unsuspend`, `brand.verify`, `brand.unverify`, `sparks.adjust`, `report.resolve`, `deal.resolve`); filing a report records `report.create`.
+  - Extra endpoints: `GET /admin/users/{id}` (detail with profiles, passes, deal counts, reports by/against, recent audit), `POST /admin/brands/{id}/unverify`, `GET /admin/deals/{id}` (`{deal, messages_count, reports, can_resolve}`), `GET /admin/audit?actor&action&target_type&target_id` (`action` matches exactly or by prefix). Extra filters: `verified` on users; `reporter_id`, `target_user_id`, `deal_id` on reports; `user_id` on orders and deals.
+  - Parties appear as `UserRef {id, role, display, email, username, status, deleted}`.
+  - Suspend: you cannot suspend yourself or another admin (409); sessions are revoked after commit; the user's deals stay as they are while the user is hidden from discovery, profiles, campaign lists and offers.
+  - Sparks adjust: brands only (422 otherwise), `|delta| ≤ 1000`, below zero → 409 `insufficient_sparks` (the offer path keeps 402).
+  - Verifying an already verified brand (or unverifying an unverified one) is a 200 no-op without an audit row.
+  - Dispute resolution (actor Admin, no Spark movement): `completed` sets `completed_at`/`closed_at` and opens reviews; `cancelled` sets `closed_at` and copies the note into `cancel_reason`. Both parties get a notification and, with a verified email, a "Dispute resolved" email.
+  - Notification kinds: `brand_verified`, `report_resolved`, `report_dismissed` (the admin's note is not shown to the reporter), `dispute_resolved_completed`, `dispute_resolved_cancelled`.
+  - `create-admin` pings Redis first and revokes the admin's sessions on a password reset.
+  - Also added in C8: `GET /applications/{id}` (owner with `allowed_actions`, applicant without), `campaigns.product_details` (≤ 500, required for barter / paid + product, rejected for paid), and `id` on `CreatorProfile` and `CreatorCard`.
+  - OpenAPI operationIds are unique (admin handlers use an `admin_` prefix); a test enforces it.
 
 The web app generates TS types from the OpenAPI spec (`openapi-typescript` → `src/lib/api/schema.d.ts`, script `pnpm gen:api`) and calls the API with `openapi-fetch`. No hand-written duplicate types.
 

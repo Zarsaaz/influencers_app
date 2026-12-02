@@ -50,6 +50,7 @@ struct Counts {
     reviews: i64,
     campaigns: i64,
     applications: i64,
+    reports: i64,
 }
 
 async fn counts(db: &PgPool) -> Counts {
@@ -73,6 +74,7 @@ async fn counts(db: &PgPool) -> Counts {
         reviews: count(db, "SELECT count(*) FROM reviews").await,
         campaigns: count(db, "SELECT count(*) FROM campaigns").await,
         applications: count(db, "SELECT count(*) FROM applications").await,
+        reports: count(db, "SELECT count(*) FROM reports").await,
     }
 }
 
@@ -107,8 +109,8 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
             ledger: 3 + 13 + 3 + 1 + 1,
             // brand1's Brand Pass + two Creator Passes.
             passes: 3,
-            // seed.demo + admin.create.
-            audit: 2,
+            // seed.demo + admin.create, then report.create x3 and report.resolve x2.
+            audit: 2 + 3 + 2,
             // 13 demo deals + the offer from a converted application.
             deals: 14,
             // C5: the accepted deal (4) and the cancelled one (2). C6: submitted 3,
@@ -120,13 +122,50 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
             // 3, approved 4, paid 5, completed 9 (incl. 2 reviews), disputed 4,
             // barter 8 (1 review). C7: application_received x11, shortlisted x3
             // (incl. the converted one), rejected x2, and the converted application's
-            // offer_received.
-            notifications: 7 + 2 + 1 + 1 + 2 + 2 + 3 + 4 + 5 + 9 + 4 + 8 + 11 + 3 + 2 + 1,
+            // offer_received. C8: report_resolved + report_dismissed.
+            notifications: 7 + 2 + 1 + 1 + 2 + 2 + 3 + 4 + 5 + 9 + 4 + 8 + 11 + 3 + 2 + 1 + 2,
             // Completed: both sides; barter: the brand only.
             reviews: 3,
             campaigns: 4,
             applications: 11,
+            // One open, one resolved, one dismissed.
+            reports: 3,
         }
+    );
+    assert!(first.reports.iter().all(|r| r.created && !r.skipped));
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM reports WHERE status = 'open' AND resolved_by IS NULL"
+        )
+        .await,
+        1
+    );
+    // Every seeded notification carries params (for the Roman Urdu text).
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM notifications WHERE params IS NULL"
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM notifications WHERE kind = 'offer_received' AND params->>'date' IS NULL"
+        )
+        .await,
+        0
+    );
+    // Campaigns with a product say what it is.
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM campaigns WHERE (compensation = 'paid') <> (product_details IS NULL)"
+        )
+        .await,
+        0
     );
     assert_eq!(ledger_mismatches(&db).await, 0);
 
@@ -323,10 +362,51 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
         "bought_followers",
         "Winter shawl collection reel",
         "Lawn launch: get ready with me",
+        "non_payment",
+        "dismissed",
         "Nothing to do",
     ] {
         assert!(table.contains(needle), "{needle} missing from:\n{table}");
     }
+
+    // Older notifications without params (from before they existed) get them back.
+    let nulled = sqlx::query(
+        "UPDATE notifications SET params = NULL \
+         WHERE kind IN ('offer_received', 'offer_declined', 'new_message', 'deal_cancelled')",
+    )
+    .execute(&db)
+    .await
+    .unwrap()
+    .rows_affected();
+    assert!(nulled > 5);
+    let refilled = seed::run(&db, &app.state.token_cipher, &options)
+        .await
+        .unwrap();
+    assert_eq!(refilled.backfilled_notifications, nulled);
+    assert!(refilled.changed_anything());
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM notifications WHERE params IS NULL"
+        )
+        .await,
+        0
+    );
+    let (title, other, text, date): (String, String, Option<String>, Option<String>) =
+        sqlx::query_as(
+            "SELECT params->>'deal_title', params->>'other_party', \
+                    (SELECT params->>'text' FROM notifications WHERE kind = 'offer_declined'), \
+                    params->>'date' \
+             FROM notifications WHERE kind = 'offer_received' ORDER BY created_at LIMIT 1",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert!(!title.is_empty());
+    assert!(!other.is_empty());
+    assert!(text.is_some_and(|text| !text.is_empty()));
+    assert!(date.is_some());
+    assert_eq!(counts(&db).await, after_first);
 
     // A changed ADMIN_PASSWORD resets the admin (and only that).
     let changed = SeedOptions {
@@ -465,9 +545,55 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
         .await
         .assert_problem(StatusCode::FORBIDDEN, "pass_required");
 
-    // The admin's printed password works.
+    // The admin's printed password works, and the admin has work waiting: the open
+    // report and the disputed deal.
     let admin = session_for(&app, "admin@demo.pk", "DealPakki-admin-1").await;
     assert_eq!(app.me(&admin).await.json()["user"]["role"], "admin");
+    let open = app
+        .call(ApiRequest::get("/api/v1/admin/reports?status=open").cookie(&admin))
+        .await
+        .json();
+    assert_eq!(open["total"], 1);
+    assert_eq!(open["items"][0]["reason"], "non_payment");
+    assert_eq!(open["items"][0]["target"]["display"], "Byte Bazaar");
+    assert_eq!(
+        open["items"][0]["deal"]["title"],
+        "Budget earbuds honest review"
+    );
+    let report_id = open["items"][0]["id"].as_str().unwrap().to_owned();
+    let res = app
+        .call(
+            ApiRequest::post(&format!("/api/v1/admin/reports/{report_id}/resolve"))
+                .cookie(&admin)
+                .json(&serde_json::json!({"status": "resolved", "note": "Reminded the brand to pay."})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    let disputed = app
+        .call(ApiRequest::get("/api/v1/admin/deals?status=disputed").cookie(&admin))
+        .await
+        .json();
+    assert_eq!(disputed["total"], 1);
+    let disputed_id = disputed["items"][0]["id"].as_str().unwrap().to_owned();
+    let res = app
+        .call(
+            ApiRequest::post(&format!("/api/v1/admin/deals/{disputed_id}/resolve"))
+                .cookie(&admin)
+                .json(&serde_json::json!({"status": "completed", "note": "The reel is back up."})),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.json()["deal"]["status"], "completed");
+    let stats = app
+        .call(ApiRequest::get("/api/v1/admin/stats").cookie(&admin))
+        .await
+        .json();
+    assert_eq!(stats["reports"]["open"], 0);
+    assert_eq!(stats["deals"]["disputed"], 0);
+    assert_eq!(
+        stats["brands"],
+        serde_json::json!({"verified": 1, "unverified": 2})
+    );
 
     // Signing in on the mock page as a demo creator continues the seeded account.
     let demo = &DEMO_CREATORS[0];

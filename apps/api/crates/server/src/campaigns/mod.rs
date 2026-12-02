@@ -68,6 +68,7 @@ pub async fn create(
             city: fields.city.as_deref(),
             compensation: fields.compensation.as_str(),
             budget_per_creator_paisa: fields.budget.map(Paisa::as_i64),
+            product_details: fields.product_details.as_deref(),
             deliverables,
             deadline: fields.deadline,
         },
@@ -117,6 +118,7 @@ pub async fn update(
                 city: fields.city.as_deref(),
                 compensation: fields.compensation.as_str(),
                 budget_per_creator_paisa: fields.budget.map(Paisa::as_i64),
+                product_details: fields.product_details.as_deref(),
                 deliverables: serde_json::to_value(&fields.deliverables)
                     .context("serialize deliverables")?,
                 deadline: fields.deadline,

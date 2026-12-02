@@ -184,6 +184,19 @@ pub enum Conflict {
     /// `invalid_state`: the application's status doesn't allow this (e.g. it was
     /// already rejected or turned into an offer).
     ApplicationState,
+    /// `duplicate_report`: the caller already has an open report about this account
+    /// (and deal).
+    DuplicateReport,
+    /// `invalid_state`: the report was already resolved or dismissed.
+    ReportClosed,
+    /// `invalid_state`: the account is already in the requested state (e.g. suspending
+    /// a suspended account).
+    AccountState,
+    /// `invalid_state`: admins can't suspend themselves or another admin.
+    AdminTarget,
+    /// `insufficient_sparks` (409): an admin adjustment would take the balance below
+    /// zero.
+    BalanceTooLow,
 }
 
 impl Conflict {
@@ -193,8 +206,13 @@ impl Conflict {
             Self::InvalidState
             | Self::CampaignNotOpen
             | Self::CampaignClosed
-            | Self::ApplicationState => "invalid_state",
+            | Self::ApplicationState
+            | Self::ReportClosed
+            | Self::AccountState
+            | Self::AdminTarget => "invalid_state",
             Self::DuplicateOpenOffer => "duplicate_open_offer",
+            Self::DuplicateReport => "duplicate_report",
+            Self::BalanceTooLow => "insufficient_sparks",
             Self::AlreadyReviewed => "already_reviewed",
             Self::AlreadyApplied => "already_applied",
         }
@@ -216,6 +234,17 @@ impl Conflict {
             Self::CampaignClosed => "This campaign is closed. Reopen it to make changes.",
             Self::ApplicationState => {
                 "This application can't do that anymore. Refresh to see its latest status."
+            }
+            Self::DuplicateReport => {
+                "You already reported this. Our team will look at your open report soon."
+            }
+            Self::ReportClosed => "This report was already closed. Refresh to see its status.",
+            Self::AccountState => {
+                "This account is already in that state. Refresh to see its latest status."
+            }
+            Self::AdminTarget => "Admin accounts can't be suspended here.",
+            Self::BalanceTooLow => {
+                "That would take the Sparks balance below zero. Remove fewer Sparks."
             }
         }
     }
@@ -571,6 +600,22 @@ mod tests {
             let (actual_status, headers, body) = render(error).await;
             assert_eq!(actual_status, status, "{code}");
             assert_eq!(headers[header::CONTENT_TYPE], PROBLEM_JSON);
+            assert_eq!(body["code"], code);
+            assert!(body["detail"].as_str().is_some_and(|d| !d.is_empty()));
+        }
+    }
+
+    #[tokio::test]
+    async fn moderation_errors_have_stable_codes() {
+        for (error, code) in [
+            (Conflict::DuplicateReport, "duplicate_report"),
+            (Conflict::ReportClosed, "invalid_state"),
+            (Conflict::AccountState, "invalid_state"),
+            (Conflict::AdminTarget, "invalid_state"),
+            (Conflict::BalanceTooLow, "insufficient_sparks"),
+        ] {
+            let (status, _, body) = render(AppError::Conflict(error)).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{code}");
             assert_eq!(body["code"], code);
             assert!(body["detail"].as_str().is_some_and(|d| !d.is_empty()));
         }

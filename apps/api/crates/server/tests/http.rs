@@ -126,6 +126,23 @@ async fn openapi_document_is_served(db: PgPool) {
         "/api/v1/applications/{id}/reject",
         "/api/v1/applications/{id}/offer",
         "/api/v1/me/applications",
+        "/api/v1/applications/{id}",
+        "/api/v1/reports",
+        "/api/v1/admin/stats",
+        "/api/v1/admin/users",
+        "/api/v1/admin/users/{id}",
+        "/api/v1/admin/users/{id}/suspend",
+        "/api/v1/admin/users/{id}/unsuspend",
+        "/api/v1/admin/users/{id}/sparks",
+        "/api/v1/admin/brands/{id}/verify",
+        "/api/v1/admin/brands/{id}/unverify",
+        "/api/v1/admin/reports",
+        "/api/v1/admin/reports/{id}/resolve",
+        "/api/v1/admin/orders",
+        "/api/v1/admin/deals",
+        "/api/v1/admin/deals/{id}",
+        "/api/v1/admin/deals/{id}/resolve",
+        "/api/v1/admin/audit",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -200,6 +217,25 @@ async fn openapi_document_is_served(db: PgPool) {
         "MyApplication",
         "MyApplicationCampaign",
         "ApplicationQuota",
+        "ReportInput",
+        "Report",
+        "ReportReason",
+        "ReportStatus",
+        "AdminStats",
+        "AdminUser",
+        "Page_AdminUser",
+        "AdminUserDetail",
+        "AdminReport",
+        "Page_AdminReport",
+        "AdminOrder",
+        "Page_AdminOrder",
+        "AdminDeal",
+        "Page_AdminDeal",
+        "AdminDealDetail",
+        "AuditEntry",
+        "Page_AuditEntry",
+        "UserRef",
+        "SparksAdjusted",
     ] {
         assert!(
             doc["components"]["schemas"].get(schema).is_some(),
@@ -219,6 +255,20 @@ async fn openapi_document_is_served(db: PgPool) {
             "dangling $ref {reference}"
         );
     }
+    // Every operation has its own `operationId` (openapi-typescript keys operations by
+    // it, so a duplicate makes one path borrow another's types).
+    let mut operations = std::collections::HashMap::new();
+    for (path, item) in doc["paths"].as_object().expect("paths") {
+        for (method, operation) in item.as_object().expect("path item") {
+            let id = operation["operationId"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{method} {path} has no operationId"));
+            if let Some(previous) = operations.insert(id.to_owned(), format!("{method} {path}")) {
+                panic!("operationId {id} is used by {previous} and {method} {path}");
+            }
+        }
+    }
+    assert!(operations.len() > 80, "{}", operations.len());
     let session = &doc["components"]["securitySchemes"]["session"];
     assert_eq!(session["type"], "apiKey");
     assert_eq!(session["in"], "cookie");
@@ -244,6 +294,8 @@ async fn openapi_document_is_served(db: PgPool) {
             "deals",
             "campaigns",
             "notifications",
+            "reports",
+            "admin",
             "payments",
             "dev"
         ]
