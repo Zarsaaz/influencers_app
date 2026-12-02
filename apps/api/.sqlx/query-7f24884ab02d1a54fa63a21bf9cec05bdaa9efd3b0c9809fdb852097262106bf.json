@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE applications SET status = $2, deal_id = COALESCE($3, deal_id) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7f24884ab02d1a54fa63a21bf9cec05bdaa9efd3b0c9809fdb852097262106bf"
+}

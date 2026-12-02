@@ -24,6 +24,20 @@ impl<T> Patch<T> {
             Self::Set(value) => Some(Some(value)),
         }
     }
+
+    /// Converts the value of [`Patch::Set`].
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Patch<U> {
+        match self {
+            Self::Keep => Patch::Keep,
+            Self::Clear => Patch::Clear,
+            Self::Set(value) => Patch::Set(f(value)),
+        }
+    }
+
+    /// Whether the field was sent (as a value or `null`).
+    pub const fn is_sent(&self) -> bool {
+        !matches!(self, Self::Keep)
+    }
 }
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Patch<T> {

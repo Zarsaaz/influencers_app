@@ -1092,3 +1092,94 @@ impl TestApp {
         .await
     }
 }
+
+// ---------------------------------------------------------------- campaign helpers
+
+/// A valid paid campaign for Lahore fashion creators (deadline in 14 days).
+pub fn campaign_body() -> Value {
+    let today = domain::calendar::karachi_date(time::OffsetDateTime::now_utc());
+    json!({
+        "title": "Winter shawl styling",
+        "description": "Three looks with our shawls.\nTag us in every post.",
+        "niche": "fashion",
+        "city": "lahore",
+        "compensation": "paid",
+        "budget_per_creator_paisa": 2_000_000,
+        "deliverables": [{"kind": "reel", "count": 1, "notes": "30 seconds"}],
+        "deadline": (today + time::Duration::days(14)).to_string(),
+    })
+}
+
+impl TestApp {
+    /// Gives the user an active pass (`brand_pass` or `creator_pass`).
+    pub async fn grant_pass(&self, user_id: Uuid, kind: &str) {
+        sqlx::query(
+            "INSERT INTO passes (id, user_id, kind, starts_at, ends_at) VALUES ($1, $2, $3, now() - interval '1 day', now() + interval '29 days')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(user_id)
+        .bind(kind)
+        .execute(&self.db)
+        .await
+        .expect("insert pass");
+    }
+
+    /// A verified brand with an active Brand Pass and `sparks` Sparks.
+    pub async fn campaign_brand(&self, tag: &str, sparks: i32) -> SignedIn {
+        let brand = self.brand_with_sparks(tag, sparks).await;
+        self.grant_pass(brand.user_id, "brand_pass").await;
+        brand
+    }
+
+    /// `POST /campaigns`.
+    pub async fn post_campaign(&self, token: &str, body: &Value) -> TestResponse {
+        self.call(
+            ApiRequest::post("/api/v1/campaigns")
+                .cookie(token)
+                .json(body),
+        )
+        .await
+    }
+
+    /// Posts [`campaign_body`]; asserts 201 and returns the campaign id.
+    pub async fn campaign(&self, token: &str) -> Uuid {
+        let res = self.post_campaign(token, &campaign_body()).await;
+        assert_eq!(
+            res.status,
+            StatusCode::CREATED,
+            "{}",
+            String::from_utf8_lossy(&res.body)
+        );
+        res.json()["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .expect("campaign id")
+    }
+
+    /// `POST /campaigns/{id}/applications {pitch}`.
+    pub async fn apply(&self, token: &str, campaign_id: Uuid, pitch: &str) -> TestResponse {
+        self.call(
+            ApiRequest::post(&format!("/api/v1/campaigns/{campaign_id}/applications"))
+                .cookie(token)
+                .json(&json!({"pitch": pitch})),
+        )
+        .await
+    }
+
+    /// Applies with a pitch; asserts 201 and returns the application id.
+    pub async fn application(&self, token: &str, campaign_id: Uuid) -> Uuid {
+        let res = self
+            .apply(token, campaign_id, "I make shawl reels in Lahore.")
+            .await;
+        assert_eq!(
+            res.status,
+            StatusCode::CREATED,
+            "{}",
+            String::from_utf8_lossy(&res.body)
+        );
+        res.json()["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .expect("application id")
+    }
+}

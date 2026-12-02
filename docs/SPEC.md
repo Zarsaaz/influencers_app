@@ -60,6 +60,8 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   | Checkout | 20 / hour per user |
   | Payment return (`/payments/jazzcash/return`) | 60 / 10 min per IP (fails open) |
   | Post submit (Instagram verification) | 10 / 10 min per user |
+  | Campaign creation | 10 / day per brand |
+  | Campaign applications | 30 / hour per creator (plus the monthly quota) |
   | Chat | 30 / min per user |
   | Offer creation | 20 / hour per brand |
   | Instagram refresh | 1 / 10 min per user |
@@ -74,7 +76,7 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   - `forbidden`, `email_unverified`, `account_suspended`, `bad_origin`, `pass_required` (403)
   - `insufficient_sparks` (402)
   - `invalid_state` (409, a deal action not allowed in the current status), `duplicate_open_offer` (409), `active_deals` (409, `DELETE /me` with open deals), `email_taken` (409, a creator adds an email that another account owns)
-  - `creator_paid_only` (422), `post_not_verified` (422), `quota_exceeded` (429), `already_reviewed` (409)
+  - `creator_paid_only` (422), `post_not_verified` (422), `quota_exceeded` (429), `already_reviewed` (409), `already_applied` (409), `onboarding_required` (403)
   - `invalid_credentials` (401, wrong email or password; same response for unknown emails)
   - `invalid_token` (400, an expired, used or unknown email token)
   - `provider_unavailable` (503)
@@ -362,6 +364,16 @@ Prefix `/api/v1`. JSON in and out; problem+json errors; every endpoint is docume
 - `POST /applications/{id}/{shortlist|reject}`
 - `POST /applications/{id}/offer OfferInput` (takes 1 Spark, like `POST /deals`)
 - `GET /me/applications`
+- **As built (C7):**
+  - Admins get 403 on campaign endpoints. Creators see campaigns that are open, not past their deadline (the deadline day counts) and from an active brand; brands see all of their own with `applicant_counts {pending, shortlisted, rejected, converted}`. Filters `niche, city, q, sort=newest|deadline, status` (status for brands only); a `city` filter also returns "any city" campaigns; `q` searches title and description (and brand name for creators).
+  - `Campaign = {id, brand {id, brand_name, verified, pays_on_time, rating}, title, description, niche, city, compensation, budget_per_creator_paisa, deliverables, deadline, status, is_open, created_at, applicant_counts (owner) , has_applied, my_application_status, my_application (creator)}`.
+  - `POST /campaigns` needs a verified email, then an active Brand Pass (checked before body validation); 10 per day per brand. The pass is checked only on create and reopen: an expired pass does not close campaigns, and owners can still review applicants and send offers.
+  - `PATCH`: editing content needs the campaign open (409 `invalid_state` otherwise, unless the same request reopens it); reopening needs a deadline ≥ today (422 on `deadline`) and an active pass.
+  - Applying: onboarded creators only (403 `onboarding_required`); 409 `invalid_state` when closed or past the deadline; 409 `already_applied` (checked before the quota); 429 `quota_exceeded` (detail has the limit and reset date); 30 per hour per creator. Concurrent applies cannot exceed the quota (advisory lock).
+  - `Application = {id, campaign_id, status, pitch, deal_id, allowed_actions[shortlist|reject|offer] (owner), creator {id, username, display_name, profile_picture_url, followers_count, engagement_rate, realness, band, niche, city, paid_only, rates, rating}, created_at, updated_at}`. `converted` is final even if the offer is later declined or expires.
+  - `POST /applications/{id}/offer` always targets the applicant (`creator_username` is overridden) and runs the same offer path and rules as `POST /deals` (shared 20/hour limit); the application becomes `converted` in the same transaction, or stays unchanged when the offer fails.
+  - `GET /me/applications` → `{items, page, per_page, total, quota {used, limit, resets_on}}`; `used` counts this Asia/Karachi month's applications in any status; `limit` is 5, or 30 with a Creator Pass.
+  - New notification kinds `application_received`, `application_shortlisted`, `application_rejected`; the `campaign_title` param also appears on offers that come from an application. No emails for application events.
 
 **Billing**
 - `GET /billing/summary` → `{sparks, passes[], products[]}`

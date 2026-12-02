@@ -43,7 +43,7 @@ use crate::error::{AppError, Conflict};
 use crate::instagram::timed;
 use crate::rate_limit;
 use crate::repo;
-use crate::repo::deals::{DealUpdate, LockedDeal, NewDeal};
+use crate::repo::deals::{DealUpdate, LockedDeal, NewDeal, OfferTarget};
 use crate::repo::notifications::{NewNotification, NotificationParams};
 use crate::repo::sparks::{LedgerEntry, LedgerReason};
 use crate::repo::users::Contact;
@@ -86,6 +86,71 @@ pub async fn create_offer(
     let target = repo::deals::offer_target(&mut *tx, &offer.creator_username)
         .await?
         .ok_or(AppError::NotFound)?;
+    let placed = place_offer(&mut tx, brand.id, &target, offer, None).await?;
+    tx.commit().await?;
+    placed.send_email(state, offer);
+    Ok(placed.id)
+}
+
+/// The campaign an offer comes from (`POST /applications/{id}/offer`).
+#[derive(Debug, Clone, Copy)]
+pub struct OfferSource<'a> {
+    pub campaign_id: Uuid,
+    pub campaign_title: &'a str,
+}
+
+/// An offer written by [`place_offer`], whose email goes out after the commit.
+#[derive(Debug, Clone)]
+pub struct PlacedOffer {
+    pub id: Uuid,
+    brand_name: String,
+    creator_contact: Option<Contact>,
+    summary: String,
+    expires_at: OffsetDateTime,
+    link: String,
+}
+
+impl PlacedOffer {
+    /// Emails the creator about the offer (if their email is verified). Call once the
+    /// transaction that placed it committed.
+    pub fn send_email(&self, state: &AppState, offer: &Offer) {
+        let mut outbox = Outbox::default();
+        outbox.push(
+            state,
+            self.creator_contact.as_ref(),
+            "offer_received",
+            |ctx| {
+                emails::offer_received(
+                    ctx,
+                    &OfferFacts {
+                        title: &offer.title,
+                        counterpart: &self.brand_name,
+                    },
+                    &self.summary,
+                    &display_karachi_date(self.expires_at),
+                    &state.config.app_url(&self.link),
+                )
+            },
+        );
+        outbox.send(state);
+    }
+}
+
+/// The offer path inside the caller's transaction (SPEC §4): applies the offer rules
+/// for `target`, inserts the `offered` deal (linked to `source`'s campaign, if any),
+/// takes the brand's Spark and notifies the creator. `offer.creator_username` is not
+/// used; `target` is the creator.
+///
+/// Errors: 422 `creator_paid_only`, 409 `duplicate_open_offer`, 402
+/// `insufficient_sparks`. Roll the transaction back on error (a refused Spark debit
+/// aborts it).
+pub async fn place_offer(
+    conn: &mut PgConnection,
+    brand_id: Uuid,
+    target: &OfferTarget,
+    offer: &Offer,
+    source: Option<OfferSource<'_>>,
+) -> Result<PlacedOffer, AppError> {
     if target.paid_only && offer.compensation == Compensation::Barter {
         return Err(AppError::CreatorPaidOnly);
     }
@@ -96,11 +161,12 @@ pub async fn create_offer(
     let deliverables =
         serde_json::to_value(&offer.deliverables).context("serialize deliverables")?;
     let inserted = repo::deals::insert_offer(
-        &mut *tx,
+        &mut *conn,
         &NewDeal {
             id,
-            brand_id: brand.id,
+            brand_id,
             creator_id: target.user_id,
+            campaign_id: source.map(|source| source.campaign_id),
             title: &offer.title,
             brief: &offer.brief,
             deliverables,
@@ -116,9 +182,9 @@ pub async fn create_offer(
     if !inserted {
         return Err(AppError::Conflict(Conflict::DuplicateOpenOffer));
     }
-    hold_spark(&mut tx, brand.id, id).await?;
+    hold_spark(conn, brand_id, id).await?;
 
-    let brand_contact = repo::users::contact(&mut *tx, brand.id).await?;
+    let brand_contact = repo::users::contact(&mut *conn, brand_id).await?;
     let brand_name = name_of(brand_contact.as_ref(), "A brand");
     let summary = compensation_summary(offer.compensation, offer.amount);
     let link = deal_path(DealSide::Creator, id);
@@ -128,10 +194,11 @@ pub async fn create_offer(
         amount_paisa: offer.amount.map(Paisa::as_i64),
         compensation: Some(offer.compensation),
         date: Some(karachi_date(expires_at).to_string()),
+        campaign_title: source.map(|source| source.campaign_title.to_owned()),
         ..NotificationParams::default()
     };
     repo::notifications::insert(
-        &mut *tx,
+        &mut *conn,
         &NewNotification {
             user_id: target.user_id,
             kind: "offer_received",
@@ -146,25 +213,21 @@ pub async fn create_offer(
         },
     )
     .await?;
-    let creator_contact = repo::users::contact(&mut *tx, target.user_id).await?;
-    tx.commit().await?;
-    tracing::info!(deal_id = %id, compensation = offer.compensation.as_str(), "offer sent");
-
-    let mut outbox = Outbox::default();
-    outbox.push(state, creator_contact.as_ref(), "offer_received", |ctx| {
-        emails::offer_received(
-            ctx,
-            &OfferFacts {
-                title: &offer.title,
-                counterpart: &brand_name,
-            },
-            &summary,
-            &display_karachi_date(expires_at),
-            &state.config.app_url(&link),
-        )
-    });
-    outbox.send(state);
-    Ok(id)
+    let creator_contact = repo::users::contact(&mut *conn, target.user_id).await?;
+    tracing::info!(
+        deal_id = %id,
+        campaign_id = ?source.map(|source| source.campaign_id),
+        compensation = offer.compensation.as_str(),
+        "offer placed"
+    );
+    Ok(PlacedOffer {
+        id,
+        brand_name,
+        creator_contact,
+        summary,
+        expires_at,
+        link,
+    })
 }
 
 /// Takes the offer Spark from the brand. 402 `insufficient_sparks` when the wallet is
@@ -1152,14 +1215,14 @@ pub async fn post_message(
 
 // ---------------------------------------------------------------- helpers
 
-fn name_of(contact: Option<&Contact>, fallback: &str) -> String {
+pub(crate) fn name_of(contact: Option<&Contact>, fallback: &str) -> String {
     contact
         .and_then(|contact| contact.name.clone())
         .unwrap_or_else(|| fallback.to_owned())
 }
 
 /// At most `max` characters, with `…` when cut.
-fn truncate(text: &str, max: usize) -> String {
+pub(crate) fn truncate(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_owned();
     }

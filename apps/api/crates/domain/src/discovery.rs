@@ -217,7 +217,7 @@ fn parse_bool(raw: &str) -> Result<bool, String> {
 }
 
 /// Search text: trimmed, collapsed, a leading `@` dropped; blank is no search.
-fn parse_query(raw: &str) -> Result<Option<String>, String> {
+pub(crate) fn parse_query(raw: &str) -> Result<Option<String>, String> {
     let Some(text) = normalize_single_line(raw) else {
         return Ok(None);
     };

@@ -47,6 +47,11 @@ pub struct NotificationParams {
     /// Product id (`spark_5`, `brand_pass`, …) of an order or pass.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub product: Option<String>,
+    /// The campaign's title (application notifications, and offers made from an
+    /// application).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(example = "Winter shawl styling")]
+    pub campaign_title: Option<String>,
 }
 
 impl NotificationParams {

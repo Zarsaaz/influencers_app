@@ -1,0 +1,263 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT a.id, a.campaign_id, a.creator_id, a.pitch, a.status, a.deal_id,\n               a.created_at, a.updated_at,\n               i.username::text AS \"username?\",\n               p.display_name AS \"display_name?\",\n               i.profile_picture_url AS \"profile_picture_url?\",\n               i.followers_count AS \"followers_count?\",\n               p.engagement_rate::float8 AS \"engagement_rate?\",\n               p.realness AS \"realness?\",\n               p.niche AS \"niche?\",\n               p.city AS \"city?\",\n               p.paid_only AS \"paid_only?\",\n               p.rate_reel_paisa AS \"rate_reel_paisa?\",\n               p.rate_story_paisa AS \"rate_story_paisa?\",\n               p.rate_post_paisa AS \"rate_post_paisa?\",\n               r.n AS \"rating_count!\",\n               r.total AS \"rating_sum!\"\n        FROM applications a\n        LEFT JOIN instagram_accounts i ON i.user_id = a.creator_id\n        LEFT JOIN creator_profiles p ON p.user_id = a.creator_id\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS n, COALESCE(sum(rating), 0)::bigint AS total\n            FROM reviews WHERE reviewee_id = a.creator_id\n        ) r\n        WHERE a.campaign_id = $1\n          AND (cardinality($2::text[]) = 0 OR a.status = ANY($2))\n        ORDER BY a.created_at DESC, a.id DESC\n        LIMIT $3 OFFSET $4\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "campaign_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "campaign_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "creator_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "pitch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "pitch"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "deal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "deal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "username?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "display_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "profile_picture_url?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "profile_picture_url"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "followers_count?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "followers_count"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "engagement_rate?",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "realness?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "realness"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "niche?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "niche"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "city?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "paid_only?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "paid_only"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "rate_reel_paisa?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_reel_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "rate_story_paisa?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_story_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "rate_post_paisa?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "rate_post_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "rating_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 21,
+        "name": "rating_sum!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      null,
+      false,
+      true,
+      false,
+      null,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "178d89099c958b27e4626be05373dc063bd99a2ee248abaf4a014faeae049d00"
+}

@@ -149,6 +149,23 @@ pub const OFFER_BRAND: RateLimitPolicy = RateLimitPolicy {
     on_backend_error: FailureMode::Closed,
 };
 
+/// `POST /api/v1/campaigns`: 10 campaigns per day per brand.
+pub const CAMPAIGN_BRAND: RateLimitPolicy = RateLimitPolicy {
+    name: "campaign_brand",
+    max_requests: 10,
+    window: Duration::from_hours(24),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/campaigns/{id}/applications`: 30 per hour per creator, against bursts
+/// (the monthly quota is the real limit).
+pub const APPLICATION_CREATOR: RateLimitPolicy = RateLimitPolicy {
+    name: "application_creator",
+    max_requests: 30,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
 /// `POST /api/v1/deals/{id}/messages`: 30 messages per minute per user. Fails *open*:
 /// chat is low risk, and a Redis outage should not silence deal rooms.
 pub const CHAT_USER: RateLimitPolicy = RateLimitPolicy {
@@ -329,6 +346,8 @@ mod tests {
             CHECKOUT_USER,
             OFFER_BRAND,
             POST_VERIFY_USER,
+            CAMPAIGN_BRAND,
+            APPLICATION_CREATOR,
         ];
         for policy in policies {
             assert_eq!(

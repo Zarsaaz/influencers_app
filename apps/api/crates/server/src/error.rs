@@ -128,6 +128,9 @@ pub enum Forbidden {
     BadOrigin,
     /// `pass_required`: the feature needs an active pass (e.g. Brand Pass filters).
     PassRequired,
+    /// `onboarding_required`: a creator must finish onboarding first (e.g. to apply to
+    /// a campaign).
+    OnboardingRequired,
 }
 
 impl Forbidden {
@@ -138,6 +141,7 @@ impl Forbidden {
             Self::AccountSuspended => "account_suspended",
             Self::BadOrigin => "bad_origin",
             Self::PassRequired => "pass_required",
+            Self::OnboardingRequired => "onboarding_required",
         }
     }
 
@@ -150,6 +154,9 @@ impl Forbidden {
             }
             Self::BadOrigin => "This request did not come from the DealPakki website.",
             Self::PassRequired => "This needs an active pass. Get one on the billing page.",
+            Self::OnboardingRequired => {
+                "Finish setting up your profile (niche, city and rates) first."
+            }
         }
     }
 }
@@ -168,15 +175,28 @@ pub enum Conflict {
     DuplicateOpenOffer,
     /// `already_reviewed`: the caller already reviewed this deal (once per side).
     AlreadyReviewed,
+    /// `already_applied`: the creator already applied to this campaign (once each).
+    AlreadyApplied,
+    /// `invalid_state`: the campaign is closed or past its deadline (no applications).
+    CampaignNotOpen,
+    /// `invalid_state`: a closed campaign's content can't change (reopen it first).
+    CampaignClosed,
+    /// `invalid_state`: the application's status doesn't allow this (e.g. it was
+    /// already rejected or turned into an offer).
+    ApplicationState,
 }
 
 impl Conflict {
     pub const fn code(self) -> &'static str {
         match self {
             Self::EmailTaken | Self::EmailInUse => "email_taken",
-            Self::InvalidState => "invalid_state",
+            Self::InvalidState
+            | Self::CampaignNotOpen
+            | Self::CampaignClosed
+            | Self::ApplicationState => "invalid_state",
             Self::DuplicateOpenOffer => "duplicate_open_offer",
             Self::AlreadyReviewed => "already_reviewed",
+            Self::AlreadyApplied => "already_applied",
         }
     }
 
@@ -191,6 +211,12 @@ impl Conflict {
                 "You already have an open offer with this creator. Wait for their reply or withdraw it first."
             }
             Self::AlreadyReviewed => "You already reviewed this deal.",
+            Self::AlreadyApplied => "You already applied to this campaign.",
+            Self::CampaignNotOpen => "This campaign isn't taking applications anymore.",
+            Self::CampaignClosed => "This campaign is closed. Reopen it to make changes.",
+            Self::ApplicationState => {
+                "This application can't do that anymore. Refresh to see its latest status."
+            }
         }
     }
 }
@@ -238,6 +264,13 @@ pub enum AppError {
     PostNotVerified,
     #[error("rate limited, retry after {retry_after_secs}s")]
     RateLimited { retry_after_secs: u64 },
+    /// The creator used this month's campaign applications (429 `quota_exceeded`).
+    #[error("monthly application quota of {limit} used")]
+    QuotaExceeded {
+        limit: u32,
+        /// The first day of next month (Asia/Karachi).
+        resets_on: time::Date,
+    },
     #[error("dependency unavailable: {0}")]
     Unavailable(&'static str),
     /// The chosen payment method has no provider yet (503 `provider_unavailable`).
@@ -270,7 +303,7 @@ impl AppError {
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::NotFound => StatusCode::NOT_FOUND,
-            Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
+            Self::RateLimited { .. } | Self::QuotaExceeded { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::Unavailable(_) | Self::ProviderUnavailable | Self::InstagramUnavailable(_) => {
                 StatusCode::SERVICE_UNAVAILABLE
             }
@@ -327,6 +360,21 @@ impl AppError {
                 "provider_unavailable",
                 "This payment method is not available yet. Please choose another one.",
             ),
+            Self::QuotaExceeded { limit, resets_on } => {
+                let upsell = if *limit < domain::campaign::PASS_MONTHLY_APPLICATIONS {
+                    format!(
+                        " Creator Pass gives you {} a month.",
+                        domain::campaign::PASS_MONTHLY_APPLICATIONS
+                    )
+                } else {
+                    String::new()
+                };
+                let detail = format!(
+                    "You've used all {limit} campaign applications for this month. You can apply again from {}.{upsell}",
+                    domain::calendar::display_date(*resets_on)
+                );
+                Problem::new(status, "quota_exceeded", detail)
+            }
             Self::PostNotVerified => Problem::new(
                 status,
                 "post_not_verified",

@@ -7,6 +7,7 @@ pub mod account;
 pub mod billing;
 pub mod brand;
 pub mod calendar;
+pub mod campaign;
 pub mod catalog;
 pub mod creator;
 pub mod deal;

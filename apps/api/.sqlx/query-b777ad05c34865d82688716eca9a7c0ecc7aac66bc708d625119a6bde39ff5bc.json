@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) AS \"total!\"\n        FROM campaigns c\n        WHERE c.brand_id = $1\n          AND ($2::text IS NULL OR c.status = $2)\n          AND ($3::text IS NULL OR c.niche = $3)\n          AND ($4::text IS NULL OR c.city = $4 OR c.city IS NULL)\n          AND ($5::text IS NULL\n               OR c.title ILIKE $5 ESCAPE '\\'\n               OR c.description ILIKE $5 ESCAPE '\\')\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b777ad05c34865d82688716eca9a7c0ecc7aac66bc708d625119a6bde39ff5bc"
+}

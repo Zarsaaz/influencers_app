@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO applications (id, campaign_id, creator_id, pitch, status)\n        VALUES ($1, $2, $3, $4, 'pending')\n        ON CONFLICT ON CONSTRAINT applications_campaign_id_creator_id_key DO NOTHING\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "49f6f4869fdf83027b32de691a719533ed3113c839ca4e622f001ed0e7097b0a"
+}

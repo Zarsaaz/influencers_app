@@ -1,0 +1,289 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT c.id, c.brand_id, c.title, c.description, c.niche, c.city, c.compensation,\n               c.budget_per_creator_paisa, c.deliverables, c.deadline, c.status, c.created_at,\n               b.brand_name AS \"brand_name!\",\n               b.verified_at AS \"brand_verified_at?\",\n               r.n AS \"brand_rating_count!\",\n               r.total AS \"brand_rating_sum!\",\n               n.pending AS \"pending_count!\",\n               n.shortlisted AS \"shortlisted_count!\",\n               n.rejected AS \"rejected_count!\",\n               n.converted AS \"converted_count!\",\n               a.id AS \"my_application_id?\",\n               a.status AS \"my_application_status?\",\n               a.pitch AS \"my_application_pitch?\",\n               a.created_at AS \"my_application_created_at?\",\n               a.deal_id AS \"my_application_deal_id?\"\n        FROM campaigns c\n        JOIN users u ON u.id = c.brand_id\n        JOIN brand_profiles b ON b.user_id = c.brand_id\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS n, COALESCE(sum(rating), 0)::bigint AS total\n            FROM reviews WHERE reviewee_id = c.brand_id\n        ) r\n        CROSS JOIN LATERAL (\n            SELECT count(*) FILTER (WHERE status = 'pending') AS pending,\n                   count(*) FILTER (WHERE status = 'shortlisted') AS shortlisted,\n                   count(*) FILTER (WHERE status = 'rejected') AS rejected,\n                   count(*) FILTER (WHERE status = 'converted') AS converted\n            FROM applications WHERE campaign_id = c.id\n        ) n\n        LEFT JOIN applications a ON a.campaign_id = c.id AND a.creator_id = $2\n        WHERE c.id = $1\n          AND (\n              c.brand_id = $2\n              OR ($3::bool\n                  AND u.status = 'active' AND u.deleted_at IS NULL\n                  AND ((c.status = 'open' AND c.deadline >= $4) OR a.id IS NOT NULL))\n          )\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "brand_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "brand_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "niche",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "niche"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "compensation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "compensation"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "budget_per_creator_paisa",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "budget_per_creator_paisa"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "deliverables",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "deliverables"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "deadline",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "deadline"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "brand_name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "brand_name"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "brand_verified_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "verified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "brand_rating_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "brand_rating_sum!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "pending_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "shortlisted_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "rejected_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "converted_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "my_application_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "my_application_status?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "my_application_pitch?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "pitch"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "my_application_created_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "my_application_deal_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "deal_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "32dae170bcc1734eb4494b4e397dc0488e6b48770ea9006fa6cea73546ba73c7"
+}

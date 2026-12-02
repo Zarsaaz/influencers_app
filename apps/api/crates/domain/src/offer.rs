@@ -243,7 +243,7 @@ fn take<T>(errors: &mut ValidationErrors, field: &str, result: Result<T, String>
     result.map_err(|message| errors.push(field, message)).ok()
 }
 
-fn parse_compensation(raw: Option<&str>) -> Result<Compensation, String> {
+pub(crate) fn parse_compensation(raw: Option<&str>) -> Result<Compensation, String> {
     let raw = raw
         .map(str::trim)
         .filter(|raw| !raw.is_empty())
@@ -351,7 +351,7 @@ pub fn parse_date(raw: &str) -> Option<Date> {
     Date::from_calendar_date(year.parse().ok()?, month, day.parse().ok()?).ok()
 }
 
-fn parse_deadline(raw: Option<&str>, today: Date) -> Result<Date, String> {
+pub(crate) fn parse_deadline(raw: Option<&str>, today: Date) -> Result<Date, String> {
     let raw = raw
         .map(str::trim)
         .filter(|raw| !raw.is_empty())
@@ -387,7 +387,7 @@ fn parse_payment_due(raw: Option<&str>, deadline: Option<Date>) -> Result<Date, 
     Ok(due)
 }
 
-fn parse_deliverables(
+pub(crate) fn parse_deliverables(
     raw: Option<Vec<DeliverableInput>>,
     errors: &mut ValidationErrors,
 ) -> Option<Vec<Deliverable>> {

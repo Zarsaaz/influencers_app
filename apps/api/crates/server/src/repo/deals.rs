@@ -38,12 +38,38 @@ pub async fn offer_target<'e>(
     .await
 }
 
+/// [`offer_target`] by user id (an applicant an offer goes to).
+pub async fn offer_target_by_id<'e>(
+    db: impl PgExecutor<'e>,
+    user_id: Uuid,
+) -> Result<Option<OfferTarget>, sqlx::Error> {
+    sqlx::query_as!(
+        OfferTarget,
+        r#"
+        SELECT u.id AS user_id, i.username::text AS "username!", c.display_name, c.paid_only
+        FROM users u
+        JOIN instagram_accounts i ON i.user_id = u.id
+        JOIN creator_profiles c ON c.user_id = u.id
+        WHERE u.id = $1
+          AND u.role = 'creator'
+          AND u.status = 'active'
+          AND u.deleted_at IS NULL
+          AND c.onboarded_at IS NOT NULL
+        "#,
+        user_id,
+    )
+    .fetch_optional(db)
+    .await
+}
+
 /// A new `offered` deal.
 #[derive(Debug, Clone)]
 pub struct NewDeal<'a> {
     pub id: Uuid,
     pub brand_id: Uuid,
     pub creator_id: Uuid,
+    /// The campaign the offer comes from (an application turned into an offer).
+    pub campaign_id: Option<Uuid>,
     pub title: &'a str,
     pub brief: &'a str,
     pub deliverables: serde_json::Value,
@@ -64,8 +90,9 @@ pub async fn insert_offer<'e>(
     let inserted = sqlx::query_scalar!(
         r#"
         INSERT INTO deals (id, brand_id, creator_id, title, brief, deliverables, compensation,
-                           amount_paisa, product_details, deadline, payment_due, status, expires_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'offered', $12)
+                           amount_paisa, product_details, deadline, payment_due, status, expires_at,
+                           campaign_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'offered', $12, $13)
         ON CONFLICT (brand_id, creator_id) WHERE status = 'offered' DO NOTHING
         RETURNING id
         "#,
@@ -81,6 +108,7 @@ pub async fn insert_offer<'e>(
         deal.deadline,
         deal.payment_due,
         deal.expires_at,
+        deal.campaign_id,
     )
     .fetch_optional(db)
     .await?;

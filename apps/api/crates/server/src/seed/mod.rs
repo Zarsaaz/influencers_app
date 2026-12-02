@@ -10,14 +10,18 @@
 //!    Sparks (ledger + wallet); brand1 holds an active Brand Pass.
 //! 3. [`deals`]: demo offers and deals between them (offered, accepted with chat,
 //!    declined, withdrawn, expired, cancelled), with ledger rows and notifications.
-//! 4. The admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (via [`create_admin`]).
+//! 4. [`campaigns`]: brand1's campaigns (one closed) with applications in every status;
+//!    the converted one goes through the offer path. One creator is near the free
+//!    monthly quota.
+//! 5. The admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (via [`create_admin`]).
 //!
-//! Steps 1-3 share one transaction. Later phases append their own step modules (more deal
+//! Steps 1-4 share one transaction. Later phases append their own step modules (more deal
 //! statuses, reviews, an open report) after `deals::seed`, taking the seeded accounts
 //! from [`SeedReport`]-style summaries and checking for their own existing rows the same
 //! way.
 
 pub mod brands;
+pub mod campaigns;
 pub mod creators;
 pub mod deals;
 
@@ -36,6 +40,7 @@ use crate::crypto::TokenCipher;
 use crate::repo;
 
 pub use brands::{BrandSummary, DEMO_BRAND_PASSWORD, DEMO_BRANDS};
+pub use campaigns::DEMO_CAMPAIGNS;
 pub use creators::{CreatorSummary, DEMO_CREATORS};
 pub use deals::DEMO_DEALS;
 
@@ -137,6 +142,7 @@ pub struct SeedReport {
     pub creators: Vec<CreatorSummary>,
     pub brands: Vec<BrandSummary>,
     pub deals: Vec<deals::DealSummary>,
+    pub campaigns: Vec<campaigns::CampaignSummary>,
     pub admin: AdminSummary,
 }
 
@@ -146,6 +152,10 @@ impl SeedReport {
         self.creators.iter().any(|c| c.created)
             || self.brands.iter().any(|b| b.created)
             || self.deals.iter().any(|d| d.created)
+            || self
+                .campaigns
+                .iter()
+                .any(|c| c.created || c.new_applications > 0)
             || self.admin.status != AdminStatus::Unchanged
     }
 
@@ -241,8 +251,40 @@ impl SeedReport {
             )?;
         }
         writeln!(out)?;
+        self.write_campaigns(out)?;
+        writeln!(out)?;
         if !self.changed_anything() {
             writeln!(out, "Nothing to do: the demo data already exists.")?;
+        }
+        Ok(())
+    }
+
+    /// The campaigns part of [`write_table`](Self::write_table).
+    fn write_campaigns(&self, out: &mut impl Write) -> io::Result<()> {
+        let status = |created: bool| if created { "created" } else { "existed" };
+        writeln!(
+            out,
+            "Campaigns ({} by {}; {} has {} of {} free applications this month)",
+            campaigns::DEMO_CAMPAIGNS.len(),
+            campaigns::CAMPAIGN_BRAND,
+            campaigns::NEAR_QUOTA_CREATOR,
+            domain::campaign::FREE_MONTHLY_APPLICATIONS - 1,
+            domain::campaign::FREE_MONTHLY_APPLICATIONS,
+        )?;
+        writeln!(
+            out,
+            "  {:<38} {:<8} {:>8}  STATUS",
+            "TITLE", "CAMPAIGN", "NEW APPS"
+        )?;
+        for campaign in &self.campaigns {
+            writeln!(
+                out,
+                "  {:<38} {:<8} {:>8}  {}",
+                campaign.title,
+                campaign.status.as_str(),
+                campaign.new_applications,
+                status(campaign.created),
+            )?;
         }
         Ok(())
     }
@@ -260,6 +302,7 @@ pub async fn run(
     let creators = creators::seed(&mut tx, cipher, now).await?;
     let mut brands = brands::seed(&mut tx, now).await?;
     let deals = deals::seed(&mut tx, &creators, &brands, now).await?;
+    let campaigns = campaigns::seed(&mut tx, &creators, &brands, now).await?;
     // Show balances after the offers the deals took.
     for brand in &mut brands {
         brand.sparks = repo::profiles::wallet_sparks(&mut *tx, brand.user_id)
@@ -270,7 +313,11 @@ pub async fn run(
     let created_creators = creators.iter().filter(|c| c.created).count();
     let created_brands = brands.iter().filter(|b| b.created).count();
     let created_deals = deals.iter().filter(|d| d.created).count();
-    if created_creators + created_brands + created_deals > 0 {
+    let created_campaigns = campaigns.iter().filter(|c| c.created).count();
+    let created_applications: usize = campaigns.iter().map(|c| c.new_applications).sum();
+    if created_creators + created_brands + created_deals + created_campaigns + created_applications
+        > 0
+    {
         repo::audit::record(
             &mut *tx,
             None,
@@ -281,6 +328,8 @@ pub async fn run(
                 "creators": created_creators,
                 "brands": created_brands,
                 "deals": created_deals,
+                "campaigns": created_campaigns,
+                "applications": created_applications,
             }),
         )
         .await?;
@@ -292,12 +341,15 @@ pub async fn run(
         creators = created_creators,
         brands = created_brands,
         deals = created_deals,
+        campaigns = created_campaigns,
+        applications = created_applications,
         "demo data seeded"
     );
     Ok(SeedReport {
         creators,
         brands,
         deals,
+        campaigns,
         admin,
     })
 }

@@ -32,6 +32,7 @@ pub const DOCS_UI_PATH: &str = "/api/docs";
         (name = "options", description = "Niches, cities, industries, products and deliverable kinds"),
         (name = "billing", description = "Sparks, passes, checkout, orders and the Sparks ledger"),
         (name = "deals", description = "Offers, the deal state machine and the deal chat"),
+        (name = "campaigns", description = "Brand campaigns, creator applications and offers from applications"),
         (name = "notifications", description = "The signed-in account's in-app notifications"),
         (name = "payments", description = "Payment provider returns (posted by the buyer's browser; verified server-side)"),
         (name = "dev", description = "Development-only tools (404 in staging and production)"),

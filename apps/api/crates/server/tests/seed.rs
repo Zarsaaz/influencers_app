@@ -48,6 +48,8 @@ struct Counts {
     messages: i64,
     notifications: i64,
     reviews: i64,
+    campaigns: i64,
+    applications: i64,
 }
 
 async fn counts(db: &PgPool) -> Counts {
@@ -69,6 +71,8 @@ async fn counts(db: &PgPool) -> Counts {
         messages: count(db, "SELECT count(*) FROM messages").await,
         notifications: count(db, "SELECT count(*) FROM notifications").await,
         reviews: count(db, "SELECT count(*) FROM reviews").await,
+        campaigns: count(db, "SELECT count(*) FROM campaigns").await,
+        applications: count(db, "SELECT count(*) FROM applications").await,
     }
 }
 
@@ -98,13 +102,15 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
             media: 12 * 25,
             // brand1: admin_adjust + pass_grant; brand2: admin_adjust; then one
             // offer_hold per demo deal (13), a refund for the declined, withdrawn and
-            // expired ones (3), and a demo-seed Spark for brand3's first offer (1).
-            ledger: 3 + 13 + 3 + 1,
+            // expired ones (3), a demo-seed Spark for brand3's first offer (1), and
+            // the hold of the offer brand1 made from a campaign application (1).
+            ledger: 3 + 13 + 3 + 1 + 1,
             // brand1's Brand Pass + two Creator Passes.
             passes: 3,
             // seed.demo + admin.create.
             audit: 2,
-            deals: 13,
+            // 13 demo deals + the offer from a converted application.
+            deals: 14,
             // C5: the accepted deal (4) and the cancelled one (2). C6: submitted 3,
             // approved 3, paid 3, completed 2, disputed 3, barter 1.
             messages: 6 + 15,
@@ -112,10 +118,14 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
             // 1, withdrawn: 1, expired: 2, cancelled: offer_accepted + deal_cancelled.
             // C6 (offer_received + offer_accepted each, then their steps): submitted
             // 3, approved 4, paid 5, completed 9 (incl. 2 reviews), disputed 4,
-            // barter 8 (1 review).
-            notifications: 7 + 2 + 1 + 1 + 2 + 2 + 3 + 4 + 5 + 9 + 4 + 8,
+            // barter 8 (1 review). C7: application_received x11, shortlisted x3
+            // (incl. the converted one), rejected x2, and the converted application's
+            // offer_received.
+            notifications: 7 + 2 + 1 + 1 + 2 + 2 + 3 + 4 + 5 + 9 + 4 + 8 + 11 + 3 + 2 + 1,
             // Completed: both sides; barter: the brand only.
             reviews: 3,
+            campaigns: 4,
+            applications: 11,
         }
     );
     assert_eq!(ledger_mismatches(&db).await, 0);
@@ -138,14 +148,54 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
     assert_eq!(
         sparks,
         [
-            ("brand1@demo.pk".to_owned(), 14, true),
+            ("brand1@demo.pk".to_owned(), 13, true),
             ("brand2@demo.pk".to_owned(), 2, false),
             ("brand3@demo.pk".to_owned(), 0, false),
         ]
     );
     assert_eq!(
         first.brands.iter().map(|b| b.sparks).collect::<Vec<_>>(),
-        [14, 2, 0]
+        [13, 2, 0]
+    );
+    // brand1's campaigns: one closed; one application turned into a real offer.
+    assert_eq!(first.campaigns.len(), 4);
+    assert!(first.campaigns.iter().all(|c| c.created));
+    assert_eq!(
+        first
+            .campaigns
+            .iter()
+            .map(|c| c.new_applications)
+            .sum::<usize>(),
+        11
+    );
+    let converted: Vec<_> = first
+        .campaigns
+        .iter()
+        .filter_map(|c| c.converted_deal)
+        .collect();
+    assert_eq!(converted.len(), 1);
+    let (campaign_id, status, hold): (Option<Uuid>, String, i64) = sqlx::query_as(
+        "SELECT d.campaign_id, d.status, (SELECT count(*) FROM spark_ledger l WHERE l.ref_type = 'deal' AND l.ref_id = d.id AND l.reason = 'offer_hold') FROM deals d WHERE d.id = $1",
+    )
+    .bind(converted[0])
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(campaign_id.is_some());
+    assert_eq!((status.as_str(), hold), ("offered", 1));
+    let statuses: Vec<(String, i64)> =
+        sqlx::query_as("SELECT status, count(*) FROM applications GROUP BY status ORDER BY status")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(
+        statuses,
+        [
+            ("converted".to_owned(), 1),
+            ("pending".to_owned(), 6),
+            ("rejected".to_owned(), 2),
+            ("shortlisted".to_owned(), 2),
+        ]
     );
     // Deals in every status; the wallet matches the ledger for everyone.
     assert_eq!(first.deals.len(), 13);
@@ -165,7 +215,7 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
             ("declined".to_owned(), 1),
             ("disputed".to_owned(), 1),
             ("expired".to_owned(), 1),
-            ("offered".to_owned(), 2),
+            ("offered".to_owned(), 3),
             ("paid".to_owned(), 1),
             ("submitted".to_owned(), 1),
             ("withdrawn".to_owned(), 1),
@@ -238,6 +288,12 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
         .await
         .expect("second seed");
     assert!(!second.changed_anything());
+    assert!(
+        second
+            .campaigns
+            .iter()
+            .all(|c| !c.created && c.new_applications == 0)
+    );
     assert!(second.creators.iter().all(|c| !c.created));
     assert!(second.brands.iter().all(|b| !b.created));
     assert_eq!(second.admin.status, AdminStatus::Unchanged);
@@ -266,6 +322,7 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
         "parhai.with.fatima",
         "bought_followers",
         "Winter shawl collection reel",
+        "Lawn launch: get ready with me",
         "Nothing to do",
     ] {
         assert!(table.contains(needle), "{needle} missing from:\n{table}");
@@ -319,15 +376,16 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
     assert_eq!(me["brand_profile"]["brand_name"], "Noor Threads");
     assert_eq!(me["brand_profile"]["industry"], "fashion");
     assert!(me["brand_profile"]["verified_at"].is_string());
-    assert_eq!(me["wallet"]["sparks"], 14);
+    assert_eq!(me["wallet"]["sparks"], 13);
     assert_eq!(me["passes"][0]["kind"], "brand_pass");
 
-    // brand1's seeded deals: two open offers, newest activity first.
+    // brand1's seeded deals: three open offers (one from a campaign application),
+    // newest activity first.
     let deals = app
         .call(ApiRequest::get("/api/v1/deals?per_page=50").cookie(&token))
         .await
         .json();
-    assert_eq!(deals["total"], 8);
+    assert_eq!(deals["total"], 9);
     // Two deals marked paid on time give brand1 a pays-on-time score.
     assert_eq!(
         deals["items"][0]["brand"]["pays_on_time"],
@@ -339,7 +397,7 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
         .json();
     assert_eq!(
         counts,
-        serde_json::json!({"offers": 2, "active": 3, "closed": 3})
+        serde_json::json!({"offers": 3, "active": 3, "closed": 3})
     );
     let brand1_id = me["user"]["id"].as_str().unwrap().to_owned();
     let profile = app
@@ -357,7 +415,7 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
         .call(ApiRequest::get("/api/v1/deals?status=offered").cookie(&token))
         .await
         .json();
-    assert_eq!(offers["total"], 2);
+    assert_eq!(offers["total"], 3);
     assert!(
         offers["items"]
             .as_array()
@@ -475,6 +533,72 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
     assert_eq!(earnings["completed_deals"], 1);
     assert_eq!(earnings["earned_paisa"], 2_000_000);
     assert_eq!(earnings["pending_paisa"], 0);
+
+    // Campaigns: brand1 sees its four with applicant counts; Ayesha's application was
+    // turned into an offer.
+    let campaigns = app
+        .call(ApiRequest::get("/api/v1/campaigns?per_page=50").cookie(&token))
+        .await
+        .json();
+    assert_eq!(campaigns["total"], 4);
+    let shawl = campaigns["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["title"] == "Winter shawl styling")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        shawl["applicant_counts"],
+        serde_json::json!({"pending": 2, "shortlisted": 0, "rejected": 1, "converted": 1})
+    );
+    let mine = app
+        .call(ApiRequest::get("/api/v1/me/applications").cookie(&creator))
+        .await
+        .json();
+    assert_eq!(mine["total"], 1);
+    assert_eq!(mine["items"][0]["status"], "converted");
+    let offer_id = mine["items"][0]["deal_id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let offer = app.get_deal(&creator, offer_id).await.json();
+    assert_eq!(offer["status"], "offered");
+    assert_eq!(offer["campaign_id"], shawl["id"]);
+    assert_eq!(mine["quota"]["limit"], 30);
+    assert_eq!(mine["quota"]["used"], 1);
+    let open = app
+        .call(ApiRequest::get("/api/v1/campaigns").cookie(&creator))
+        .await
+        .json();
+    assert_eq!(open["total"], 3);
+
+    // karachi.chatkhara used 4 of the 5 free applications: one more, then 429.
+    let hamza = DEMO_CREATORS
+        .iter()
+        .find(|c| c.username == "karachi.chatkhara")
+        .unwrap();
+    let hamza = app
+        .ig_login(&hamza.login().unwrap(), None)
+        .await
+        .session_token()
+        .unwrap();
+    let quota = &app
+        .call(ApiRequest::get("/api/v1/me/applications").cookie(&hamza))
+        .await
+        .json()["quota"];
+    assert_eq!(
+        (quota["used"].as_i64(), quota["limit"].as_i64()),
+        (Some(4), Some(5))
+    );
+    let first_new = app.campaign(&token).await;
+    let second_new = app.campaign(&token).await;
+    let res = app.apply(&hamza, first_new, "Count me in!").await;
+    assert_eq!(res.status, StatusCode::CREATED);
+    app.apply(&hamza, second_new, "And this one?")
+        .await
+        .assert_problem(StatusCode::TOO_MANY_REQUESTS, "quota_exceeded");
 
     // The overdue approved deal: brand3 gets one late-payment email per day.
     let run = || async {

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE campaigns SET\n            title = $2, description = $3, niche = $4, city = $5, compensation = $6,\n            budget_per_creator_paisa = $7, deliverables = $8, deadline = $9, status = $10\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Jsonb",
+        "Date",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "96ed5028db3cca499c2246af447acd317b49c8e86d47229451d0f89cd3d69314"
+}

@@ -119,6 +119,13 @@ async fn openapi_document_is_served(db: PgPool) {
         "/api/v1/deals/{id}/review",
         "/api/v1/brands/{id}",
         "/api/v1/me/earnings",
+        "/api/v1/campaigns",
+        "/api/v1/campaigns/{id}",
+        "/api/v1/campaigns/{id}/applications",
+        "/api/v1/applications/{id}/shortlist",
+        "/api/v1/applications/{id}/reject",
+        "/api/v1/applications/{id}/offer",
+        "/api/v1/me/applications",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -175,6 +182,24 @@ async fn openapi_document_is_served(db: PgPool) {
         "Earnings",
         "MonthlyEarnings",
         "NotificationParams",
+        "Campaign",
+        "Page_Campaign",
+        "CampaignInput",
+        "CampaignUpdate",
+        "CampaignBrand",
+        "CampaignStatus",
+        "ApplicantCounts",
+        "CampaignApplicationRef",
+        "Application",
+        "Page_Application",
+        "ApplicationStatus",
+        "ApplicationAction",
+        "ApplicationRequest",
+        "Applicant",
+        "MyApplications",
+        "MyApplication",
+        "MyApplicationCampaign",
+        "ApplicationQuota",
     ] {
         assert!(
             doc["components"]["schemas"].get(schema).is_some(),
@@ -217,6 +242,7 @@ async fn openapi_document_is_served(db: PgPool) {
             "options",
             "billing",
             "deals",
+            "campaigns",
             "notifications",
             "payments",
             "dev"

@@ -293,3 +293,104 @@ pub async fn post_before<'e>(
     .fetch_optional(db)
     .await
 }
+
+/// The id of the brand's campaign with this title, if it exists.
+pub async fn find_campaign<'e>(
+    db: impl PgExecutor<'e>,
+    brand_id: Uuid,
+    title: &str,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT id FROM campaigns WHERE brand_id = $1 AND title = $2",
+        brand_id,
+        title,
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// A back-dated demo campaign in either status.
+#[derive(Debug, Clone)]
+pub struct SeedCampaign<'a> {
+    pub id: Uuid,
+    pub brand_id: Uuid,
+    pub title: &'a str,
+    pub description: &'a str,
+    pub niche: &'a str,
+    pub city: Option<&'a str>,
+    pub compensation: &'a str,
+    pub budget_per_creator_paisa: Option<i64>,
+    pub deliverables: serde_json::Value,
+    pub deadline: Date,
+    pub status: &'a str,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+}
+
+pub async fn insert_campaign<'e>(
+    db: impl PgExecutor<'e>,
+    campaign: &SeedCampaign<'_>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        INSERT INTO campaigns (id, brand_id, title, description, niche, city, compensation,
+                               budget_per_creator_paisa, deliverables, deadline, status,
+                               created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        "#,
+        campaign.id,
+        campaign.brand_id,
+        campaign.title,
+        campaign.description,
+        campaign.niche,
+        campaign.city,
+        campaign.compensation,
+        campaign.budget_per_creator_paisa,
+        campaign.deliverables,
+        campaign.deadline,
+        campaign.status,
+        campaign.created_at,
+        campaign.updated_at,
+    )
+    .execute(db)
+    .await
+    .map(drop)
+}
+
+/// A back-dated demo application (not `converted`: that goes through the offer path).
+#[derive(Debug, Clone, Copy)]
+pub struct SeedApplication<'a> {
+    pub id: Uuid,
+    pub campaign_id: Uuid,
+    pub creator_id: Uuid,
+    pub pitch: &'a str,
+    pub status: &'a str,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+}
+
+/// Inserts the application; `false` if the creator already applied to the campaign.
+pub async fn insert_application<'e>(
+    db: impl PgExecutor<'e>,
+    application: &SeedApplication<'_>,
+) -> Result<bool, sqlx::Error> {
+    let inserted = sqlx::query_scalar!(
+        r#"
+        INSERT INTO applications (id, campaign_id, creator_id, pitch, status, created_at,
+                                  updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT ON CONSTRAINT applications_campaign_id_creator_id_key DO NOTHING
+        RETURNING id
+        "#,
+        application.id,
+        application.campaign_id,
+        application.creator_id,
+        application.pitch,
+        application.status,
+        application.created_at,
+        application.updated_at,
+    )
+    .fetch_optional(db)
+    .await?;
+    Ok(inserted.is_some())
+}
