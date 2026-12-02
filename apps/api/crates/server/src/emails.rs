@@ -1,9 +1,14 @@
 //! Transactional email content and delivery.
 //!
-//! Copy is bilingual (English, then Roman Urdu) in a friendly, casual tone.
-//! Every user-supplied value is HTML-escaped before it reaches the HTML part.
-//! Emails are sent in the background (`state.background`) so a slow SMTP server
-//! never delays the response.
+//! Copy is bilingual (English, then Roman Urdu) in a friendly, casual tone. Every
+//! email has a plain-text part and an HTML part in the site's solid design (see
+//! [`html`]); every user-supplied value is HTML-escaped before it reaches the HTML.
+//! Emails are sent in the background (`state.background`) so a slow SMTP server never
+//! delays the response. [`preview`] builds one of each with sample data for
+//! `server email-preview`.
+
+mod html;
+pub mod preview;
 
 use std::fmt::Write as _;
 use std::time::Duration;
@@ -13,11 +18,15 @@ use domain::owner::OwnerMessageKind;
 use integrations::OutgoingEmail;
 use tracing::Instrument as _;
 
+use self::html::{Fact, Frame, Tone};
 use crate::config::Config;
 use crate::state::AppState;
 
 /// Upper bound for a single delivery attempt.
 const SEND_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Separates the parts of the plain-text emails.
+const TEXT_RULE: &str = "----------------------------------------";
 
 /// Product name for subjects and sign-offs (the `EMAIL_FROM` display name).
 pub fn product_name(config: &Config) -> String {
@@ -52,7 +61,8 @@ pub struct EmailContext<'a> {
     /// Brand or creator name for the greeting, if known.
     pub name: Option<&'a str>,
     pub product: &'a str,
-    /// Public website URL, shown in the footer.
+    /// Public website URL without a trailing slash: the footer link and the logo
+    /// (`{site}/apple-icon.png`).
     pub site: &'a str,
 }
 
@@ -61,6 +71,7 @@ pub fn verify_email(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail {
     let product = ctx.product;
     Layout {
         subject: format!("Confirm your email for {product}"),
+        preheader: "One tap to confirm your email, then you can send offers to creators. The link works for 24 hours.".to_owned(),
         heading_en: "Confirm your email",
         body_en: vec![
             format!("Thanks for signing up for {product}! Confirm your email address so you can send offers to creators and buy Sparks."),
@@ -77,6 +88,7 @@ pub fn verify_email(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail {
             "You got this email because this address was used to sign up at {}.",
             ctx.site
         ),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -86,6 +98,7 @@ pub fn verify_creator_email(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail
     let product = ctx.product;
     Layout {
         subject: format!("Confirm your email for {product}"),
+        preheader: "Confirm this email to hear about new offers and deal updates. The link works for 24 hours.".to_owned(),
         heading_en: "Confirm your email",
         body_en: vec![
             format!("You added this email to your {product} creator account. Confirm it so we can tell you about new offers and deal updates."),
@@ -102,6 +115,7 @@ pub fn verify_creator_email(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail
             "You got this email because this address was added to a creator account at {}.",
             ctx.site
         ),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -111,6 +125,7 @@ pub fn password_reset(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail {
     let product = ctx.product;
     Layout {
         subject: format!("Reset your {product} password"),
+        preheader: "Choose a new password. The link works for 1 hour and only once.".to_owned(),
         heading_en: "Reset your password",
         body_en: vec![
             "We got a request to reset your password. Use the button below to choose a new one.".to_owned(),
@@ -127,6 +142,7 @@ pub fn password_reset(ctx: &EmailContext<'_>, link: &str) -> OutgoingEmail {
             "You got this email because a password reset was requested for your account at {}.",
             ctx.site
         ),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -160,11 +176,15 @@ pub fn pass_expiring(
     };
     Layout {
         subject: format!("Your {name} ends on {ends_on}"),
+        preheader: format!(
+            "Your {name} ends on {ends_on}. Renew before then and you won't lose a single day."
+        ),
         heading_en: "Your pass ends soon",
         body_en: vec![
             format!("Your {name} ends on {ends_on} (Pakistan time)."),
             keep_en.to_owned(),
         ],
+        facts: vec![Fact::text("Pass", name), Fact::number("Ends on", ends_on)],
         button_en: "Renew pass",
         note_en: "Renew before it ends and the new 30 days start when the current pass ends, so you don't lose a single day.",
         heading_ur: "Aap ka pass jald khatam ho raha hai",
@@ -178,6 +198,7 @@ pub fn pass_expiring(
             "You got this email because your account at {} has a {name}.",
             ctx.site
         ),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -203,10 +224,17 @@ pub fn offer_received(
     let (brand, title) = (facts.counterpart, facts.title);
     Layout {
         subject: format!("New offer from {brand}: {title}"),
+        preheader: format!("{brand} sent you an offer: {compensation}. Reply by {expires_on}."),
         heading_en: "You have a new offer",
         body_en: vec![
             format!("{brand} sent you an offer: \"{title}\" ({compensation})."),
             format!("Open it to read the brief and accept or decline. The offer stays open until {expires_on} (Pakistan time)."),
+        ],
+        facts: vec![
+            Fact::text("Deal", title),
+            Fact::text("Brand", brand),
+            Fact::amount("Offer", compensation),
+            Fact::number("Reply by", expires_on),
         ],
         button_en: "View offer",
         note_en: "If you don't reply in time the offer expires on its own.",
@@ -221,6 +249,7 @@ pub fn offer_received(
             "You got this email because your creator account at {} has this verified email.",
             ctx.site
         ),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -230,11 +259,13 @@ pub fn offer_accepted(ctx: &EmailContext<'_>, facts: &OfferFacts<'_>, link: &str
     let (creator, title) = (facts.counterpart, facts.title);
     Layout {
         subject: format!("{creator} accepted your offer: {title}"),
+        preheader: format!("{creator} said yes to \"{title}\". The deal room is open now."),
         heading_en: "Your offer was accepted",
         body_en: vec![
             format!("Good news! {creator} accepted \"{title}\"."),
             "The deal room is open now: share the details in chat and keep track of the deliverables there.".to_owned(),
         ],
+        facts: vec![Fact::text("Deal", title), Fact::text("Creator", creator)],
         button_en: "Open deal room",
         note_en: "The Spark for this offer stays spent now that it was accepted.",
         heading_ur: "Aap ka offer accept ho gaya",
@@ -248,6 +279,7 @@ pub fn offer_accepted(ctx: &EmailContext<'_>, facts: &OfferFacts<'_>, link: &str
             "You got this email because your brand account at {} sent this offer.",
             ctx.site
         ),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -274,8 +306,15 @@ pub fn offer_declined(
     body_ur.push("Spark aap ke wallet mein wapas aa gaya hai, aap kisi aur creator ko offer bhej sakte hain.".to_owned());
     Layout {
         subject: format!("{creator} declined your offer: {title}"),
+        preheader: format!("{creator} passed on \"{title}\". Your Spark is back in your wallet."),
+        tone: Tone::Sand,
         heading_en: "Your offer was declined",
         body_en,
+        facts: vec![
+            Fact::text("Deal", title),
+            Fact::text("Creator", creator),
+            Fact::text("Spark", "Refunded to your wallet"),
+        ],
         button_en: "Find more creators",
         note_en: "Tip: offers with a clear brief and a fair amount get accepted more often.",
         heading_ur: "Aap ka offer decline ho gaya",
@@ -286,6 +325,7 @@ pub fn offer_declined(
             "You got this email because your brand account at {} sent this offer.",
             ctx.site
         ),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -295,10 +335,19 @@ pub fn offer_expired(ctx: &EmailContext<'_>, facts: &OfferFacts<'_>, link: &str)
     let (creator, title) = (facts.counterpart, facts.title);
     Layout {
         subject: format!("Your offer to {creator} expired: {title}"),
+        preheader: format!(
+            "{creator} didn't reply within 72 hours. Your Spark is back in your wallet."
+        ),
+        tone: Tone::Sand,
         heading_en: "Your offer expired",
         body_en: vec![
             format!("{creator} didn't reply to \"{title}\" within 72 hours, so the offer expired."),
             "We refunded the Spark to your wallet. You can send a new offer any time.".to_owned(),
+        ],
+        facts: vec![
+            Fact::text("Deal", title),
+            Fact::text("Creator", creator),
+            Fact::text("Spark", "Refunded to your wallet"),
         ],
         button_en: "Find more creators",
         note_en: "Creators reply faster to offers with a clear brief and deadline.",
@@ -313,6 +362,7 @@ pub fn offer_expired(ctx: &EmailContext<'_>, facts: &OfferFacts<'_>, link: &str)
             "You got this email because your brand account at {} sent this offer.",
             ctx.site
         ),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -333,23 +383,32 @@ pub fn deliverable_submitted(
     link: &str,
 ) -> OutgoingEmail {
     let (creator, title) = (facts.counterpart, facts.title);
+    let mut deal_facts = vec![Fact::text("Deal", title), Fact::text("Creator", creator)];
+    if !post_url.is_empty() {
+        deal_facts.push(Fact::link("Post", post_url));
+    }
     Layout {
         subject: format!("{creator} submitted their post: {title}"),
+        preheader: format!(
+            "{creator} posted the deliverable for \"{title}\". Approve it or ask for changes."
+        ),
         heading_en: "A post is ready for review",
         body_en: vec![
-            format!("{creator} posted the deliverable for \"{title}\": {post_url}"),
+            format!("{creator} posted the deliverable for \"{title}\"."),
             "We checked that it is live on their Instagram. Approve it, or ask for changes with a short note.".to_owned(),
         ],
+        facts: deal_facts,
         button_en: "Review the post",
         note_en: "Once you approve, the payment due date in the deal applies.",
         heading_ur: "Post review ke liye tayyar hai",
         body_ur: vec![
-            format!("{creator} ne \"{title}\" ki post kar di hai: {post_url}"),
+            format!("{creator} ne \"{title}\" ki post kar di hai."),
             "Hum ne check kar liya hai ke yeh un ke Instagram par live hai. Isay approve karein, ya chhote se note ke saath changes maangein.".to_owned(),
         ],
         button_ur: "Post review karein",
         note_ur: "Approve karne ke baad deal mein di gayi payment ki tareekh laagu hoti hai.",
         footer: deal_footer(ctx),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -364,6 +423,9 @@ pub fn revision_requested(
     let (brand, title) = (facts.counterpart, facts.title);
     Layout {
         subject: format!("{brand} asked for changes: {title}"),
+        preheader: format!(
+            "{brand} asked for a few changes on \"{title}\". Update the post and submit it again."
+        ),
         heading_en: "Changes requested",
         body_en: vec![
             format!("{brand} reviewed your post for \"{title}\" and asked for a few changes:"),
@@ -371,6 +433,7 @@ pub fn revision_requested(
             "Update the post (or share a new one) and submit the link again from the deal room."
                 .to_owned(),
         ],
+        facts: vec![Fact::text("Deal", title), Fact::text("Brand", brand)],
         button_en: "Open deal room",
         note_en: "Questions? Reply in the deal chat so everything stays in one place.",
         heading_ur: "Changes maangi gayi hain",
@@ -383,6 +446,7 @@ pub fn revision_requested(
         button_ur: "Deal room kholein",
         note_ur: "Koi sawal? Deal chat mein poochein taa ke sab kuch ek jagah rahe.",
         footer: deal_footer(ctx),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -396,17 +460,23 @@ pub fn deliverable_approved(
     link: &str,
 ) -> OutgoingEmail {
     let (brand, title) = (facts.counterpart, facts.title);
-    let (owed_en, owed_ur) = if barter {
-        ("the product is due", "product")
+    let (owed_en, owed_ur, due_label) = if barter {
+        ("the product is due", "product", "Product due")
     } else {
-        ("your payment is due", "payment")
+        ("your payment is due", "payment", "Payment due")
     };
     Layout {
         subject: format!("{brand} approved your post: {title}"),
+        preheader: format!("{brand} approved your post for \"{title}\". As agreed, {owed_en} by {due}."),
         heading_en: "Your post was approved",
         body_en: vec![
             format!("Great work! {brand} approved your post for \"{title}\"."),
             format!("As agreed, {owed_en} by {due}. We'll let you know when they mark it as sent."),
+        ],
+        facts: vec![
+            Fact::text("Deal", title),
+            Fact::text("Brand", brand),
+            Fact::number(due_label, due),
         ],
         button_en: "View deal",
         note_en: "If it doesn't arrive in time, we remind the brand automatically.",
@@ -418,6 +488,7 @@ pub fn deliverable_approved(
         button_ur: "Deal dekhein",
         note_ur: "Agar waqt par na mile to hum brand ko khud yaad dila dete hain.",
         footer: deal_footer(ctx),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -433,9 +504,13 @@ pub fn payment_marked(
     link: &str,
 ) -> OutgoingEmail {
     let (brand, title) = (facts.counterpart, facts.title);
-    let (subject, heading_en, heading_ur, mut body_en, mut body_ur) = if barter {
+    let mut deal_facts = vec![Fact::text("Deal", title), Fact::text("Brand", brand)];
+    let (subject, preheader, heading_en, heading_ur, mut body_en, mut body_ur) = if barter {
         (
             format!("{brand} sent your product: {title}"),
+            format!(
+                "{brand} marked the product for \"{title}\" as delivered. Confirm once it reaches you."
+            ),
             "Your product is on its way",
             "Aap ka product bhej diya gaya",
             vec![format!(
@@ -446,8 +521,12 @@ pub fn payment_marked(
             )],
         )
     } else {
+        deal_facts.push(Fact::amount("Amount", summary));
         (
             format!("{brand} marked your payment as sent: {title}"),
+            format!(
+                "{brand} marked {summary} as sent for \"{title}\". Confirm once it reaches you."
+            ),
             "Payment marked as sent",
             "Payment bhejne ka mark ho gaya",
             vec![format!(
@@ -461,6 +540,7 @@ pub fn payment_marked(
     if let Some(reference) = reference {
         body_en.push(format!("Reference: {reference}"));
         body_ur.push(format!("Reference: {reference}"));
+        deal_facts.push(Fact::number("Reference", reference));
     }
     body_en
         .push("Once it reaches you, confirm it in the deal room to complete the deal.".to_owned());
@@ -469,8 +549,10 @@ pub fn payment_marked(
     );
     Layout {
         subject,
+        preheader,
         heading_en,
         body_en,
+        facts: deal_facts,
         button_en: "Confirm receipt",
         note_en: "Didn't receive it? Tell the brand in the chat first; you can open a dispute from the deal room if needed.",
         heading_ur,
@@ -478,6 +560,7 @@ pub fn payment_marked(
         button_ur: "Confirm karein",
         note_ur: "Nahi mila? Pehle chat mein brand ko batayein; zaroorat ho to deal room se dispute khol sakte hain.",
         footer: deal_footer(ctx),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -488,11 +571,13 @@ pub fn deal_completed(ctx: &EmailContext<'_>, facts: &OfferFacts<'_>, link: &str
     let (other, title) = (facts.counterpart, facts.title);
     Layout {
         subject: format!("Deal completed: {title}"),
+        preheader: format!("\"{title}\" with {other} is complete. Leave a quick review while it's fresh."),
         heading_en: "Deal completed",
         body_en: vec![
             format!("\"{title}\" with {other} is complete. Thanks for keeping it smooth!"),
             format!("Take a moment to rate {other}. Reviews help everyone on the platform pick good partners."),
         ],
+        facts: vec![Fact::text("Deal", title), Fact::text("With", other)],
         button_en: "Leave a review",
         note_en: "Reviews are public on profiles and can't be edited later.",
         heading_ur: "Deal mukammal ho gayi",
@@ -503,6 +588,7 @@ pub fn deal_completed(ctx: &EmailContext<'_>, facts: &OfferFacts<'_>, link: &str
         button_ur: "Review dein",
         note_ur: "Reviews profiles par sab ko nazar aate hain aur baad mein edit nahi ho sakte.",
         footer: deal_footer(ctx),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -517,8 +603,10 @@ pub fn dispute_resolved(
     link: &str,
 ) -> OutgoingEmail {
     let (other, title) = (facts.counterpart, facts.title);
-    let (outcome_en, outcome_ur, next_en, next_ur) = if completed {
+    let (outcome, tone, outcome_en, outcome_ur, next_en, next_ur) = if completed {
         (
+            "Completed",
+            Tone::Volt,
             "closed it as completed",
             "isay mukammal qarar de kar band kar diya hai",
             format!("You can now leave a review for {other}."),
@@ -526,6 +614,8 @@ pub fn dispute_resolved(
         )
     } else {
         (
+            "Cancelled",
+            Tone::Sand,
             "closed it as cancelled",
             "isay cancel kar ke band kar diya hai",
             "The deal is closed and its chat is read-only.".to_owned(),
@@ -534,11 +624,19 @@ pub fn dispute_resolved(
     };
     Layout {
         subject: format!("Dispute resolved: {title}"),
+        preheader: format!("Our team reviewed the dispute on \"{title}\" and {outcome_en}."),
+        tone,
+        chip: Some(outcome),
         heading_en: "Dispute resolved",
         body_en: vec![
             format!("Our team reviewed the dispute on \"{title}\" with {other} and {outcome_en}."),
             format!("Note from our team: {note}"),
             next_en,
+        ],
+        facts: vec![
+            Fact::text("Deal", title),
+            Fact::text("With", other),
+            Fact::text("Outcome", outcome),
         ],
         button_en: "Open the deal",
         note_en: "Questions about this decision? Reply to this email.",
@@ -578,8 +676,14 @@ pub fn review_received(
     }
     Layout {
         subject: format!("{reviewer} left you a review"),
+        preheader: format!("{reviewer} rated you {rating} out of 5 for \"{title}\"."),
         heading_en: "You got a new review",
         body_en,
+        facts: vec![
+            Fact::text("Deal", title),
+            Fact::text("From", reviewer),
+            Fact::number("Rating", format!("{rating} / 5")),
+        ],
         button_en: "View review",
         note_en: "Haven't reviewed them yet? You can do it from the same deal.",
         heading_ur: "Aap ko naya review mila",
@@ -587,6 +691,7 @@ pub fn review_received(
         button_ur: "Review dekhein",
         note_ur: "Abhi tak un ko review nahi diya? Usi deal se de sakte hain.",
         footer: deal_footer(ctx),
+        ..Layout::default()
     }
     .render(ctx, link)
 }
@@ -607,6 +712,12 @@ pub fn payment_late(
     } else {
         format!("{days_late} days")
     };
+    let mut deal_facts = vec![Fact::text("Deal", title), Fact::text("Creator", creator)];
+    if !barter {
+        deal_facts.push(Fact::amount("Amount", summary));
+    }
+    deal_facts.push(Fact::number("Was due", due));
+    deal_facts.push(Fact::number("Late by", days_en.as_str()));
     let (subject, first_en, first_ur, action_en, action_ur, button_en, button_ur) = if barter {
         (
             format!("Product overdue: {title}"),
@@ -636,12 +747,16 @@ pub fn payment_late(
     };
     Layout {
         subject,
+        preheader: format!("{first_en} {action_en}"),
+        tone: Tone::Chai,
+        chip: Some("Overdue"),
         heading_en: "A deal is overdue",
         body_en: vec![
             first_en,
             action_en.to_owned(),
             "Paying on time keeps your pays-on-time score high, and creators check it before accepting offers.".to_owned(),
         ],
+        facts: deal_facts,
         button_en,
         note_en: "Already sent it? Mark it in the deal room and these reminders stop.",
         heading_ur: "Deal ki adaigi late hai",
@@ -660,11 +775,10 @@ pub fn payment_late(
     .render(ctx, link)
 }
 
-/// Shared structure: English section, Roman Urdu section, one action link each.
 /// A message from the platform owner (owner console): the owner's own subject and
 /// plain text, framed with a short bilingual header and footer. The owner's text is
 /// shown once (it is in whatever language they wrote it) and escaped like every other
-/// value.
+/// value. Warnings get a chai headline, final warnings a pink one, each with a chip.
 pub fn owner_message(
     ctx: &EmailContext<'_>,
     kind: OwnerMessageKind,
@@ -672,15 +786,19 @@ pub fn owner_message(
     body: &str,
 ) -> OutgoingEmail {
     let product = ctx.product;
-    let (note_en, note_ur) = match kind {
-        OwnerMessageKind::Info => ("", ""),
+    let (note_en, note_ur, tone, chip) = match kind {
+        OwnerMessageKind::Info => ("", "", Tone::Volt, None),
         OwnerMessageKind::Warning => (
             "This is a warning about your account. Please read it carefully.",
             "Yeh aap ke account ke baare mein ek warning hai. Baraye meherbani isay ghaur se parhein.",
+            Tone::Chai,
+            Some("Warning"),
         ),
         OwnerMessageKind::FinalWarning => (
             "This is a final warning. If nothing changes, we may suspend your account.",
             "Yeh aakhri warning hai. Agar kuch nahi badla to hum aap ka account suspend kar sakte hain.",
+            Tone::Pink,
+            Some("Final warning"),
         ),
     };
     let intro_en = format!("Here is a message for you from the {product} team.");
@@ -700,47 +818,39 @@ pub fn owner_message(
     };
     let (lead_en, lead_ur) = (join(&intro_en, note_en), join(&intro_ur, note_ur));
     let text_body = format!(
-        "Hi{greeting}!\n\n{lead_en}\n\nAssalam-o-Alaikum{greeting}!\n\n{lead_ur}\n\n\
-         ----------------------------------------\n\n\
-         {body}\n\n\
-         ----------------------------------------\n\n\
+        "Hi{greeting}!\n\n{lead_en}\n\n{TEXT_RULE}\n\n\
+         Assalam-o-Alaikum{greeting}!\n\n{lead_ur}\n\n{TEXT_RULE}\n\n\
+         {body}\n\n{TEXT_RULE}\n\n\
          Cheers,\nTeam {product}\n{site}\n\n--\n{footer}\n",
         site = ctx.site,
     );
 
-    let h = escape_html;
-    let p = |text: &str| {
-        format!(
-            r#"<p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1f2937">{text}</p>"#
-        )
-    };
     // The owner's text: paragraphs on blank lines, line breaks kept.
     let message: String = body
         .split("\n\n")
         .map(|paragraph| {
-            let lines: Vec<String> = paragraph.lines().map(h).collect();
-            p(&lines.join("<br>"))
+            let lines: Vec<String> = paragraph.lines().map(escape_html).collect();
+            html::paragraph_html(&lines.join("<br>"))
         })
         .collect();
-    let html_body = format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title></head>
-<body style="margin:0;padding:24px;background:#f5f3ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
-<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;padding:32px">
-{hello_en}{lead_en}{hello_ur}{lead_ur}
-<div style="margin:8px 0 24px;padding:16px 20px;border-left:4px solid #6d28d9;background:#faf5ff;border-radius:8px">
-{message}</div>
-<p style="margin:24px 0 0;font-size:16px;color:#1f2937">Cheers,<br>Team {product}<br><a href="{site}" style="color:#6d28d9">{site}</a></p>
-<p style="margin:24px 0 0;font-size:12px;color:#6b7280">{footer}</p>
-</div></body></html>"#,
-        title = h(subject),
-        hello_en = p(&format!("Hi{}!", h(&greeting))),
-        lead_en = p(&h(&lead_en)),
-        hello_ur = p(&format!("Assalam-o-Alaikum{}!", h(&greeting))),
-        lead_ur = p(&h(&lead_ur)),
-        product = h(product),
-        site = h(ctx.site),
-        footer = h(&footer),
-    );
+    let en = html::greeting(&format!("Hi{greeting}!")) + &html::paragraph(&lead_en);
+    let ur = html::greeting(&format!("Assalam-o-Alaikum{greeting}!")) + &html::paragraph(&lead_ur);
+    let rows = [
+        html::section(&en),
+        html::urdu_block(&ur),
+        html::closing(&html::message_box(&message), None, product),
+    ]
+    .concat();
+    let html_body = html::page(&Frame {
+        subject,
+        preheader: &lead_en,
+        tone,
+        chip,
+        heading: subject,
+        rows_html: &rows,
+        footer: &footer,
+        site: ctx.site,
+    });
     OutgoingEmail {
         to: ctx.to.clone(),
         subject: subject.to_owned(),
@@ -749,10 +859,20 @@ pub fn owner_message(
     }
 }
 
+/// Shared structure: headline, English part (with the deal's facts and a button), Roman
+/// Urdu part (its own block and button), link fallback and footer.
+#[derive(Default)]
 struct Layout {
     subject: String,
+    /// The inbox preview line (HTML only).
+    preheader: String,
+    tone: Tone,
+    /// A label next to the logo, for warnings and outcomes.
+    chip: Option<&'static str>,
     heading_en: &'static str,
     body_en: Vec<String>,
+    /// The deal at a glance, shown once (under the English text).
+    facts: Vec<Fact>,
     button_en: &'static str,
     note_en: &'static str,
     heading_ur: &'static str,
@@ -780,74 +900,60 @@ impl Layout {
         let greeting = Self::greeting(ctx);
         let (product, site, footer) = (ctx.product, ctx.site, &self.footer);
         let (body_en, body_ur) = (self.body_en.join("\n\n"), self.body_ur.join("\n\n"));
+        let (button_en, button_ur) = (self.button_en, self.button_ur);
         let (note_en, note_ur) = (self.note_en, self.note_ur);
+        let mut facts = String::new();
+        for fact in &self.facts {
+            let _ = writeln!(facts, "{}: {}", fact.label, fact.value);
+        }
+        if !facts.is_empty() {
+            facts.push('\n');
+        }
         format!(
-            "Hi{greeting}!\n\n{body_en}\n\n{link}\n\n{note_en}\n\n\
-             ----------------------------------------\n\n\
-             Assalam-o-Alaikum{greeting}!\n\n{body_ur}\n\n{link}\n\n{note_ur}\n\n\
+            "Hi{greeting}!\n\n{body_en}\n\n{facts}{button_en}: {link}\n\n{note_en}\n\n\
+             {TEXT_RULE}\n\n\
+             Assalam-o-Alaikum{greeting}!\n\n{body_ur}\n\n{button_ur}: {link}\n\n{note_ur}\n\n\
+             {TEXT_RULE}\n\n\
              Cheers,\nTeam {product}\n{site}\n\n--\n{footer}\n"
         )
     }
 
     fn html(&self, ctx: &EmailContext<'_>, link: &str) -> String {
-        let h = escape_html;
-        let p = |body: &str| {
-            format!(
-                r#"<p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1f2937">{body}</p>"#
-            )
-        };
-        let button = |label: &str| {
-            format!(
-                r#"<p style="margin:0 0 16px"><a href="{href}" style="display:inline-block;background:#6d28d9;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">{label}</a></p>"#,
-                href = h(link),
-                label = h(label),
-            )
-        };
-        let small = |body: &str| {
-            format!(
-                r#"<p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#6b7280">{body}</p>"#
-            )
-        };
-        let greeting = h(&Self::greeting(ctx));
-        let (product, site) = (h(ctx.product), h(ctx.site));
-        let section = |hello: &str, body: &[String], label: &str, note: &str| {
-            let mut out = p(&format!("{hello}{greeting}!"));
-            for paragraph in body {
-                out.push_str(&p(&h(paragraph)));
-            }
-            out.push_str(&button(label));
-            out.push_str(&small(&h(note)));
-            out
-        };
-        let mut html = String::new();
-        let _ = write!(
-            html,
-            r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title></head>
-<body style="margin:0;padding:24px;background:#f5f3ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
-<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;padding:32px">
-<h1 style="margin:0 0 16px;font-size:24px;color:#6d28d9">{heading_en}</h1>
-{en}
-<hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
-<h2 style="margin:0 0 16px;font-size:20px;color:#6d28d9">{heading_ur}</h2>
-{ur}
-<p style="margin:24px 0 0;font-size:14px;color:#6b7280">Button not working? Copy this link: <a href="{href}" style="color:#6d28d9;word-break:break-all">{href}</a></p>
-<p style="margin:24px 0 0;font-size:16px;color:#1f2937">Cheers,<br>Team {product}<br><a href="{site}" style="color:#6d28d9">{site}</a></p>
-<p style="margin:24px 0 0;font-size:12px;color:#6b7280">{footer}</p>
-</div></body></html>"#,
-            title = h(&self.subject),
-            heading_en = h(self.heading_en),
-            heading_ur = h(self.heading_ur),
-            en = section("Hi", &self.body_en, self.button_en, self.note_en),
-            ur = section(
-                "Assalam-o-Alaikum",
-                &self.body_ur,
-                self.button_ur,
-                self.note_ur
-            ),
-            href = h(link),
-            footer = h(&self.footer),
-        );
-        html
+        let greeting = Self::greeting(ctx);
+        let mut en = html::greeting(&format!("Hi{greeting}!"));
+        for paragraph in &self.body_en {
+            en.push_str(&html::paragraph(paragraph));
+        }
+        if !self.facts.is_empty() {
+            en.push_str(&html::facts(&self.facts));
+        }
+        en.push_str(&html::button(self.button_en, link, html::SURFACE));
+        en.push_str(&html::note(self.note_en, html::SURFACE));
+
+        let mut ur = html::heading2(self.heading_ur);
+        ur.push_str(&html::greeting(&format!("Assalam-o-Alaikum{greeting}!")));
+        for paragraph in &self.body_ur {
+            ur.push_str(&html::paragraph(paragraph));
+        }
+        ur.push_str(&html::button(self.button_ur, link, html::LILAC));
+        ur.push_str(&html::note(self.note_ur, html::LILAC));
+
+        let rows = [
+            html::section(&en),
+            html::urdu_block(&ur),
+            html::closing("", Some(link), ctx.product),
+        ]
+        .concat();
+        html::page(&Frame {
+            subject: &self.subject,
+            preheader: &self.preheader,
+            tone: self.tone,
+            chip: self.chip,
+            heading: self.heading_en,
+            rows_html: &rows,
+            footer: &self.footer,
+            site: ctx.site,
+        })
     }
 }
 
@@ -1038,52 +1144,51 @@ mod tests {
         assert!(expired.text_body.contains("72 ghante"));
     }
 
-    #[test]
-    fn copy_has_no_em_dashes() {
-        let to = Email::parse("brand@example.com").unwrap();
+    /// One of every email (both dispute outcomes, all owner-message kinds).
+    fn every_email(to: &Email) -> Vec<OutgoingEmail> {
         let facts = OfferFacts {
             title: "T",
             counterpart: "C",
         };
-        for email in [
-            verify_email(&ctx(&to, None), "http://l/v"),
-            verify_creator_email(&ctx(&to, None), "http://l/v"),
-            password_reset(&ctx(&to, None), "http://l/r"),
+        let mut emails = vec![
+            verify_email(&ctx(to, None), "http://l/v"),
+            verify_creator_email(&ctx(to, None), "http://l/v"),
+            password_reset(&ctx(to, None), "http://l/r"),
             pass_expiring(
-                &ctx(&to, None),
+                &ctx(to, None),
                 ExpiringPass::Brand,
                 "5 Dec 2026",
                 "http://l/b",
             ),
             pass_expiring(
-                &ctx(&to, None),
+                &ctx(to, None),
                 ExpiringPass::Creator,
                 "5 Dec 2026",
                 "http://l/b",
             ),
-            offer_received(&ctx(&to, None), &facts, "Rs 1", "5 Dec 2026", "http://l/d"),
-            offer_accepted(&ctx(&to, None), &facts, "http://l/d"),
-            offer_declined(&ctx(&to, None), &facts, Some("no"), "http://l/d"),
-            offer_expired(&ctx(&to, None), &facts, "http://l/d"),
-            deliverable_submitted(&ctx(&to, None), &facts, "https://i/p/x/", "http://l/d"),
-            revision_requested(&ctx(&to, None), &facts, "n", "http://l/d"),
-            deliverable_approved(&ctx(&to, None), &facts, false, "5 Dec 2026", "http://l/d"),
-            deliverable_approved(&ctx(&to, None), &facts, true, "5 Dec 2026", "http://l/d"),
+            offer_received(&ctx(to, None), &facts, "Rs 1", "5 Dec 2026", "http://l/d"),
+            offer_accepted(&ctx(to, None), &facts, "http://l/d"),
+            offer_declined(&ctx(to, None), &facts, Some("no"), "http://l/d"),
+            offer_expired(&ctx(to, None), &facts, "http://l/d"),
+            deliverable_submitted(&ctx(to, None), &facts, "https://i/p/x/", "http://l/d"),
+            revision_requested(&ctx(to, None), &facts, "n", "http://l/d"),
+            deliverable_approved(&ctx(to, None), &facts, false, "5 Dec 2026", "http://l/d"),
+            deliverable_approved(&ctx(to, None), &facts, true, "5 Dec 2026", "http://l/d"),
             payment_marked(
-                &ctx(&to, None),
+                &ctx(to, None),
                 &facts,
                 false,
                 "Rs 1",
                 Some("r"),
                 "http://l/d",
             ),
-            payment_marked(&ctx(&to, None), &facts, true, "Barter", None, "http://l/d"),
-            deal_completed(&ctx(&to, None), &facts, "http://l/d"),
-            review_received(&ctx(&to, None), &facts, 5, Some("c"), "http://l/d"),
-            dispute_resolved(&ctx(&to, None), &facts, true, "n", "http://l/d"),
-            dispute_resolved(&ctx(&to, None), &facts, false, "n", "http://l/d"),
+            payment_marked(&ctx(to, None), &facts, true, "Barter", None, "http://l/d"),
+            deal_completed(&ctx(to, None), &facts, "http://l/d"),
+            review_received(&ctx(to, None), &facts, 5, Some("c"), "http://l/d"),
+            dispute_resolved(&ctx(to, None), &facts, true, "n", "http://l/d"),
+            dispute_resolved(&ctx(to, None), &facts, false, "n", "http://l/d"),
             payment_late(
-                &ctx(&to, None),
+                &ctx(to, None),
                 &facts,
                 false,
                 "Rs 1",
@@ -1092,7 +1197,7 @@ mod tests {
                 "http://l/d",
             ),
             payment_late(
-                &ctx(&to, None),
+                &ctx(to, None),
                 &facts,
                 true,
                 "Barter",
@@ -1100,10 +1205,123 @@ mod tests {
                 1,
                 "http://l/d",
             ),
-        ] {
+        ];
+        for kind in OwnerMessageKind::ALL {
+            emails.push(owner_message(&ctx(to, None), kind, "S", "B"));
+        }
+        emails
+    }
+
+    #[test]
+    fn copy_has_no_em_dashes() {
+        let to = Email::parse("brand@example.com").unwrap();
+        for email in every_email(&to) {
             assert!(!email.text_body.contains('\u{2014}'));
             assert!(!email.html_body.unwrap().contains('\u{2014}'));
         }
+    }
+
+    #[test]
+    fn every_email_uses_the_solid_design() {
+        let to = Email::parse("brand@example.com").unwrap();
+        for email in every_email(&to) {
+            let html = email.html_body.as_deref().unwrap();
+            let subject = &email.subject;
+            assert!(html.starts_with("<!doctype html>"), "{subject}");
+            assert!(
+                html.contains(r#"<meta name="color-scheme" content="light">"#),
+                "{subject}"
+            );
+            // The logo mark from the website, plus the wordmark as text.
+            assert!(
+                html.contains(r#"src="http://localhost:3000/apple-icon.png""#),
+                "{subject}"
+            );
+            assert!(html.contains(">deal</span>") && html.contains(">pakki</span>"));
+            // A hidden preheader and both languages.
+            assert!(html.contains(r#"<div style="display:none;"#), "{subject}");
+            assert!(html.contains("Hi!") && html.contains("Assalam-o-Alaikum!"));
+            assert!(email.text_body.contains("Assalam-o-Alaikum!"), "{subject}");
+            // Solid and email-safe: no shadows or gradients the clients would drop,
+            // no scripts, and small enough that Gmail doesn't clip it (102 KB).
+            for banned in ["box-shadow", "gradient", "<script", "rgba("] {
+                assert!(!html.contains(banned), "{subject}: {banned}");
+            }
+            assert!(html.len() < 60_000, "{subject}: {} bytes", html.len());
+        }
+    }
+
+    #[test]
+    fn deal_facts_are_listed_in_both_parts() {
+        let to = Email::parse("team@chai.pk").unwrap();
+        let facts = OfferFacts {
+            title: "Winter <lawn> launch",
+            counterpart: "Noor Threads",
+        };
+        let email = offer_received(
+            &ctx(&to, Some("Ayesha")),
+            &facts,
+            "Rs 25,000",
+            "5 Dec 2026",
+            "http://localhost:3000/creator/deals/1",
+        );
+        assert!(email.text_body.contains(
+            "Deal: Winter <lawn> launch\nBrand: Noor Threads\nOffer: Rs 25,000\nReply by: 5 Dec 2026\n\nView offer: http://localhost:3000/creator/deals/1"
+        ));
+        let html = email.html_body.unwrap();
+        assert!(html.contains(">Reply by</td>"));
+        // Amounts and dates are set in mono, like numbers on the site; a barter
+        // summary has no number, so only its date is.
+        assert_eq!(html.matches(r#"class="dp-mono""#).count(), 2);
+        assert!(html.contains(">Rs 25,000</span>"));
+        assert!(html.contains("Winter &lt;lawn&gt; launch</span>"));
+        let barter = offer_received(&ctx(&to, None), &facts, "Barter (product)", "5 Dec", "x");
+        let barter = barter.html_body.unwrap();
+        assert_eq!(barter.matches(r#"class="dp-mono""#).count(), 1);
+    }
+
+    #[test]
+    fn tones_and_chips_follow_the_email() {
+        let to = Email::parse("team@chai.pk").unwrap();
+        let facts = OfferFacts {
+            title: "Winter lawn",
+            counterpart: "Ayesha Tariq",
+        };
+        let link = "http://localhost:3000/brand/deals/1";
+        let hero = |html: &str, fill: &str| {
+            html.contains(&format!(r#"bgcolor="{fill}" style="background-color:{fill};border-bottom:2px solid #0b0a10;"#))
+        };
+        let html = |email: OutgoingEmail| email.html_body.unwrap();
+
+        let offer = html(offer_accepted(&ctx(&to, None), &facts, link));
+        assert!(hero(&offer, "#d4ff3a"));
+        let late = html(payment_late(
+            &ctx(&to, None),
+            &facts,
+            false,
+            "Rs 9,000",
+            "1 Dec 2026",
+            3,
+            link,
+        ));
+        assert!(hero(&late, "#ff9a3c"));
+        assert!(late.contains(">Overdue</td>"));
+        let cancelled = html(dispute_resolved(&ctx(&to, None), &facts, false, "n", link));
+        assert!(hero(&cancelled, "#ece4d3"));
+        assert!(cancelled.contains(">Cancelled</td>"));
+        let declined = html(offer_declined(&ctx(&to, None), &facts, None, link));
+        assert!(hero(&declined, "#ece4d3"));
+
+        let owner = |kind| html(owner_message(&ctx(&to, None), kind, "S", "B"));
+        let info = owner(OwnerMessageKind::Info);
+        assert!(hero(&info, "#d4ff3a"));
+        assert!(!info.contains("warning</td>") && !info.contains("Warning</td>"));
+        let warning = owner(OwnerMessageKind::Warning);
+        assert!(hero(&warning, "#ff9a3c"));
+        assert!(warning.contains(">Warning</td>"));
+        let last = owner(OwnerMessageKind::FinalWarning);
+        assert!(hero(&last, "#ff5cc8"));
+        assert!(last.contains(">Final warning</td>"));
     }
 
     #[test]

@@ -33,6 +33,14 @@ Create (or reset) an admin account:
 cargo run -p server -- create-admin --email admin@example.com --password '<10+ chars>'
 ```
 
+Review every transactional email (one of each, with sample data) in Mailpit. Development
+only; it sends through the configured SMTP server:
+
+```bash
+cargo run -p server -- email-preview                      # to preview@dealpakki.local
+cargo run -p server -- email-preview --to you@example.com
+```
+
 Migrations run at startup when `RUN_MIGRATIONS=true` (default in development). Stop with
 Ctrl+C / SIGTERM: in-flight requests and queued emails get a graceful drain.
 

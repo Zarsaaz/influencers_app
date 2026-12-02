@@ -8,6 +8,7 @@ use secrecy::ExposeSecret as _;
 use server::admin::{CreateAdminArgs, CreateAdminOutcome};
 use server::config::Config;
 use server::crypto::TokenCipher;
+use server::emails::preview::{self, PreviewArgs};
 use server::platform::cli::PlatformAdminHashArgs;
 use server::seed::SeedOptions;
 
@@ -16,7 +17,9 @@ use server::seed::SeedOptions;
 /// (development only); `server platform-admin-hash --email <e> --password <p>` prints
 /// the owner console's env lines (no config, database or Redis needed);
 /// `server migrate` applies pending database migrations and exits (production runs it
-/// once before the API starts). The hidden `server healthcheck` is the container
+/// once before the API starts); `server email-preview [--to <address>]` sends one of
+/// every email with sample data through SMTP, for review in Mailpit (development only).
+/// The hidden `server healthcheck` is the container
 /// HEALTHCHECK: exit 0 when the local API answers `/health/live`, 1 otherwise.
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -55,6 +58,13 @@ async fn main() -> ExitCode {
             }
             Command::SeedDemo
         }
+        Some("email-preview") => match PreviewArgs::parse(args) {
+            Ok(args) => Command::EmailPreview(args),
+            Err(usage) => {
+                eprintln!("error: {usage}");
+                return ExitCode::from(2);
+            }
+        },
         Some("migrate") => {
             if let Some(extra) = args.next() {
                 eprintln!("error: unknown argument `{extra}`\nusage: server migrate");
@@ -74,7 +84,7 @@ async fn main() -> ExitCode {
         }
         Some(other) => {
             eprintln!(
-                "error: unknown command `{other}`; expected no command, `create-admin`, `seed-demo`, `migrate` or `platform-admin-hash`"
+                "error: unknown command `{other}`; expected no command, `create-admin`, `seed-demo`, `migrate`, `email-preview` or `platform-admin-hash`"
             );
             return ExitCode::from(2);
         }
@@ -98,6 +108,7 @@ async fn main() -> ExitCode {
         Command::CreateAdmin(args) => create_admin(config, args).await,
         Command::SeedDemo => seed_demo(config).await,
         Command::Migrate => migrate(&config).await,
+        Command::EmailPreview(args) => email_preview(&config, &args).await,
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -113,6 +124,7 @@ enum Command {
     CreateAdmin(CreateAdminArgs),
     SeedDemo,
     Migrate,
+    EmailPreview(PreviewArgs),
 }
 
 /// Applies every pending migration on one dedicated connection, whatever
@@ -249,6 +261,40 @@ async fn seed_demo(config: Config) -> anyhow::Result<()> {
     db.close().await;
     let mut out = std::io::stdout().lock();
     report?.write_table(&mut out, &config.app_url("/signin"))?;
+    Ok(())
+}
+
+/// Pause between preview emails, so the catcher keeps their order.
+const PREVIEW_PAUSE: Duration = Duration::from_millis(300);
+
+/// Sends one of every email, with sample data, through the configured SMTP server
+/// (Mailpit in development) so the designs can be reviewed in a real inbox.
+async fn email_preview(config: &Config, args: &PreviewArgs) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        config.app_env.is_development(),
+        "email-preview only runs with APP_ENV=development (APP_ENV is {})",
+        config.app_env
+    );
+    let mailer = server::state::smtp_mailer(config)?;
+    let product = server::emails::product_name(config);
+    let site = config.app_url("");
+    let today = domain::calendar::karachi_date(time::OffsetDateTime::now_utc());
+    let samples = preview::samples(&args.to, &product, site.trim_end_matches('/'), today);
+    let results = preview::send_all(mailer.as_ref(), &samples, PREVIEW_PAUSE).await;
+    let via = format!("{}:{}", config.smtp.host, config.smtp.port);
+    preview::write_table(
+        &mut std::io::stdout().lock(),
+        &samples,
+        &results,
+        &args.to,
+        &via,
+    )?;
+    let failed = results.iter().filter(|result| result.is_err()).count();
+    anyhow::ensure!(
+        failed == 0,
+        "{failed} of {} preview emails could not be sent",
+        samples.len()
+    );
     Ok(())
 }
 
