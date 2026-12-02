@@ -1,68 +1,93 @@
 "use client";
 
-import Link from "next/link";
-import type { ReactNode } from "react";
-import { Logo } from "@/components/layout/logo";
-import { LangSwitch, ThemeToggle } from "@/components/layout/prefs-controls";
-import { useCopy } from "@/components/providers";
+import { useCallback, useState, type CSSProperties, type ReactNode } from "react";
+import { useAdminStats } from "@/features/admin/api";
 import type { Me } from "@/lib/api/types";
 import { roleHome } from "@/lib/auth/routes";
-import { AccountMenu } from "./account-menu";
-import { BellLink } from "./bell-link";
+import { SIDEBAR_COOKIE } from "@/lib/site";
 import { BottomNav } from "./bottom-nav";
-import { MeProvider, useMe } from "./me-context";
+import { MeProvider, useMe, useShellMe } from "./me-context";
 import { navFor } from "./nav";
-import { Sidebar } from "./sidebar";
-import { SparksPill } from "./sparks-pill";
+import { Sidebar, type QueueCounts } from "./sidebar";
+import { TopBar } from "./top-bar";
 import { VerifyBanner } from "./verify-banner";
 
-/** Signed-in frame: sidebar (desktop) or bottom tabs (phone), top bar, unverified-email banner. */
-export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
+const ONE_YEAR = 60 * 60 * 24 * 365;
+
+/**
+ * Signed-in frame: sidebar (desktop) or a bottom dock (phone), the top bar, the unverified-email
+ * banner, and the page. `sidebarCollapsed` comes from the `sidebar` cookie, read by the server
+ * layout, so the first paint already has the viewer's choice (no flash, no layout shift).
+ *
+ * Width strategy: the content column takes all the width beside the sidebar. One gap (`--gap`)
+ * spaces everything: the floating sidebar and top bar from the window edges and from each other,
+ * and the page from the window's right edge, so panel edges line up with the top bar's.
+ * Pages decide their own columns from there (dashboards add columns at 2xl, forms keep a measure).
+ */
+export function AppShell({ me, sidebarCollapsed, children }: { me: Me; sidebarCollapsed: boolean; children: ReactNode }) {
   return (
     <MeProvider me={me}>
-      <Frame>{children}</Frame>
+      <Frame initialCollapsed={sidebarCollapsed}>{children}</Frame>
     </MeProvider>
   );
 }
 
-function Frame({ children }: { children: ReactNode }) {
-  const me = useMe();
-  const t = useCopy();
-  const role = me.user.role;
+function Frame({ initialCollapsed, children }: { initialCollapsed: boolean; children: ReactNode }) {
+  // Role, navigation and areas follow the server's account; live data (Sparks) the fresh /me.
+  const shell = useShellMe();
+  const live = useMe();
+  const role = shell.user.role;
   const home = roleHome(role);
   const items = navFor(role);
-  const unverified = role === "brand" && !me.user.email_verified_at && Boolean(me.user.email);
+  const unverified = role === "brand" && !live.user.email_verified_at && Boolean(live.user.email);
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
+
+  const stats = useAdminStats(role === "admin").data;
+  const queues: QueueCounts = stats
+    ? { reports: stats.reports.open, disputes: stats.deals.disputed, verification: stats.brands.unverified }
+    : null;
+
+  const toggle = useCallback(() => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        document.cookie = `${SIDEBAR_COOKIE}=${next ? "collapsed" : "expanded"}; Path=/; Max-Age=${ONE_YEAR}; SameSite=Lax`;
+      } catch {
+        // Cookies blocked: the choice still holds for this visit.
+      }
+      return next;
+    });
+  }, []);
 
   return (
-    <div className="min-h-dvh">
-      <Sidebar items={items} home={home} />
+    <div
+      className="min-h-dvh [--gap:0.75rem] xl:[--gap:1rem]"
+      style={{ "--sidebar-w": collapsed ? "5rem" : "15rem" } as CSSProperties}
+    >
+      <Sidebar items={items} home={home} collapsed={collapsed} queues={queues} />
 
-      <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 border-b-[length:var(--box-border)] border-line bg-bg">
-          <div className="flex h-16 items-center gap-2 px-4 md:px-8">
-            <Link href={home} aria-label={t.auth.home} className="text-2xl lg:hidden">
-              <Logo />
-            </Link>
-            <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-              {role === "brand" && <SparksPill sparks={me.wallet.sparks} />}
-              <BellLink />
-              <div className="hidden items-center gap-1 lg:flex">
-                <LangSwitch pillId="lang-pill-top" />
-                <ThemeToggle />
-              </div>
-              <AccountMenu me={me} />
-            </div>
-          </div>
-        </header>
+      <div className="px-[var(--gap)] transition-[padding-left] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none lg:pl-[calc(var(--sidebar-w)+var(--gap)*2)]">
+        <TopBar
+          me={live}
+          items={items}
+          home={home}
+          sparks={role === "brand" ? live.wallet.sparks : null}
+          collapsed={collapsed}
+          onToggle={toggle}
+        />
 
-        {unverified && <VerifyBanner email={me.user.email ?? ""} />}
+        {unverified && <VerifyBanner email={live.user.email ?? ""} />}
 
-        <main id="main" tabIndex={-1} className="outline-none mx-auto max-w-6xl px-4 pb-28 pt-8 md:px-8 lg:pb-16">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-4 outline-none lg:pb-12 lg:pt-5"
+        >
           {children}
         </main>
       </div>
 
-      <BottomNav items={items} />
+      <BottomNav items={items} queues={queues} />
     </div>
   );
 }

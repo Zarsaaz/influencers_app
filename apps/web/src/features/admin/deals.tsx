@@ -10,6 +10,7 @@ import { DealStatusChip, PayAmount } from "@/features/deals/labels";
 import type { AdminDeal, AdminDealQuery, DealStatus } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatDay } from "@/lib/numbers";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useAdminDeals, useAdminStats } from "./api";
 import {
   AdminTable,
@@ -65,7 +66,9 @@ export function AdminDealsView() {
   if (userId) query.user_id = userId;
   const deals = useAdminDeals(query);
   const stats = useAdminStats();
-  const disputed = stats.data?.deals.disputed ?? 0;
+  // The shell's queue counts may already be cached when this page hydrates: wait, so HTML matches.
+  const hydrated = useHydrated();
+  const disputed = hydrated ? (stats.data?.deals.disputed ?? 0) : 0;
   const onSearch = useCallback((value: string) => set({ q: value }), [set]);
 
   return (

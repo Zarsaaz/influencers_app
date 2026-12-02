@@ -62,7 +62,7 @@ export function BrandCreatorView({ creator, options }: { creator: PublicCreator;
       <BackLink />
       <MediaKitView creator={creator} viewer="brand" options={options} layout="app" />
 
-      <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 mt-6 lg:bottom-6">
+      <div className="sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 mt-6 lg:bottom-6">
         <div className="mx-auto flex max-w-2xl items-center gap-3 rounded-full border-2 border-ink bg-surface p-2 pl-2.5 shadow-[4px_4px_0_0_var(--pop-shadow)]">
           <Avatar
             src={creator.profile_picture_url}

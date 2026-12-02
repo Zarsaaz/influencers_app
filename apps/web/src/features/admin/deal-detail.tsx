@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Gavel, MessagesSquare, SearchX, Store, UserRound } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
 import { EmptyState, Panel } from "@/components/app/page-parts";
 import { usePrefs } from "@/components/providers";
@@ -28,14 +29,16 @@ import { LIMITS, adminProblem, textError } from "./user-actions";
 type Outcome = DisputeOutcome;
 const OUTCOMES: Outcome[] = ["completed", "cancelled"];
 
+/** Back to the list this deal was opened from: Disputes (`?from=disputes`) or Deals. */
 function BackLink() {
-  const t = usePrefs().t.admin.deal;
+  const { t: all } = usePrefs();
+  const fromDisputes = useSearchParams().get("from") === "disputes";
   return (
     <Link
-      href="/admin/deals"
+      href={fromDisputes ? "/admin/disputes" : "/admin/deals"}
       className="tap-target relative mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
     >
-      <ArrowLeft className="size-4" aria-hidden /> {t.back}
+      <ArrowLeft className="size-4" aria-hidden /> {fromDisputes ? all.appNav.disputes : all.admin.deal.back}
     </Link>
   );
 }
@@ -224,7 +227,7 @@ function DealDetail({ detail }: { detail: AdminDealDetail }) {
 
       {resolving && (
         <ResolveDisputeDialog
-          detail={detail}
+          deal={{ id: deal.id, title: deal.title }}
           onClose={() => setResolving(false)}
           onDone={(message) => {
             setResolving(false);
@@ -237,19 +240,19 @@ function DealDetail({ detail }: { detail: AdminDealDetail }) {
   );
 }
 
-function ResolveDisputeDialog({
-  detail,
+/** "Resolve dispute": completed or cancelled, with a note both sides see. Used by the deal page and the Disputes queue. */
+export function ResolveDisputeDialog({
+  deal,
   onClose,
   onDone,
 }: {
-  detail: AdminDealDetail;
+  deal: { id: string; title: string };
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
   const { t: all } = usePrefs();
   const t = all.admin.deal;
   const c = all.admin.common;
-  const deal = detail.deal;
   const mutation = useResolveDispute(deal.id);
   const groupId = useId();
   const [outcome, setOutcome] = useState<Outcome | null>(null);

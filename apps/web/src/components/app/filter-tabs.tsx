@@ -1,8 +1,12 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { useHydrated } from "@/lib/use-hydrated";
 
-/** Segmented filter (status tabs). Buttons with `aria-pressed`; scrolls sideways inside itself on phones. */
+/**
+ * Segmented filter (status tabs). Buttons with `aria-pressed`; scrolls sideways inside itself on phones.
+ * Counts appear after hydration: they often come from a query the app shell already fetched.
+ */
 export function FilterTabs<T extends string>({
   label,
   value,
@@ -16,6 +20,7 @@ export function FilterTabs<T extends string>({
   onChange: (value: T) => void;
   className?: string;
 }) {
+  const hydrated = useHydrated();
   return (
     <div className={cn("max-w-full overflow-x-auto [scrollbar-width:none]", className)}>
       <div role="group" aria-label={label} className="inline-flex rounded-full border-2 border-line bg-surface p-1">
@@ -33,7 +38,7 @@ export function FilterTabs<T extends string>({
               )}
             >
               {o.label}
-              {typeof o.count === "number" && (
+              {hydrated && typeof o.count === "number" && (
                 <span
                   className={cn(
                     "rounded-full px-1.5 font-mono text-xs tabular-nums",

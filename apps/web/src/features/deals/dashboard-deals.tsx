@@ -8,6 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
 import { useOptions } from "@/features/creator/api";
 import type { DealPage, DealSide } from "@/lib/api/types";
+import { cn } from "@/lib/cn";
 import { useDeals } from "./api";
 import { DealCard, DealSkeleton, SeeAllLink } from "./deal-list";
 import { PREVIEW_LIMIT, type DealGroup } from "./groups";
@@ -42,7 +43,8 @@ export function DealsPreview({
   const data = deals.data;
 
   return (
-    <Panel className={className}>
+    // A container: on wide dashboards (the panel ≥ 64rem) the cards sit two to a row.
+    <Panel className={cn("@container", className)}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h2 className="font-display text-lg font-bold tracking-tight">
           {title}
@@ -65,7 +67,7 @@ export function DealsPreview({
         ) : data.items.length === 0 ? (
           empty
         ) : (
-          <ul className="space-y-3">
+          <ul className="grid grid-cols-1 gap-3 @5xl:grid-cols-2">
             {data.items.map((deal) => (
               <DealCard key={deal.id} deal={deal} options={options.data} />
             ))}

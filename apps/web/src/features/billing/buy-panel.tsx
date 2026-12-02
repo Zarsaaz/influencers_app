@@ -141,7 +141,8 @@ export function BuyPanel({
 
       <fieldset className="mt-4" disabled={redirect !== null}>
         <legend className={single ? "sr-only" : "mb-2 text-sm font-semibold"}>{t.productLegend}</legend>
-        <div className="space-y-3">
+        {/* Wide panels put three products side by side; fewer stay a list. */}
+        <div className={cn("grid grid-cols-1 gap-3", products.length >= 3 && "@5xl:grid-cols-3")}>
           {products.map((p) => (
             <label key={p.id} className={cn(productOption, "items-start gap-3.5 p-4")}>
               <input

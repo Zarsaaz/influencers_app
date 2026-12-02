@@ -13,8 +13,8 @@ export function VerifyBanner({ email }: { email: string }) {
   const resend = useResendVerification();
 
   return (
-    <div className="border-b-2 border-ink bg-chai text-ink">
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center md:px-8">
+    <div className="mb-1 rounded-3xl border-2 border-ink bg-chai text-ink shadow-[4px_4px_0_0_var(--pop-shadow)]">
+      <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center md:px-5">
         <MailWarning className="hidden size-5 shrink-0 sm:block" aria-hidden />
         <div className="flex-1 text-sm font-medium leading-relaxed">
           <p>{fmt(t.unverifiedBody, { email })}</p>

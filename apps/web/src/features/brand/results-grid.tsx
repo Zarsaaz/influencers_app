@@ -94,7 +94,7 @@ export function ResultsGrid({
     );
   } else if (!data) {
     body = (
-      <ul className="grid gap-5 @xl:grid-cols-2 @4xl:grid-cols-3" aria-hidden>
+      <ul className="grid gap-5 @xl:grid-cols-2 @4xl:grid-cols-3 @7xl:grid-cols-4" aria-hidden>
         {Array.from({ length: 6 }, (_, i) => (
           <li key={i}>
             <CreatorCardSkeleton />
@@ -146,7 +146,7 @@ export function ResultsGrid({
           <ul
             aria-busy={stale}
             className={cn(
-              "grid gap-5 transition-opacity duration-200 @xl:grid-cols-2 @4xl:grid-cols-3",
+              "grid gap-5 transition-opacity duration-200 @xl:grid-cols-2 @4xl:grid-cols-3 @7xl:grid-cols-4",
               stale && "opacity-60",
             )}
           >

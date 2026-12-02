@@ -11,7 +11,9 @@ import {
   CircleQuestionMark,
   CircleX,
   Copy,
+  MailCheck,
   MailWarning,
+  MailX,
   MessageSquareWarning,
   RefreshCw,
   Search,
@@ -99,7 +101,7 @@ function Toast({ message, onDismiss }: { message: string | null; onDismiss: () =
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 flex justify-end lg:bottom-6 lg:left-auto lg:right-8"
+      className="pointer-events-none fixed inset-x-4 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-50 flex justify-end lg:bottom-6 lg:left-auto lg:right-8"
     >
       <AnimatePresence>
         {message && (
@@ -541,12 +543,27 @@ export function AccountStatusChip({ status, deleted = false }: { status: string;
   return <Chip icon={CircleCheck} tone="border-line text-muted">{t.statuses.active ?? status}</Chip>;
 }
 
+/**
+ * Two different "verified"s, never to be mixed up (owner feedback):
+ * - the brand badge (`verified_brand`), which an admin gives after checking the business;
+ * - the email (`email_verified_at`), which the user confirms from our link; admins can't set it.
+ * Each chip names its subject ("Badge: …", "Email: …") and carries its own icon.
+ */
 export function BadgeChip({ verified }: { verified: boolean }) {
   const t = usePrefs().t.admin.common;
   return verified ? (
-    <Chip icon={BadgeCheck} tone="border-ink bg-volt text-ink">{t.verified}</Chip>
+    <Chip icon={BadgeCheck} tone="border-ink bg-volt text-ink">{t.badgeChip.verified}</Chip>
   ) : (
-    <Chip icon={CircleDot} tone="border-line border-dashed text-muted">{t.unverified}</Chip>
+    <Chip icon={CircleDot} tone="border-line border-dashed text-muted">{t.badgeChip.unverified}</Chip>
+  );
+}
+
+export function EmailChip({ verified }: { verified: boolean }) {
+  const t = usePrefs().t.admin.common;
+  return verified ? (
+    <Chip icon={MailCheck} tone="border-line text-fg">{t.emailChip.verified}</Chip>
+  ) : (
+    <Chip icon={MailX} tone="border-danger text-danger">{t.emailChip.unverified}</Chip>
   );
 }
 

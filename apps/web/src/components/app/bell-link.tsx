@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
  * Notifications entry with the unread count (`GET /notifications/unread-count`, every 60s while the
  * tab is visible). Marking read anywhere drops the count optimistically through the shared query.
  */
-export function BellLink() {
+export function BellLink({ className }: { className?: string }) {
   const t = useCopy().shell;
   const active = usePathname() === "/notifications";
   const unread = useUnreadCount().data?.count ?? 0;
@@ -22,7 +22,9 @@ export function BellLink() {
       aria-current={active ? "page" : undefined}
       className={cn(
         "tap-target relative grid size-10 place-items-center rounded-full text-fg transition-colors hover:bg-surface-2",
-        active && "bg-surface-2",
+        className,
+        // Inside the top bar's well (surface-2), the current page lifts to the surface colour.
+        active && "bg-surface",
       )}
     >
       <Bell className="size-[18px]" aria-hidden />

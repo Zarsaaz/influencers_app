@@ -42,8 +42,24 @@ function onApiError(error: unknown) {
 }
 
 function makeQueryClient() {
-  return new QueryClient({
-    queryCache: new QueryCache({ onError: onApiError }),
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        onApiError(error);
+        // A 403 on a page this account opened can mean the session changed under the tab (another
+        // tab signed in as someone else): re-check /me, and the app shell reloads for that account.
+        // Not for `account_suspended`: that answer ends the session, and the follow-up /me (401)
+        // would replace the "suspended" sign-in redirect with a plain one.
+        if (
+          error instanceof ApiError &&
+          error.status === 403 &&
+          error.code !== "account_suspended" &&
+          query.queryKey[0] !== "me"
+        ) {
+          void client.refetchQueries({ queryKey: ["me"], type: "active" });
+        }
+      },
+    }),
     mutationCache: new MutationCache({ onError: onApiError }),
     defaultOptions: {
       queries: {
@@ -55,6 +71,7 @@ function makeQueryClient() {
       mutations: { retry: false },
     },
   });
+  return client;
 }
 
 export function Providers({

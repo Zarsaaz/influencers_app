@@ -13,3 +13,6 @@ export const site = {
 
 export type Lang = "ur" | "en";
 export type Theme = "dark" | "light";
+
+/** App sidebar state per viewer (`collapsed` | `expanded`), read by the app layout for the first paint. */
+export const SIDEBAR_COOKIE = "sidebar";

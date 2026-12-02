@@ -15,6 +15,7 @@ import {
   AccountStatusChip,
   AdminTable,
   BadgeChip,
+  EmailChip,
   FilterSelect,
   PagedBody,
   RoleChip,
@@ -85,6 +86,7 @@ export function AdminUsersView() {
             </button>
           )}
         </div>
+        <p className="mt-3 max-w-[75ch] text-xs leading-relaxed text-muted">{t.legend}</p>
         <div className="mt-4">
           <PagedBody
             query={users}
@@ -107,11 +109,13 @@ function UsersTable({ items }: { items: AdminUser[] }) {
   return (
     <AdminTable
       caption={t.caption}
+      minWidth="min-w-[62rem]"
       head={
         <>
           <th scope="col" className={th}>{t.cols.user}</th>
           <th scope="col" className={th}>{t.cols.role}</th>
           <th scope="col" className={th}>{t.cols.status}</th>
+          <th scope="col" className={th}>{t.cols.email}</th>
           <th scope="col" className={th}>{t.cols.badge}</th>
           <th scope="col" className={cn(th, "text-right")}>{t.cols.sparks}</th>
           <th scope="col" className={th}>{t.cols.lastLogin}</th>
@@ -142,6 +146,9 @@ function UsersTable({ items }: { items: AdminUser[] }) {
             </td>
             <td className={td}>
               <AccountStatusChip status={u.status} deleted={Boolean(u.deleted_at)} />
+            </td>
+            <td className={td}>
+              {u.email && !u.deleted_at ? <EmailChip verified={Boolean(u.email_verified_at)} /> : <span className="text-muted">{c.dash}</span>}
             </td>
             <td className={td}>{u.role === "brand" ? <BadgeChip verified={u.verified_brand} /> : <span className="text-muted">{c.dash}</span>}</td>
             <td className={cn(td, "text-right font-mono tabular-nums")}>

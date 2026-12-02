@@ -44,7 +44,8 @@ import { formatKarachiDate, formatRelative } from "@/lib/numbers";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useNow } from "@/lib/use-now";
 import { NOTIFICATIONS_PER_PAGE, useMarkRead, useNotifications, useUnreadCount, type NotificationFilter } from "./api";
-import { notificationText } from "./localize";
+import { PLATFORM_MESSAGE_LOOK } from "./constants";
+import { notificationText, platformMessage } from "./localize";
 
 const KIND_ICON: Record<string, LucideIcon> = {
   offer_received: Inbox,
@@ -111,7 +112,8 @@ export function NotificationsView({ initialPage }: { initialPage: NotificationPa
   }
 
   return (
-    <div className="max-w-3xl">
+    // An inbox: full width, each message's text kept to a reading measure and its time in a right column.
+    <div>
       <PageHeader
         title={t.title}
         sub={t.sub}
@@ -224,6 +226,7 @@ export function NotificationsView({ initialPage }: { initialPage: NotificationPa
                   key={n.id}
                   n={n}
                   text={notificationText(n, lang, me.user.role, all)}
+                  platform={platformMessage(n, all)}
                   when={now === null ? formatKarachiDate(n.created_at) : formatRelative(n.created_at, all.relative, now)}
                   onRead={() => mark.mutate({ ids: [n.id] }, { onSuccess: () => setMarked("one") })}
                 />
@@ -253,30 +256,66 @@ function Row({
   text: { title: heading, body },
   when,
   onRead,
+  platform,
 }: {
   n: Notification;
   text: { title: string; body: string };
   when: string;
   onRead: () => void;
+  /** Set for a message from the platform team: its seriousness and label. */
+  platform: ReturnType<typeof platformMessage>;
 }) {
   const t = usePrefs().t.notif;
   const unread = !n.read_at;
-  const Icon = KIND_ICON[n.kind] ?? BellRing;
+  const look = platform ? PLATFORM_MESSAGE_LOOK[platform.kind] : null;
+  const Icon = look?.icon ?? KIND_ICON[n.kind] ?? BellRing;
   const href = n.link ? safeNext(n.link) : null;
 
   const text = (
     <>
-      <span className={cn("block leading-snug", unread ? "font-bold" : "font-semibold text-muted")}>{heading}</span>
-      {body && <span className="mt-0.5 block text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{body}</span>}
-      <span className="mt-1 block font-mono text-xs text-muted">{when}</span>
+      <span className="block min-w-0 flex-1">
+        {platform && look ? (
+          // Who sent it and how serious it is (in the reader's language), on the title's line; the
+          // subject and words are the team's own.
+          <span className="flex max-w-[75ch] flex-wrap items-center gap-x-2 gap-y-1">
+            <span
+              className={cn(
+                "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border-2 border-ink px-2 text-xs font-bold text-ink",
+                look.fill,
+              )}
+            >
+              <look.icon className="size-3.5" aria-hidden />
+              {platform.label}
+            </span>
+            <span className={cn("min-w-0 leading-snug", unread ? "font-bold" : "font-semibold text-muted")}>{heading}</span>
+          </span>
+        ) : (
+          <span className={cn("block max-w-[75ch] leading-snug", unread ? "font-bold" : "font-semibold text-muted")}>{heading}</span>
+        )}
+        {body && (
+          <span
+            className={cn(
+              "mt-0.5 block max-w-[75ch] text-sm leading-relaxed text-muted [overflow-wrap:anywhere]",
+              platform && "whitespace-pre-line",
+            )}
+          >
+            {body}
+          </span>
+        )}
+      </span>
+      <span className="mt-1 block shrink-0 font-mono text-xs text-muted @3xl:mt-1 @3xl:w-32 @3xl:text-right">{when}</span>
     </>
   );
+  const line = "flex flex-col @3xl:flex-row @3xl:items-start @3xl:gap-6";
 
   return (
     <li
       className={cn(
         "relative flex items-start gap-3 rounded-2xl border-2 p-3 transition-colors duration-150",
         unread ? "border-line bg-bg" : "border-transparent",
+        // The team's warnings stay marked after they are read.
+        look?.row,
+        platform && platform.kind !== "info" && "border-ink",
         href && "hover:border-fg",
         "has-[a:focus-visible]:outline has-[a:focus-visible]:outline-[3px] has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-[var(--focus)]",
       )}
@@ -285,7 +324,11 @@ function Row({
         aria-hidden
         className={cn(
           "relative grid size-10 shrink-0 place-items-center rounded-full",
-          unread ? "border-2 border-ink bg-lilac text-ink" : "bg-surface-2 text-muted",
+          look
+            ? cn("border-2 border-ink text-ink", look.fill)
+            : unread
+              ? "border-2 border-ink bg-lilac text-ink"
+              : "bg-surface-2 text-muted",
         )}
       >
         <Icon className="size-[18px]" />
@@ -299,12 +342,12 @@ function Row({
             onClick={() => {
               if (unread) onRead();
             }}
-            className="block outline-none after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none"
+            className={cn(line, "outline-none after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none")}
           >
             {text}
           </Link>
         ) : (
-          text
+          <div className={line}>{text}</div>
         )}
       </div>
       {unread && (

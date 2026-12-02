@@ -516,6 +516,13 @@ export const dealsEn = {
       brand_verified: "Brand verified",
       dispute_resolved_completed: "Dispute resolved",
       dispute_resolved_cancelled: "Dispute resolved",
+      platform_message: "Message from DealPakki",
+    } as Record<string, string>,
+    /** A message from the platform team (`platform_message`): its label, by how serious it is. */
+    platform: {
+      info: "From the DealPakki team",
+      warning: "Warning",
+      final_warning: "Final warning",
     } as Record<string, string>,
     /**
      * Roman Urdu text from a notification's `kind` + `params` (keys `kind`, `kind.brand|creator` or
@@ -1112,6 +1119,12 @@ export const dealsUr: DealsCopy = {
       brand_verified: "Brand verify ho gaya",
       dispute_resolved_completed: "Dispute hal ho gaya",
       dispute_resolved_cancelled: "Dispute hal ho gaya",
+      platform_message: "DealPakki ka message",
+    },
+    platform: {
+      info: "DealPakki team ki taraf se",
+      warning: "Warning",
+      final_warning: "Aakhri warning",
     },
     text: {
       offer_received: { title: "{name} ka naya offer", body: "\"{title}\": {pay}. {date} tak jawab do." },

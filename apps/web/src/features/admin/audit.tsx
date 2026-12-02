@@ -1,6 +1,6 @@
 "use client";
 
-import { Filter, ScrollText, X } from "lucide-react";
+import { Crown, Filter, ScrollText, X } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { EmptyState, PageHeader } from "@/components/app/page-parts";
@@ -23,6 +23,10 @@ const ACTIONS = [
   "brand.unverify",
   "sparks.adjust",
   "deal.resolve",
+  "user.message",
+  "admin.create",
+  "admin.delete",
+  "admin.reset_password",
 ] as const;
 
 const META_ORDER = ["delta", "balance", "from", "status", "reason", "note", "role"];
@@ -158,6 +162,11 @@ export function AdminAuditView() {
                             </button>
                           )}
                         </div>
+                      ) : e.by_owner ? (
+                        // The platform owner, acting from the owner console (no user account behind it).
+                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                          <Crown className="size-3.5 text-accent-text" aria-hidden /> {t.owner}
+                        </span>
                       ) : (
                         <span className="text-muted">{t.system}</span>
                       )}

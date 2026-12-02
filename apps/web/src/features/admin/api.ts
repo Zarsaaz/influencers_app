@@ -28,12 +28,16 @@ export const adminKeys = {
   audit: (query: AuditQuery) => ["admin", "audit", query] as const,
 };
 
-/** `GET /admin/stats`: platform totals (refreshes every minute while the overview is open). */
-export function useAdminStats() {
+/**
+ * `GET /admin/stats`: platform totals, refreshed every minute while a page uses them (the overview,
+ * and the admin sidebar's queue counts). `enabled` is false for everyone but admins.
+ */
+export function useAdminStats(enabled = true) {
   return useQuery({
     queryKey: adminKeys.stats,
     queryFn: () => unwrap(api.GET("/api/v1/admin/stats")),
     refetchInterval: 60_000,
+    enabled,
   });
 }
 

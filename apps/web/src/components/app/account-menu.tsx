@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle, LogOut, Settings, Store } from "lucide-react";
+import { ChevronDown, LoaderCircle, LogOut, Settings, Store } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -81,9 +81,21 @@ export function AccountMenu({ me }: { me: Me }) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
-        className="tap-target relative grid size-10 place-items-center rounded-full border-2 border-ink bg-pink font-display text-base font-bold uppercase text-ink transition-transform duration-150 hover:-translate-y-0.5"
+        className="group tap-target relative flex h-11 items-center gap-2 rounded-full transition-colors duration-150 xl:border-2 xl:border-line xl:py-0.5 xl:pl-0.5 xl:pr-3 xl:hover:border-fg xl:aria-expanded:border-fg"
       >
-        <span aria-hidden>{initial(name)}</span>
+        <span
+          aria-hidden
+          className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-pink font-display text-base font-bold uppercase text-ink transition-transform duration-150 group-hover:-translate-y-0.5 xl:size-9"
+        >
+          {initial(name)}
+        </span>
+        <span aria-hidden className="hidden max-w-[11rem] truncate text-sm font-semibold xl:block">
+          {name}
+        </span>
+        <ChevronDown
+          className="hidden size-4 shrink-0 text-muted transition-transform duration-150 group-aria-expanded:rotate-180 xl:block"
+          aria-hidden
+        />
       </button>
 
       {open && (

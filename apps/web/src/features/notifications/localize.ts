@@ -4,6 +4,7 @@ import type { Notification, Role } from "@/lib/api/types";
 import { formatPkr } from "@/lib/money";
 import { formatDay } from "@/lib/numbers";
 import type { Lang } from "@/lib/site";
+import { PLATFORM_MESSAGE, type PlatformMessageKind } from "./constants";
 
 /** Every `{placeholder}` in `template` has a non-empty value. */
 function filled(template: string, vars: Record<string, string>): boolean {
@@ -23,6 +24,9 @@ export function notificationText(
   role: Role,
   t: Pick<AppCopy, "notif" | "deal" | "billing">,
 ): { title: string; body: string } {
+  // The platform team's own subject and words, in whatever language they wrote them; the label from
+  // `platformMessage` says (in the reader's language) who sent it and how serious it is.
+  if (n.kind === PLATFORM_MESSAGE) return { title: n.title || (t.notif.kinds[n.kind] ?? ""), body: n.body };
   if (lang === "en") return { title: n.title, body: n.body };
   const fallback = { title: t.notif.kinds[n.kind] ?? n.title, body: n.body };
   // Kinds without params (brand_verified) still render when their template has no placeholders.
@@ -63,4 +67,19 @@ export function notificationText(
   if (template.suffix && vars.text) body += fmt(template.suffix, vars);
   if (n.kind === "payment_marked" && vars.reference && t.notif.referenceSuffix) body += fmt(t.notif.referenceSuffix, vars);
   return { title: fmt(template.title, vars), body };
+}
+
+/**
+ * For a message from the platform team (`platform_message`): how serious it is (`info`, `warning` or
+ * `final_warning`, info when the API sent nothing we know) and its label in the reader's language.
+ * Null for every other kind.
+ */
+export function platformMessage(
+  n: Notification,
+  t: Pick<AppCopy, "notif">,
+): { kind: PlatformMessageKind; label: string } | null {
+  if (n.kind !== PLATFORM_MESSAGE) return null;
+  const raw = n.params?.message_kind;
+  const kind: PlatformMessageKind = raw === "warning" || raw === "final_warning" ? raw : "info";
+  return { kind, label: t.notif.platform[kind] ?? kind };
 }

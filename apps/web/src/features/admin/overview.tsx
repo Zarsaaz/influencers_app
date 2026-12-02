@@ -22,6 +22,7 @@ import type { AdminStats, DealStatus } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatPkr } from "@/lib/money";
 import { formatCount, formatKarachiTime } from "@/lib/numbers";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useAdminStats } from "./api";
 import { LoadError } from "./parts";
 
@@ -47,7 +48,9 @@ export function AdminOverview() {
   const { t: all } = usePrefs();
   const t = all.admin.overview;
   const query = useAdminStats();
-  const stats = query.data;
+  // The sidebar's queue counts share this query and may land before this page hydrates.
+  const hydrated = useHydrated();
+  const stats = hydrated ? query.data : undefined;
 
   return (
     <>
@@ -76,20 +79,27 @@ export function AdminOverview() {
         }
       />
 
-      {query.isPending ? (
+      {!hydrated || query.isPending ? (
         <OverviewSkeleton />
       ) : query.isError || !stats ? (
         <LoadError title={t.error} onRetry={() => query.refetch()} />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        // Wide screens (2xl): three columns, the to-do list with badges and reports under it, the
+        // deal bars, then the totals. Below that, two: work on the left, totals on the right. The
+        // badges panel moves column with the layout (only one of the two copies is ever shown).
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_24rem]">
           <div className="flex min-w-0 flex-col gap-6">
             <Queue stats={stats} />
-            <DealsByStatus stats={stats} />
+            <Moderation stats={stats} id="mod-wide" className="hidden 2xl:block" />
+            <DealsByStatus stats={stats} className="2xl:hidden" />
+          </div>
+          <div className="hidden min-w-0 flex-col gap-6 2xl:flex">
+            <DealsByStatus stats={stats} id="deals-wide" />
           </div>
           <div className="flex min-w-0 flex-col gap-6">
             <Users stats={stats} />
             <Money stats={stats} />
-            <Moderation stats={stats} />
+            <Moderation stats={stats} className="2xl:hidden" />
           </div>
         </div>
       )}
@@ -121,8 +131,8 @@ function Queue({ stats }: { stats: AdminStats }) {
   const t = usePrefs().t.admin.overview;
   const rows: { label: string; n: number; href: string; icon: LucideIcon; tone: string }[] = [
     { label: t.queue.reports, n: stats.reports.open, href: "/admin/reports", icon: Flag, tone: "bg-pink" },
-    { label: t.queue.disputes, n: stats.deals.disputed, href: "/admin/deals?status=disputed", icon: Gavel, tone: "bg-pink" },
-    { label: t.queue.unverified, n: stats.brands.unverified, href: "/admin/brands?badge=unverified", icon: BadgeCheck, tone: "bg-chai" },
+    { label: t.queue.disputes, n: stats.deals.disputed, href: "/admin/disputes", icon: Gavel, tone: "bg-pink" },
+    { label: t.queue.unverified, n: stats.brands.unverified, href: "/admin/verification", icon: BadgeCheck, tone: "bg-chai" },
     { label: t.queue.pending, n: stats.orders.pending, href: "/admin/orders?status=pending", icon: Hourglass, tone: "bg-chai" },
   ];
   return (
@@ -168,13 +178,13 @@ function Queue({ stats }: { stats: AdminStats }) {
 }
 
 /** Deals per status as a bar list (solid bars on a shared scale); disputed first and pink. */
-function DealsByStatus({ stats }: { stats: AdminStats }) {
+function DealsByStatus({ stats, id = "deals", className }: { stats: AdminStats; id?: string; className?: string }) {
   const t = usePrefs().t.admin.overview;
   const counts = stats.deals.by_status;
   const max = Math.max(1, ...DEAL_ORDER.map((s) => counts[s] ?? 0));
   return (
-    <section aria-labelledby="deals-title" className="box rounded-3xl p-5 md:p-6">
-      <PanelHead id="deals-title" title={t.dealsTitle} href="/admin/deals" />
+    <section aria-labelledby={`${id}-title`} className={cn("box rounded-3xl p-5 md:p-6", className)}>
+      <PanelHead id={`${id}-title`} title={t.dealsTitle} href="/admin/deals" />
       <p className="mt-1 text-sm text-muted">
         {fmtNode(t.dealsTotal, { n: <span className="font-mono">{formatCount(stats.deals.total)}</span> })}
       </p>
@@ -184,7 +194,7 @@ function DealsByStatus({ stats }: { stats: AdminStats }) {
           return (
             <li key={status}>
               <Link
-                href={`/admin/deals?status=${status}`}
+                href={status === "disputed" ? "/admin/disputes" : `/admin/deals?status=${status}`}
                 className="grid min-h-10 grid-cols-[8.5rem_minmax(0,1fr)_3.5rem] items-center gap-3 rounded-xl px-1 transition-colors hover:bg-surface-2 sm:grid-cols-[9.5rem_minmax(0,1fr)_4rem]"
               >
                 <DealStatusChip status={status} className="justify-self-start" />
@@ -259,16 +269,16 @@ function Money({ stats }: { stats: AdminStats }) {
   );
 }
 
-function Moderation({ stats }: { stats: AdminStats }) {
+function Moderation({ stats, id = "mod", className }: { stats: AdminStats; id?: string; className?: string }) {
   const { t: all } = usePrefs();
   const t = all.admin.overview;
   const b = stats.brands;
   return (
-    <section aria-labelledby="mod-title" className="box rounded-3xl p-5 md:p-6">
-      <PanelHead id="mod-title" title={t.brandsTitle} href="/admin/brands" />
+    <section aria-labelledby={`${id}-title`} className={cn("box rounded-3xl p-5 md:p-6", className)}>
+      <PanelHead id={`${id}-title`} title={t.brandsTitle} href="/admin/verification?badge=all" />
       <dl className="mt-3 divide-y divide-line text-sm">
-        <Row label={all.admin.common.verified} value={formatCount(b.verified)} href="/admin/brands?badge=verified" />
-        <Row label={all.admin.common.unverified} value={formatCount(b.unverified)} href="/admin/brands?badge=unverified" />
+        <Row label={all.admin.common.badgeChip.verified} value={formatCount(b.verified)} href="/admin/verification?badge=verified" />
+        <Row label={all.admin.common.badgeChip.unverified} value={formatCount(b.unverified)} href="/admin/verification" />
       </dl>
       <h2 className="mt-5 font-display text-lg font-bold tracking-tight">{t.reportsTitle}</h2>
       <dl className="mt-3 divide-y divide-line text-sm">

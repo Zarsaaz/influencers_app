@@ -132,7 +132,7 @@ export function BrandCampaignsView({
           />
         ) : (
           <>
-            <ul className={cn("space-y-3 transition-opacity duration-150", campaigns.isPlaceholderData && "opacity-60")}>
+            <ul className={cn("grid grid-cols-1 gap-3 transition-opacity duration-150 @min-[96rem]:grid-cols-2", campaigns.isPlaceholderData && "opacity-60")}>
               {data.items.map((c) => (
                 <BrandCampaignRow key={c.id} campaign={c} options={options.data} />
               ))}

@@ -37,6 +37,7 @@ import { AuditDetails } from "./audit";
 import {
   AccountStatusChip,
   BadgeChip,
+  EmailChip,
   LoadError,
   RoleChip,
   ShortId,
@@ -165,6 +166,7 @@ function UserDetail({ detail }: { detail: AdminUserDetail }) {
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <RoleChip role={u.role} />
                 <AccountStatusChip status={u.status} deleted={deleted} />
+                {u.email && !deleted && <EmailChip verified={Boolean(u.email_verified_at)} />}
                 {brand && <BadgeChip verified={u.verified_brand} />}
               </div>
               <ul className="mt-3 space-y-1 text-sm">
@@ -172,9 +174,6 @@ function UserDetail({ detail }: { detail: AdminUserDetail }) {
                   <li className="flex flex-wrap items-center gap-x-2">
                     <Mail className="size-4 shrink-0 text-muted" aria-hidden />
                     <span className="[overflow-wrap:anywhere]">{u.email}</span>
-                    <span className={cn("text-xs", u.email_verified_at ? "text-muted" : "font-semibold text-danger")}>
-                      {u.email_verified_at ? c.emailVerified : c.emailUnverified}
-                    </span>
                   </li>
                 )}
                 {u.username && (
@@ -276,6 +275,9 @@ function UserDetail({ detail }: { detail: AdminUserDetail }) {
           </Panel>
         </div>
         <div className="flex min-w-0 flex-col gap-6">
+          {!deleted && u.role !== "admin" && (
+            <VerificationPanel detail={detail} />
+          )}
           {brand && (
             <Panel title={t.walletTitle}>
               {u.sparks === null ? (
@@ -327,7 +329,9 @@ function UserDetail({ detail }: { detail: AdminUserDetail }) {
                         <When iso={e.created_at} inline />
                       </span>
                     </p>
-                    <p className="mt-0.5 text-xs text-muted">{e.actor?.display ?? all.admin.audit.system}</p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {e.actor?.display ?? (e.by_owner ? all.admin.audit.owner : all.admin.audit.system)}
+                    </p>
                     <div className="mt-1">
                       <AuditDetails entry={e} />
                     </div>
@@ -356,6 +360,46 @@ function UserDetail({ detail }: { detail: AdminUserDetail }) {
   );
 }
 
+/**
+ * The two kinds of "verified", side by side and explained, so nobody reads one as the other: the
+ * email the user confirms themselves, and the brand badge an admin gives (its action is in the header).
+ */
+function VerificationPanel({ detail }: { detail: AdminUserDetail }) {
+  const { t: all } = usePrefs();
+  const t = all.admin.user;
+  const c = all.admin.common;
+  const u = detail.user;
+  const brand = u.role === "brand";
+  return (
+    <Panel title={t.verificationTitle}>
+      <dl className="divide-y divide-line">
+        <div className="pb-3">
+          <dt className="text-xs font-medium text-muted">{t.emailRow}</dt>
+          <dd className="mt-1.5">
+            {u.email ? (
+              <>
+                <EmailChip verified={Boolean(u.email_verified_at)} />
+                <p className="mt-1.5 text-sm leading-relaxed text-muted">{c.emailHelp}</p>
+              </>
+            ) : (
+              <p className="text-sm leading-relaxed text-muted">{t.noEmail}</p>
+            )}
+          </dd>
+        </div>
+        {brand && (
+          <div className="pt-3">
+            <dt className="text-xs font-medium text-muted">{t.badgeRow}</dt>
+            <dd className="mt-1.5">
+              <BadgeChip verified={u.verified_brand} />
+              <p className="mt-1.5 text-sm leading-relaxed text-muted">{c.badgeHelp}</p>
+            </dd>
+          </div>
+        )}
+      </dl>
+    </Panel>
+  );
+}
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0 py-2.5">
@@ -379,7 +423,7 @@ function ProfilePanel({ detail, lang }: { detail: AdminUserDetail; lang: "en" | 
 
   return (
     <Panel title={all.admin.user.profileTitle} className="@container">
-      <dl className="grid gap-x-6 divide-y divide-line @lg:grid-cols-2 @lg:divide-y-0">
+      <dl className="grid gap-x-6 divide-y divide-line @lg:grid-cols-2 @lg:divide-y-0 @4xl:grid-cols-3">
         {b && (
           <>
             <Field label={t.brandName}>{b.brand_name}</Field>
