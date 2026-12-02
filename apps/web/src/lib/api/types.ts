@@ -227,3 +227,26 @@ export type PlatformSystem = JsonBody<paths["/api/v1/platform/system"]["get"]["r
 export type PlatformJob = PlatformSystem["jobs"][number];
 /** `POST /api/v1/t` body (the page-view beacon sends it as `text/plain`). */
 export type PageViewRequest = JsonBody<paths["/api/v1/t"]["post"]["requestBody"]>;
+
+/** Owner console people (C11): `GET /platform/people` (brands and creators), newest first by default. */
+export type PlatformPeoplePage = JsonBody<paths["/api/v1/platform/people"]["get"]["responses"][200]>;
+export type PlatformPerson = components["schemas"]["PlatformPerson"];
+export type PlatformPeopleQuery = NonNullable<paths["/api/v1/platform/people"]["get"]["parameters"]["query"]>;
+/** `GET /platform/users/{id}`: one brand or creator in full, with the actions possible now. */
+export type PlatformPersonDetail = components["schemas"]["PlatformPersonDetail"];
+export type PlatformPersonActions = components["schemas"]["PlatformPersonActions"];
+export type PlatformPersonDeal = components["schemas"]["PlatformPersonDeal"];
+export type PlatformPersonDealsPage = JsonBody<paths["/api/v1/platform/users/{id}/deals"]["get"]["responses"][200]>;
+export type PlatformReceivedReview = components["schemas"]["PlatformReceivedReview"];
+export type PlatformPersonOrder = components["schemas"]["PlatformPersonOrder"];
+/** `GET /platform/users/{id}/activity?before&limit`: one page of the person's timeline. */
+export type PlatformPersonActivity = components["schemas"]["PlatformPersonActivity"];
+export type PlatformPersonEvent = components["schemas"]["PlatformPersonEvent"];
+/** A message the owner sent (`GET /platform/users/{id}/messages`, `POST` answers one). */
+export type PlatformOwnerMessage = components["schemas"]["PlatformOwnerMessage"];
+export type PlatformMessagesPage = JsonBody<paths["/api/v1/platform/users/{id}/messages"]["get"]["responses"][200]>;
+export type PlatformMessageKind = components["schemas"]["PlatformMessageKind"];
+export type PlatformMessageRequest = JsonBody<paths["/api/v1/platform/users/{id}/messages"]["post"]["requestBody"]>;
+/** Moderation admins (`GET /platform/admins`) and `POST /platform/admins {email, password}`. */
+export type PlatformAdmin = components["schemas"]["PlatformAdmin"];
+export type PlatformCreateAdminRequest = JsonBody<paths["/api/v1/platform/admins"]["post"]["requestBody"]>;

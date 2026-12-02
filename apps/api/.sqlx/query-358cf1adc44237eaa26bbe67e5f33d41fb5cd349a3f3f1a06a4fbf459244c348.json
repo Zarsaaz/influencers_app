@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT feed.at AS \"at!\", feed.kind AS \"kind!\", feed.action AS \"action!\",\n               feed.sort_key AS \"sort_key!\", feed.title AS \"title?\",\n               feed.other_id AS \"other_id?\", feed.amount_paisa AS \"amount_paisa?\",\n               feed.count AS \"count?\", feed.detail AS \"detail?\", feed.meta AS \"meta?\"\n        FROM (\n            (SELECT a.at, 'account'::text AS kind, a.action, ('account:' || a.action) AS sort_key,\n                    NULL::text AS title, NULL::uuid AS other_id, NULL::bigint AS amount_paisa,\n                    NULL::bigint AS count, u.role AS detail, NULL::jsonb AS meta\n             FROM users u\n             CROSS JOIN LATERAL (VALUES\n                 ('signed_up'::text, u.created_at),\n                 ('last_sign_in'::text, u.last_login_at)\n             ) AS a(action, at)\n             WHERE u.id = $1 AND a.at IS NOT NULL\n               AND ($2::timestamptz IS NULL OR (a.at, 'account:' || a.action) < ($2, $3::text))\n             ORDER BY a.at DESC, 4 DESC\n             LIMIT $4)\n            UNION ALL\n            (SELECT m.at, 'deal'::text, m.action,\n                    ('deal:' || d.id::text || ':' || m.action),\n                    d.title,\n                    CASE WHEN d.brand_id = $1 THEN d.creator_id ELSE d.brand_id END,\n                    d.amount_paisa, NULL::bigint,\n                    CASE WHEN d.brand_id = $1 THEN 'brand' ELSE 'creator' END,\n                    NULL::jsonb\n             FROM deals d\n             CROSS JOIN LATERAL (VALUES\n                 ('offered'::text, d.created_at),\n                 ('accepted'::text, d.accepted_at),\n                 ('submitted'::text, d.submitted_at),\n                 ('approved'::text, d.approved_at),\n                 ('paid'::text, d.paid_marked_at),\n                 ('completed'::text, d.completed_at),\n                 ('disputed'::text, d.disputed_at),\n                 (d.status, CASE WHEN d.status IN ('declined', 'withdrawn', 'cancelled', 'expired')\n                                 THEN d.closed_at END)\n             ) AS m(action, at)\n             WHERE (d.brand_id = $1 OR d.creator_id = $1) AND m.at IS NOT NULL\n               AND ($2::timestamptz IS NULL\n                    OR (m.at, 'deal:' || d.id::text || ':' || m.action) < ($2, $3::text))\n             ORDER BY m.at DESC, 4 DESC\n             LIMIT $4)\n            UNION ALL\n            (SELECT max(m.created_at), 'message'::text, 'sent'::text,\n                    ('message:' || d.id::text),\n                    d.title,\n                    CASE WHEN d.brand_id = $1 THEN d.creator_id ELSE d.brand_id END,\n                    NULL::bigint, count(*),\n                    CASE WHEN d.brand_id = $1 THEN 'brand' ELSE 'creator' END,\n                    NULL::jsonb\n             FROM messages m\n             JOIN deals d ON d.id = m.deal_id\n             WHERE m.sender_id = $1\n             GROUP BY d.id, d.title, d.brand_id, d.creator_id\n             HAVING $2::timestamptz IS NULL\n                 OR (max(m.created_at), 'message:' || d.id::text) < ($2, $3::text)\n             ORDER BY 1 DESC, 4 DESC\n             LIMIT $4)\n            UNION ALL\n            (SELECT r.created_at, 'review'::text,\n                    CASE WHEN r.reviewer_id = $1 THEN 'given' ELSE 'received' END,\n                    ('review:' || r.id::text),\n                    d.title,\n                    CASE WHEN r.reviewer_id = $1 THEN r.reviewee_id ELSE r.reviewer_id END,\n                    NULL::bigint, r.rating::bigint, r.comment, NULL::jsonb\n             FROM reviews r\n             JOIN deals d ON d.id = r.deal_id\n             WHERE (r.reviewer_id = $1 OR r.reviewee_id = $1)\n               AND ($2::timestamptz IS NULL\n                    OR (r.created_at, 'review:' || r.id::text) < ($2, $3::text))\n             ORDER BY r.created_at DESC, 4 DESC\n             LIMIT $4)\n            UNION ALL\n            (SELECT COALESCE(o.paid_at, o.updated_at), 'order'::text, o.status,\n                    ('order:' || o.id::text),\n                    o.product, NULL::uuid, o.amount_paisa, NULL::bigint, o.method, NULL::jsonb\n             FROM orders o\n             WHERE o.user_id = $1 AND o.status IN ('paid', 'failed')\n               AND ($2::timestamptz IS NULL\n                    OR (COALESCE(o.paid_at, o.updated_at), 'order:' || o.id::text) < ($2, $3::text))\n             ORDER BY COALESCE(o.paid_at, o.updated_at) DESC, 4 DESC\n             LIMIT $4)\n            UNION ALL\n            (SELECT r.created_at, 'report'::text,\n                    CASE WHEN r.reporter_id = $1 THEN 'filed' ELSE 'received' END,\n                    ('report:' || r.id::text),\n                    r.reason,\n                    CASE WHEN r.reporter_id = $1 THEN r.target_user_id ELSE r.reporter_id END,\n                    NULL::bigint, NULL::bigint, r.status, NULL::jsonb\n             FROM reports r\n             WHERE (r.reporter_id = $1 OR r.target_user_id = $1)\n               AND ($2::timestamptz IS NULL\n                    OR (r.created_at, 'report:' || r.id::text) < ($2, $3::text))\n             ORDER BY r.created_at DESC, 4 DESC\n             LIMIT $4)\n            UNION ALL\n            (SELECT a.created_at, 'moderation'::text, a.action,\n                    ('audit:' || a.id::text),\n                    NULL::text, a.actor_id, NULL::bigint, NULL::bigint, NULL::text, a.meta\n             FROM audit_log a\n             WHERE a.target_type = 'user' AND a.target_id = $1 AND a.action <> 'user.message'\n               AND ($2::timestamptz IS NULL\n                    OR (a.created_at, 'audit:' || a.id::text) < ($2, $3::text))\n             ORDER BY a.created_at DESC, 4 DESC\n             LIMIT $4)\n            UNION ALL\n            (SELECT om.created_at, 'owner_message'::text, om.kind,\n                    ('owner_message:' || om.id::text),\n                    om.subject, NULL::uuid, NULL::bigint, NULL::bigint,\n                    CASE WHEN om.delivered THEN 'delivered' ELSE 'not_delivered' END,\n                    NULL::jsonb\n             FROM owner_messages om\n             WHERE om.user_id = $1\n               AND ($2::timestamptz IS NULL\n                    OR (om.created_at, 'owner_message:' || om.id::text) < ($2, $3::text))\n             ORDER BY om.created_at DESC, 4 DESC\n             LIMIT $4)\n        ) feed\n        ORDER BY feed.at DESC, feed.sort_key DESC\n        LIMIT $4\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "action!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "sort_key!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "title?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "other_id?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "amount_paisa?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "count?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "detail?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "meta?",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "358cf1adc44237eaa26bbe67e5f33d41fb5cd349a3f3f1a06a4fbf459244c348"
+}

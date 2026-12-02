@@ -36,6 +36,10 @@ pub struct Problem {
     /// Per-field validation errors (only for `validation_failed`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub errors: Option<Vec<ProblemFieldError>>,
+    /// How many open deals block the action (only on the owner console's
+    /// `active_deals`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_deals: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -53,6 +57,7 @@ impl Problem {
             detail: detail.into(),
             code,
             errors: None,
+            active_deals: None,
         }
     }
 
@@ -200,12 +205,16 @@ pub enum Conflict {
     /// `active_deals`: `DELETE /me` while the account still has open deals (offered,
     /// accepted, submitted, approved, paid or disputed).
     ActiveDeals,
+    /// `already_admin`: the owner creates an admin with an email an admin already has.
+    AlreadyAdmin,
+    /// `email_taken`: the owner creates an admin with a brand's or creator's email.
+    AdminEmailTaken,
 }
 
 impl Conflict {
     pub const fn code(self) -> &'static str {
         match self {
-            Self::EmailTaken | Self::EmailInUse => "email_taken",
+            Self::EmailTaken | Self::EmailInUse | Self::AdminEmailTaken => "email_taken",
             Self::InvalidState
             | Self::CampaignNotOpen
             | Self::CampaignClosed
@@ -219,6 +228,7 @@ impl Conflict {
             Self::AlreadyReviewed => "already_reviewed",
             Self::AlreadyApplied => "already_applied",
             Self::ActiveDeals => "active_deals",
+            Self::AlreadyAdmin => "already_admin",
         }
     }
 
@@ -252,6 +262,10 @@ impl Conflict {
             }
             Self::ActiveDeals => {
                 "You still have open deals (offers waiting for a reply, deals in progress, awaiting payment or in dispute). Finish, withdraw, decline or cancel them first, then delete your account."
+            }
+            Self::AlreadyAdmin => "This email already belongs to an admin.",
+            Self::AdminEmailTaken => {
+                "This email belongs to a brand or creator account. Admins need their own email."
             }
         }
     }
@@ -288,6 +302,10 @@ pub enum AppError {
     Forbidden(Forbidden),
     #[error("conflict: {}", .0.code())]
     Conflict(Conflict),
+    /// The owner deletes an account that still has this many open deals (409
+    /// `active_deals`, with the count in `active_deals`).
+    #[error("account has {0} open deals")]
+    OpenDeals(i64),
     /// Not enough Sparks for this (402 `insufficient_sparks`).
     #[error("insufficient sparks")]
     InsufficientSparks,
@@ -344,7 +362,7 @@ impl AppError {
             }
             Self::Unauthenticated | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
             Self::Forbidden(_) => StatusCode::FORBIDDEN,
-            Self::Conflict(_) => StatusCode::CONFLICT,
+            Self::Conflict(_) | Self::OpenDeals(_) => StatusCode::CONFLICT,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -392,6 +410,17 @@ impl AppError {
             ),
             Self::Forbidden(reason) => Problem::new(status, reason.code(), reason.detail()),
             Self::Conflict(reason) => Problem::new(status, reason.code(), reason.detail()),
+            Self::OpenDeals(count) => Problem {
+                active_deals: Some(*count),
+                ..Problem::new(
+                    status,
+                    "active_deals",
+                    format!(
+                        "This account still has {count} open {}. Suspend it instead, or wait until they are finished or closed.",
+                        if *count == 1 { "deal" } else { "deals" }
+                    ),
+                )
+            },
             Self::InsufficientSparks => Problem::new(
                 status,
                 "insufficient_sparks",
@@ -649,12 +678,24 @@ mod tests {
             (Conflict::AdminTarget, "invalid_state"),
             (Conflict::BalanceTooLow, "insufficient_sparks"),
             (Conflict::ActiveDeals, "active_deals"),
+            (Conflict::AlreadyAdmin, "already_admin"),
+            (Conflict::AdminEmailTaken, "email_taken"),
         ] {
             let (status, _, body) = render(AppError::Conflict(error)).await;
             assert_eq!(status, StatusCode::CONFLICT, "{code}");
             assert_eq!(body["code"], code);
             assert!(body["detail"].as_str().is_some_and(|d| !d.is_empty()));
+            assert!(body.get("active_deals").is_none());
         }
+        let (status, _, body) = render(AppError::OpenDeals(2)).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["code"], "active_deals");
+        assert_eq!(body["active_deals"], 2);
+        assert!(
+            body["detail"]
+                .as_str()
+                .is_some_and(|d| d.contains("2 open deals"))
+        );
     }
 
     #[test]

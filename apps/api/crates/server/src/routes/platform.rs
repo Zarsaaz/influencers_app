@@ -83,6 +83,8 @@ pub fn router(state: &AppState) -> OpenApiRouter<AppState> {
         .routes(routes!(activity))
         .routes(routes!(logs))
         .routes(routes!(system))
+        .merge(super::platform_people::router())
+        .merge(super::platform_admins::router())
         // Outermost: a disabled console has no routes at all (404), before rate limits.
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),

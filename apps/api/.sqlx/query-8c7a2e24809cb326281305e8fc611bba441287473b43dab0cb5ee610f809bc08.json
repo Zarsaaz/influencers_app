@@ -1,0 +1,240 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT u.id, u.role, u.email::text AS \"email?\", u.status, u.suspended_reason,\n               u.email_verified_at, u.last_login_at, u.created_at, u.deleted_at,\n               b.brand_name AS \"brand_name?\", b.verified_at AS \"brand_verified_at?\",\n               i.username::text AS \"username?\", c.display_name AS \"creator_display_name?\",\n               i.profile_picture_url AS \"profile_picture_url?\",\n               i.followers_count AS \"followers_count?\",\n               w.sparks AS \"sparks?\",\n               rv.count AS \"rating_count!\", rv.sum AS \"rating_sum!\",\n               rp.open AS \"open_reports!\", rp.total AS \"reports_total!\",\n               GREATEST(u.last_login_at, act.at) AS \"last_active_at?\"\n        FROM users u\n        LEFT JOIN brand_profiles b ON b.user_id = u.id\n        LEFT JOIN creator_profiles c ON c.user_id = u.id\n        LEFT JOIN instagram_accounts i ON i.user_id = u.id\n        LEFT JOIN wallets w ON w.user_id = u.id\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS count, COALESCE(sum(r.rating), 0)::bigint AS sum\n            FROM reviews r WHERE r.reviewee_id = u.id\n        ) rv\n        CROSS JOIN LATERAL (\n            SELECT count(*) FILTER (WHERE r.status = 'open') AS open, count(*) AS total\n            FROM reports r WHERE r.target_user_id = u.id\n        ) rp\n        CROSS JOIN LATERAL (\n            SELECT GREATEST(\n                (SELECT max(d.updated_at) FROM deals d WHERE d.brand_id = u.id),\n                (SELECT max(d.updated_at) FROM deals d WHERE d.creator_id = u.id),\n                (SELECT max(m.created_at) FROM messages m WHERE m.sender_id = u.id)\n            ) AS at\n        ) act\n        WHERE u.role IN ('brand', 'creator')\n          AND ($1::uuid IS NULL OR u.id = $1)\n          AND ($2::text IS NULL OR u.role = $2)\n          AND (CASE $3::text\n                   WHEN 'all' THEN true\n                   WHEN 'deleted' THEN u.deleted_at IS NOT NULL\n                   WHEN 'active' THEN u.deleted_at IS NULL AND u.status = 'active'\n                   WHEN 'suspended' THEN u.deleted_at IS NULL AND u.status = 'suspended'\n                   ELSE u.deleted_at IS NULL\n               END)\n          AND ($4::bool IS NULL OR (u.role = 'brand' AND (b.verified_at IS NOT NULL) = $4))\n          AND ($5::text IS NULL\n               OR u.email::text ILIKE $5 ESCAPE '\\'\n               OR b.brand_name ILIKE $5 ESCAPE '\\'\n               OR i.username::text ILIKE $5 ESCAPE '\\'\n               OR c.display_name ILIKE $5 ESCAPE '\\')\n        ORDER BY\n            CASE WHEN $6 = 'rating' AND rv.count > 0\n                 THEN rv.sum::numeric / rv.count END ASC NULLS LAST,\n            CASE WHEN $6 = 'reports' THEN rp.open END DESC NULLS LAST,\n            CASE WHEN $6 = 'reports' THEN rp.total END DESC NULLS LAST,\n            CASE WHEN $6 = 'active' THEN GREATEST(u.last_login_at, act.at) END DESC NULLS LAST,\n            u.created_at DESC, u.id DESC\n        LIMIT $7 OFFSET $8\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "email?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "suspended_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "suspended_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "email_verified_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email_verified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "last_login_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "last_login_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "brand_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "brand_name"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "brand_verified_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "brand_profiles",
+            "name": "verified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "username?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "creator_display_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "creator_profiles",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "profile_picture_url?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "profile_picture_url"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "followers_count?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instagram_accounts",
+            "name": "followers_count"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "sparks?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "wallets",
+            "name": "sparks"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "rating_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "rating_sum!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "open_reports!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "reports_total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "last_active_at?",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      null,
+      false,
+      true,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8c7a2e24809cb326281305e8fc611bba441287473b43dab0cb5ee610f809bc08"
+}

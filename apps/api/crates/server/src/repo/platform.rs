@@ -378,7 +378,9 @@ pub async fn activity<'e>(
                feed.username AS "username?"
         FROM (
             (SELECT a.created_at AS at, 'audit'::text AS kind, a.action AS sub,
-                    COALESCE(ab.brand_name, ai.username::text, au.email::text) AS actor,
+                    COALESCE(ab.brand_name, ai.username::text, au.email::text,
+                             CASE WHEN a.actor_id IS NULL AND a.meta->>'by' = 'owner'
+                                  THEN 'Owner' END) AS actor,
                     CASE
                         WHEN a.target_type IS NULL THEN NULL
                         WHEN a.target_type = 'user'

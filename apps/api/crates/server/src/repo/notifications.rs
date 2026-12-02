@@ -52,6 +52,10 @@ pub struct NotificationParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(example = "Winter shawl styling")]
     pub campaign_title: Option<String>,
+    /// How serious a message from the platform owner is (`platform_message`; the
+    /// owner's subject and text are the notification's `title` and `body`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_kind: Option<domain::owner::OwnerMessageKind>,
 }
 
 impl NotificationParams {

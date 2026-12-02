@@ -266,6 +266,33 @@ pub const PLATFORM_SIGNIN_FAILURES: RateLimitPolicy = RateLimitPolicy {
     on_backend_error: FailureMode::Closed,
 };
 
+/// Owner console admin changes (create, delete, password reset): 30 per hour for the
+/// one owner (shared bucket).
+pub const PLATFORM_ADMIN_WRITES: RateLimitPolicy = RateLimitPolicy {
+    name: "platform_admin_writes",
+    max_requests: 30,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// Owner console actions on people (suspend, unsuspend, verify, unverify, delete): 60
+/// per hour for the one owner.
+pub const PLATFORM_PEOPLE_ACTIONS: RateLimitPolicy = RateLimitPolicy {
+    name: "platform_people_actions",
+    max_requests: 60,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// Owner console messages to people (each may send an email): 30 per hour for the one
+/// owner.
+pub const PLATFORM_MESSAGES: RateLimitPolicy = RateLimitPolicy {
+    name: "platform_messages",
+    max_requests: 30,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
 /// `POST /api/v1/t` (page-view beacon): 60 per minute per client IP. Over the limit,
 /// views are dropped silently (still 204). Fails *open* in the sense that a Redis
 /// outage only means views are not counted.
@@ -495,6 +522,9 @@ mod tests {
             REPORT_USER,
             PLATFORM_SIGNIN_IP,
             PLATFORM_SIGNIN_FAILURES,
+            PLATFORM_ADMIN_WRITES,
+            PLATFORM_PEOPLE_ACTIONS,
+            PLATFORM_MESSAGES,
         ];
         for policy in policies {
             assert_eq!(

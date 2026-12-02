@@ -10,7 +10,9 @@ import {
   ScrollText,
   Server,
   ShieldCheck,
+  ShieldUser,
   TrendingUp,
+  UserSearch,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -25,12 +27,14 @@ import { OWNER_SIGNIN } from "@/lib/auth/routes";
 import { cn } from "@/lib/cn";
 import { ownerKeys, signOutOwner } from "./api";
 
-type Section = "overview" | "money" | "users" | "traffic" | "activity" | "logs" | "system";
+type Section = "overview" | "money" | "users" | "people" | "admins" | "traffic" | "activity" | "logs" | "system";
 
 const SECTIONS: { id: Section; href: string; icon: LucideIcon }[] = [
   { id: "overview", href: "/owner", icon: LayoutDashboard },
   { id: "money", href: "/owner/money", icon: Banknote },
   { id: "users", href: "/owner/users", icon: UsersRound },
+  { id: "people", href: "/owner/people", icon: UserSearch },
+  { id: "admins", href: "/owner/admins", icon: ShieldUser },
   { id: "traffic", href: "/owner/traffic", icon: TrendingUp },
   { id: "activity", href: "/owner/activity", icon: Activity },
   { id: "logs", href: "/owner/logs", icon: ScrollText },

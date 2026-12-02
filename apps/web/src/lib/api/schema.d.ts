@@ -1583,6 +1583,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/admins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The moderation admins, newest first. */
+        get: operations["platform_admins"];
+        put?: never;
+        /** Create a moderation admin (verified email; signs in at `/signin` like brands). */
+        post: operations["platform_create_admin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/admins/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a moderation admin.
+         * @description Every session ends at once, and the account is anonymized: no email, no password,
+         *     marked deleted, so it can never sign in again. Its audit entries stay.
+         */
+        delete: operations["platform_delete_admin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/admins/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give an admin a new password; every session of theirs ends. */
+        post: operations["platform_reset_admin_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/brands/{id}/unverify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a brand's verified badge away (a no-op when it has none). */
+        post: operations["platform_unverify_brand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/brands/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a brand the verified badge (a no-op when it already has it). The brand is
+         *     notified.
+         */
+        post: operations["platform_verify_brand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/logs": {
         parameters: {
             query?: never;
@@ -1649,6 +1742,23 @@ export interface paths {
          *     API health.
          */
         get: operations["platform_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Brands and creators with their rating, open reports and last activity. */
+        get: operations["platform_people"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1751,6 +1861,136 @@ export interface paths {
         get: operations["platform_users"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One brand or creator in full: account, profile and Instagram, wallet and passes,
+         *     rating with recent reviews, deals, orders, reports about and by them, the owner's
+         *     messages, and which actions are possible now.
+         */
+        get: operations["platform_person"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a brand's or creator's account.
+         * @description The same anonymization as `DELETE /me` (credentials, profile, Instagram data,
+         *     notifications and tokens go; deals, reviews and orders stay as "Deleted account"),
+         *     and every session ends. Accounts with open deals can't be deleted: suspend them
+         *     instead, or wait until the deals are finished or closed.
+         */
+        delete: operations["platform_delete_user"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/users/{id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One person's timeline, newest first: sign-up and last sign-in, deal steps (either
+         *     side), chat messages sent (a count per deal, never the text), reviews given and
+         *     received, paid and failed orders, reports filed and received, admin and owner
+         *     actions on them, and the owner's messages.
+         */
+        get: operations["platform_person_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/users/{id}/deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's deals (either side), most recently changed first, with chat counts. */
+        get: operations["platform_person_deals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/users/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The owner's messages to the person, newest first. */
+        get: operations["platform_person_messages"];
+        put?: never;
+        /**
+         * Send the person a message from the owner.
+         * @description Stored first (a record for later, e.g. before a suspension), shown to them in the
+         *     app as a `platform_message` notification, and emailed with a short English + Roman
+         *     Urdu frame when they have a verified email. The response says whether the email was
+         *     delivered (`delivered`, or `error`).
+         */
+        post: operations["platform_send_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/users/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a brand or creator.
+         * @description The same rules as the admin suspension: open sessions get 403 `account_suspended`
+         *     once, sign-in is refused, the account is hidden from discovery, profiles and
+         *     campaign lists; deals stay as they are.
+         */
+        post: operations["platform_suspend_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/users/{id}/unsuspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a suspended brand or creator active again (every older session is revoked). */
+        post: operations["platform_unsuspend_user"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2161,6 +2401,8 @@ export interface components {
              */
             action: string;
             actor: components["schemas"]["UserRef"] | null;
+            /** @description The platform owner did it from the owner console (`actor` is `null`). */
+            by_owner: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: uuid */
@@ -3444,6 +3686,7 @@ export interface components {
              * @example Winter lawn launch
              */
             deal_title?: string | null;
+            message_kind?: components["schemas"]["PlatformMessageKind"] | null;
             /**
              * @description The other party: the brand name (to creators) or the creator's name (to brands).
              * @example Noor Threads
@@ -3850,6 +4093,8 @@ export interface components {
                  */
                 action: string;
                 actor: components["schemas"]["UserRef"] | null;
+                /** @description The platform owner did it from the owner console (`actor` is `null`). */
+                by_owner: boolean;
                 /** Format: date-time */
                 created_at: string;
                 /** Format: uuid */
@@ -4218,6 +4463,199 @@ export interface components {
              */
             total: number;
         };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_PlatformOwnerMessage: {
+            items: {
+                /** @description Plain text with line breaks. */
+                body: string;
+                /** Format: date-time */
+                created_at: string;
+                /** @description The mailer accepted the email. */
+                delivered: boolean;
+                /** @description Why it was not emailed (e.g. `no verified email`, or the mail server's error). */
+                error: string | null;
+                /** Format: uuid */
+                id: string;
+                kind: components["schemas"]["PlatformMessageKind"];
+                /**
+                 * Format: email
+                 * @description The verified address it was emailed to; `null` when the person had none (then
+                 *     it was only shown in the app) or the account was deleted since.
+                 */
+                sent_to_email: string | null;
+                subject: string;
+                /** Format: uuid */
+                user_id: string;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_PlatformPerson: {
+            items: {
+                /** Format: date-time */
+                created_at: string;
+                /** @description The account was anonymized (by the user or the owner). */
+                deleted: boolean;
+                /** Format: date-time */
+                deleted_at: string | null;
+                /**
+                 * @description Brand name, creator name, Instagram username or email; `Deleted account` once
+                 *     anonymized.
+                 * @example Noor Threads
+                 */
+                display: string;
+                /** Format: email */
+                email: string | null;
+                /**
+                 * @description The email address is confirmed (needed for email notifications and owner
+                 *     emails). Not the same as `verified_brand`.
+                 */
+                email_verified: boolean;
+                /**
+                 * Format: int32
+                 * @description Instagram followers (creators).
+                 */
+                followers_count: number | null;
+                /** Format: uuid */
+                id: string;
+                /**
+                 * Format: date-time
+                 * @description The latest of: last sign-in, a change on one of their deals, a chat message
+                 *     they sent.
+                 */
+                last_active_at: string | null;
+                /** Format: date-time */
+                last_login_at: string | null;
+                /**
+                 * Format: int64
+                 * @description Open reports against this person.
+                 */
+                open_reports: number;
+                profile_picture_url: string | null;
+                /** @description Reviews this person received. */
+                rating: components["schemas"]["Rating"];
+                /**
+                 * Format: int64
+                 * @description Every report against this person.
+                 */
+                reports_total: number;
+                /** @description `brand` or `creator`. */
+                role: components["schemas"]["UserRole"];
+                /**
+                 * Format: int32
+                 * @description Sparks balance (brands with a wallet).
+                 */
+                sparks: number | null;
+                status: components["schemas"]["UserStatus"];
+                /** @description Why the account is suspended (while suspended). */
+                suspended_reason: string | null;
+                /** @description Instagram username (creators). */
+                username: string | null;
+                /**
+                 * @description The brand has the admin-verified badge (always `false` for creators). Not the
+                 *     same as `email_verified`.
+                 */
+                verified_brand: boolean;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
+        /**
+         * @description One page of results. `page` and `per_page` echo the request (after defaults);
+         *     `total` counts every match, so `ceil(total / per_page)` is the page count.
+         */
+        Page_PlatformPersonDeal: {
+            items: {
+                /**
+                 * Format: int64
+                 * @description Integer paisa; `null` for barter.
+                 * @example 2500000
+                 */
+                amount_paisa: number | null;
+                compensation: components["schemas"]["Compensation"];
+                /** @description The other party. */
+                counterpart: components["schemas"]["UserRef"];
+                /** Format: date-time */
+                created_at: string;
+                /**
+                 * Format: date
+                 * @example 2026-12-20
+                 */
+                deadline: string;
+                /** Format: uuid */
+                id: string;
+                /**
+                 * Format: int64
+                 * @description Chat messages on the deal (both sides).
+                 */
+                messages: number;
+                /**
+                 * Format: int64
+                 * @description Chat messages this person sent.
+                 */
+                messages_sent: number;
+                /**
+                 * @description The person's side of the deal: `brand` or `creator`.
+                 * @example brand
+                 */
+                side: string;
+                status: components["schemas"]["DealStatus"];
+                title: string;
+                /** Format: date-time */
+                updated_at: string;
+            }[];
+            /**
+             * Format: int32
+             * @description 1-based.
+             * @example 1
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @example 20
+             */
+            per_page: number;
+            /**
+             * Format: int64
+             * @example 42
+             */
+            total: number;
+        };
         Pass: {
             /** Format: date-time */
             ends_at: string;
@@ -4300,6 +4738,33 @@ export interface components {
             summary: string;
             /** @description What it was done to (display name or `type:id`), when there is one. */
             target: string | null;
+        };
+        /** @description A moderation admin (live accounts only). */
+        PlatformAdmin: {
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: email
+             * @example moderator@dealpakki.pk
+             */
+            email: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_login_at: string | null;
+            status: components["schemas"]["UserStatus"];
+        };
+        /** @description `{password}` (admin password reset). */
+        PlatformAdminPasswordRequest: {
+            /**
+             * Format: password
+             * @description 10-128 characters, not a common password.
+             */
+            password: string;
+        };
+        /** @description Every moderation admin, newest first. */
+        PlatformAdmins: {
+            items: components["schemas"]["PlatformAdmin"][];
         };
         /** @description In-memory analytics of this API instance since it started. */
         PlatformAnalyticsStatus: {
@@ -4392,6 +4857,19 @@ export interface components {
             /** Format: int64 */
             unavailable: number;
         };
+        /** @description `{email, password}` (new admin). */
+        PlatformCreateAdminRequest: {
+            /**
+             * Format: email
+             * @example moderator@dealpakki.pk
+             */
+            email: string;
+            /**
+             * Format: password
+             * @description 10-128 characters, not a common password.
+             */
+            password: string;
+        };
         /** @description A count on one Asia/Karachi day. */
         PlatformDayCount: {
             /** Format: int64 */
@@ -4424,6 +4902,14 @@ export interface components {
             by_status: components["schemas"]["DealStatusCounts"];
             /** Format: int64 */
             total: number;
+        };
+        /** @description `{reason}` (owner deletion). */
+        PlatformDeleteUserRequest: {
+            /**
+             * @description Why, 3-500 characters (single line; kept in the audit log).
+             * @example Fake brand; asked creators for money
+             */
+            reason: string;
         };
         PlatformDependencyHealth: {
             /**
@@ -4519,6 +5005,23 @@ export interface components {
             /** @description Pass as `before` for the next (older) page; `null` on the last page. */
             next_before: string | null;
         };
+        /**
+         * @description How serious an owner message is (`owner_messages.kind`).
+         * @enum {string}
+         */
+        PlatformMessageKind: "info" | "warning" | "final_warning";
+        /** @description `{kind, subject, body}`. */
+        PlatformMessageRequest: {
+            /** @description 10-5000 characters of plain text; line breaks are kept. */
+            body: string;
+            /** @description `info`, `warning` or `final_warning`. */
+            kind: components["schemas"]["PlatformMessageKind"];
+            /**
+             * @description 3-120 characters, single line.
+             * @example About your recent reviews
+             */
+            subject: string;
+        };
         PlatformMoney: {
             active_passes: components["schemas"]["PlatformActivePasses"];
             by_method: components["schemas"]["PlatformRevenueSlice"][];
@@ -4591,6 +5094,29 @@ export interface components {
             sparks: components["schemas"]["PlatformSparksFlow"];
             users: components["schemas"]["PlatformUserTotals"];
         };
+        /** @description A message the owner sent to a person (stored before sending). */
+        PlatformOwnerMessage: {
+            /** @description Plain text with line breaks. */
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The mailer accepted the email. */
+            delivered: boolean;
+            /** @description Why it was not emailed (e.g. `no verified email`, or the mail server's error). */
+            error: string | null;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["PlatformMessageKind"];
+            /**
+             * Format: email
+             * @description The verified address it was emailed to; `null` when the person had none (then
+             *     it was only shown in the app) or the account was deleted since.
+             */
+            sent_to_email: string | null;
+            subject: string;
+            /** Format: uuid */
+            user_id: string;
+        };
         PlatformPageViewRequest: {
             /**
              * @description The page's route pattern: starts with `/`, at most 200 characters, no query
@@ -4621,11 +5147,270 @@ export interface components {
             /** @description `mock` or the real gateway. */
             provider: string;
         };
+        /** @description A brand or creator in the owner's people list. */
+        PlatformPerson: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description The account was anonymized (by the user or the owner). */
+            deleted: boolean;
+            /** Format: date-time */
+            deleted_at: string | null;
+            /**
+             * @description Brand name, creator name, Instagram username or email; `Deleted account` once
+             *     anonymized.
+             * @example Noor Threads
+             */
+            display: string;
+            /** Format: email */
+            email: string | null;
+            /**
+             * @description The email address is confirmed (needed for email notifications and owner
+             *     emails). Not the same as `verified_brand`.
+             */
+            email_verified: boolean;
+            /**
+             * Format: int32
+             * @description Instagram followers (creators).
+             */
+            followers_count: number | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description The latest of: last sign-in, a change on one of their deals, a chat message
+             *     they sent.
+             */
+            last_active_at: string | null;
+            /** Format: date-time */
+            last_login_at: string | null;
+            /**
+             * Format: int64
+             * @description Open reports against this person.
+             */
+            open_reports: number;
+            profile_picture_url: string | null;
+            /** @description Reviews this person received. */
+            rating: components["schemas"]["Rating"];
+            /**
+             * Format: int64
+             * @description Every report against this person.
+             */
+            reports_total: number;
+            /** @description `brand` or `creator`. */
+            role: components["schemas"]["UserRole"];
+            /**
+             * Format: int32
+             * @description Sparks balance (brands with a wallet).
+             */
+            sparks: number | null;
+            status: components["schemas"]["UserStatus"];
+            /** @description Why the account is suspended (while suspended). */
+            suspended_reason: string | null;
+            /** @description Instagram username (creators). */
+            username: string | null;
+            /**
+             * @description The brand has the admin-verified badge (always `false` for creators). Not the
+             *     same as `email_verified`.
+             */
+            verified_brand: boolean;
+        };
+        /** @description What the owner can do with the person right now. */
+        PlatformPersonActions: {
+            /** @description Delete the account (no open deals left). */
+            delete: boolean;
+            message: boolean;
+            /**
+             * @description A message would also be emailed (the person has a verified email); otherwise it
+             *     is only shown in the app.
+             */
+            message_by_email: boolean;
+            suspend: boolean;
+            unsuspend: boolean;
+            /** @description Take the brand's verified badge away. */
+            unverify: boolean;
+            /** @description Give the brand the verified badge. */
+            verify: boolean;
+        };
+        /** @description One page of a person's timeline, newest first. */
+        PlatformPersonActivity: {
+            items: components["schemas"]["PlatformPersonEvent"][];
+            /** @description Pass as `before` for the next (older) page; `null` on the last page. Opaque. */
+            next_before: string | null;
+        };
+        /** @description One of the person's deals. */
+        PlatformPersonDeal: {
+            /**
+             * Format: int64
+             * @description Integer paisa; `null` for barter.
+             * @example 2500000
+             */
+            amount_paisa: number | null;
+            compensation: components["schemas"]["Compensation"];
+            /** @description The other party. */
+            counterpart: components["schemas"]["UserRef"];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date
+             * @example 2026-12-20
+             */
+            deadline: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Chat messages on the deal (both sides).
+             */
+            messages: number;
+            /**
+             * Format: int64
+             * @description Chat messages this person sent.
+             */
+            messages_sent: number;
+            /**
+             * @description The person's side of the deal: `brand` or `creator`.
+             * @example brand
+             */
+            side: string;
+            status: components["schemas"]["DealStatus"];
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description The person's deals: counts per status and the newest ones. */
+        PlatformPersonDeals: {
+            by_status: components["schemas"]["DealStatusCounts"];
+            /**
+             * Format: int64
+             * @description Offered, accepted, submitted, approved, paid or disputed: these block a deletion.
+             */
+            open: number;
+            /** @description The 10 most recently changed (all of them: `GET /platform/users/{id}/deals`). */
+            recent: components["schemas"]["PlatformPersonDeal"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description One brand or creator in full (`GET /platform/users/{id}`). */
+        PlatformPersonDetail: {
+            actions: components["schemas"]["PlatformPersonActions"];
+            brand_profile: components["schemas"]["BrandProfile"] | null;
+            creator_profile: components["schemas"]["MyCreatorProfile"] | null;
+            deals: components["schemas"]["PlatformPersonDeals"];
+            instagram: components["schemas"]["InstagramAccount"] | null;
+            messages: components["schemas"]["PlatformPersonMessages"];
+            orders: components["schemas"]["PlatformPersonOrders"];
+            /** @description Passes active now. */
+            passes: components["schemas"]["Pass"][];
+            person: components["schemas"]["PlatformPerson"];
+            rating: components["schemas"]["PlatformPersonRating"];
+            reports: components["schemas"]["PlatformPersonReports"];
+        };
+        /** @description One line of a person's timeline. */
+        PlatformPersonEvent: {
+            /**
+             * @description What happened, per kind (e.g. `accepted`, `given`, `paid`, `user.suspend`,
+             *     `warning`).
+             * @example accepted
+             */
+            action: string;
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description `account`, `deal`, `message`, `review`, `order`, `report`, `moderation` or
+             *     `owner_message`.
+             * @example deal
+             */
+            kind: string;
+            /**
+             * @description The other person's page in the owner console, when there is one.
+             * @example /owner/people/0193b0c4-0000-7000-8000-000000000000
+             */
+            link: string | null;
+            /** @description One line in English. */
+            summary: string;
+        };
+        /** @description The owner's messages to the person. */
+        PlatformPersonMessages: {
+            /** @description The 10 newest (all of them: `GET /platform/users/{id}/messages`). */
+            recent: components["schemas"]["PlatformOwnerMessage"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description One of the person's orders. Money is integer paisa. */
+        PlatformPersonOrder: {
+            /** Format: int64 */
+            amount_paisa: number;
+            /** Format: date-time */
+            created_at: string;
+            failure_reason: string | null;
+            /** Format: uuid */
+            id: string;
+            method: components["schemas"]["PaymentMethodSchema"];
+            /** Format: date-time */
+            paid_at: string | null;
+            /**
+             * @description `spark_5`, `spark_15`, `brand_pass` or `creator_pass`.
+             * @example spark_5
+             */
+            product: string;
+            status: components["schemas"]["OrderStatusSchema"];
+        };
+        /** @description The person's purchases. Money is integer paisa. */
+        PlatformPersonOrders: {
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            paid: number;
+            /** Format: int64 */
+            paid_paisa: number;
+            /** Format: int64 */
+            pending: number;
+            /** @description The 10 newest. */
+            recent: components["schemas"]["PlatformPersonOrder"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description The person's rating and the newest reviews behind it. */
+        PlatformPersonRating: {
+            /** @description The 10 newest reviews received. */
+            recent: components["schemas"]["PlatformReceivedReview"][];
+            summary: components["schemas"]["Rating"];
+        };
+        /** @description Reports about and by the person. */
+        PlatformPersonReports: {
+            /** @description The 10 newest reports about this person. */
+            against: components["schemas"]["AdminReport"][];
+            /** Format: int64 */
+            against_total: number;
+            /** @description The 10 newest reports this person filed. */
+            by: components["schemas"]["AdminReport"][];
+            /** Format: int64 */
+            by_total: number;
+            /** Format: int64 */
+            open_against: number;
+        };
         PlatformProviderModes: {
             /** @description `mock` or `live`. */
             instagram: string;
             /** @description `mock`, `live` or `off`. */
             payments: string;
+        };
+        /** @description A review the person received. */
+        PlatformReceivedReview: {
+            comment: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            deal_id: string;
+            deal_title: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description 1-5 stars.
+             */
+            rating: number;
+            reviewer: components["schemas"]["UserRef"];
         };
         /** @description Revenue and paid orders of one product or payment method. */
         PlatformRevenueSlice: {
@@ -4726,6 +5511,14 @@ export interface components {
              * @description Held by offers minus refunds in the last 30 days.
              */
             spent_30d: number;
+        };
+        /** @description `{reason}` (suspend). */
+        PlatformSuspendRequest: {
+            /**
+             * @description Why, 3-500 characters (single line; shown to admins and kept in the audit log).
+             * @example Fake followers; warned twice
+             */
+            reason: string;
         };
         PlatformSystem: {
             analytics: components["schemas"]["PlatformAnalyticsStatus"];
@@ -4866,6 +5659,12 @@ export interface components {
          *     }
          */
         Problem: {
+            /**
+             * Format: int64
+             * @description How many open deals block the action (only on the owner console's
+             *     `active_deals`).
+             */
+            active_deals?: number | null;
             /** @description Stable machine-readable error code. */
             code: string;
             /** @description Human-readable explanation, safe to show to end users. */
@@ -11266,6 +12065,467 @@ export interface operations {
             };
         };
     };
+    platform_admins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every admin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAdmins"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_create_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformCreateAdminRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAdmin"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `email_taken` (a brand's or creator's email) or `already_admin` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad `email` or `password`; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many admin changes (30 / hour) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable, or password hashing busy */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_delete_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id of an admin */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such admin (brands and creators are 404 too), or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many admin changes (30 / hour) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_reset_admin_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id of an admin */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformAdminPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password replaced; signed out everywhere */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such admin, or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad `password`; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many admin changes (30 / hour) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable, or password hashing busy */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_unverify_brand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id of a brand */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The brand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPerson"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such live brand, or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many owner actions (60 / hour) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_verify_brand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id of a brand */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The brand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPerson"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such live brand, or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many owner actions (60 / hour) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     platform_logs: {
         parameters: {
             query?: {
@@ -11496,6 +12756,103 @@ export interface operations {
             };
             /** @description The console is not enabled */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_people: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Part of the email, brand name, Instagram username or creator name (at most 100
+                 *     characters; a leading `@` is ignored).
+                 * @example noor
+                 */
+                q?: string;
+                /**
+                 * @description `brand` or `creator`.
+                 * @example creator
+                 */
+                role?: string;
+                /**
+                 * @description `active`, `suspended` or `deleted` (default: every account that is not deleted).
+                 * @example suspended
+                 */
+                status?: string;
+                /**
+                 * @description Brands with (`true`) or without (`false`) the verified badge (implies
+                 *     `role=brand`).
+                 */
+                verified?: boolean;
+                /**
+                 * @description `newest` (default), `rating` (lowest first; unrated last), `reports` (most open
+                 *     reports first) or `active` (most recently active first).
+                 * @example rating
+                 */
+                sort?: string;
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of people */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PlatformPerson"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid filter; see `errors` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11852,6 +13209,673 @@ export interface operations {
                 };
             };
             /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id (a brand or creator) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPersonDetail"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such brand or creator (admins are 404 too), or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_delete_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id (a brand or creator) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformDeleteUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such live brand or creator (admins are 404), or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `active_deals`: open deals; their number is in `active_deals` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `reason` missing, too short or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many owner actions (60 / hour) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_person_activity: {
+        parameters: {
+            query?: {
+                /** @description Older than this (the previous page's `next_before`; opaque). */
+                before?: string;
+                /** @description Events per page (default 30, at most 100). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description User id (a brand or creator) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPersonActivity"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such brand or creator, or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed`: bad `before` or `limit` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_person_deals: {
+        parameters: {
+            query?: {
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description User id (a brand or creator) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of deals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PlatformPersonDeal"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such brand or creator, or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad `page` or `per_page` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_person_messages: {
+        parameters: {
+            query?: {
+                /** @description 1-based page (default 1). */
+                page?: number;
+                /** @description Results per page (default 20, at most 50). */
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description User id (a brand or creator) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of messages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PlatformOwnerMessage"];
+                };
+            };
+            /** @description `bad_request`: a repeated query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such brand or creator, or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad `page` or `per_page` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_send_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id (a brand or creator) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Stored (and emailed when possible) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformOwnerMessage"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such live brand or creator, or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad `kind`, `subject` or `body`; see `errors` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many messages (30 / hour) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_suspend_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id (a brand or creator) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformSuspendRequest"];
+            };
+        };
+        responses: {
+            /** @description The suspended person */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPerson"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such live brand or creator, or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: already suspended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `reason` missing, too short or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many owner actions (60 / hour) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    platform_unsuspend_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id (a brand or creator) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active person */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPerson"];
+                };
+            };
+            /** @description `unauthenticated`: no owner session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such live brand or creator, or the console is not enabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: not suspended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many owner actions (60 / hour) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store or rate limiter unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

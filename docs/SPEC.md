@@ -87,7 +87,7 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   - `forbidden`, `email_unverified`, `account_suspended`, `bad_origin`, `pass_required` (403)
   - `insufficient_sparks` (402)
   - `invalid_state` (409, a deal action not allowed in the current status), `duplicate_open_offer` (409), `active_deals` (409, `DELETE /me` with open deals), `email_taken` (409, a creator adds an email that another account owns)
-  - `creator_paid_only` (422), `post_not_verified` (422), `quota_exceeded` (429), `already_reviewed` (409), `already_applied` (409), `onboarding_required` (403), `duplicate_report` (409)
+  - `creator_paid_only` (422), `post_not_verified` (422), `quota_exceeded` (429), `already_reviewed` (409), `already_applied` (409), `onboarding_required` (403), `duplicate_report` (409), `already_admin` (409)
   - `invalid_credentials` (401, wrong email or password; same response for unknown emails)
   - `invalid_token` (400, an expired, used or unknown email token)
   - `provider_unavailable` (503)
@@ -473,7 +473,7 @@ Every email event also creates an in-app notification.
   - `/brand/campaigns`, `/brand/campaigns/new`, `/brand/campaigns/[id]`, `/brand/campaigns/[id]/offer?application=` (**Refinement, C7:** the offer composer prefilled from the campaign, sending through `POST /applications/{id}/offer`)
   - `/brand/billing`, `/brand/profile`
 - **Shared:** `/notifications`, `/settings` (email, password, theme, language, delete account)
-- **Admin:** `/admin`, `/admin/users`, `/admin/users/[id]`, `/admin/brands`, `/admin/reports`, `/admin/orders`, `/admin/deals`, `/admin/deals/[id]`, `/admin/audit` (**Refinement, C8:** user and deal detail pages and the audit log)
+- **Admin:** `/admin`, `/admin/users`, `/admin/users/[id]`, `/admin/brands`, `/admin/reports`, `/admin/orders`, `/admin/deals`, `/admin/deals/[id]`, `/admin/audit` (**Refinement, C8:** user and deal detail pages and the audit log; **UI round:** `/admin/brands` became `/admin/verification` (brands waiting for the badge first, with a checklist; the old path redirects) and `/admin/disputes` lists disputed deals with Resolve in place)
 - **Guards:**
   - `proxy.ts` redirects anyone without `dp_session` away from `/creator|/brand|/admin|/notifications|/settings` to `/signin?next=`.
   - Layouts fetch `/me` server-side (forwarding the cookie to `API_INTERNAL_URL`) and redirect on a role mismatch or incomplete onboarding.
@@ -594,6 +594,15 @@ A private, read-only console for the platform owner, separate from the moderatio
 - **C9 hardening:** the beacon accepts only the app's known route patterns (an allowlist kept in sync with `apps/web/src/app` by a test, incl. the legal pages) and at most 100 distinct pages per hour; owner sign-in keeps 5 / 15 min per IP, and the overall budget counts only failures (50 / hour), so successful sign-ins never lock the owner out.
 - The log layer captures WARN/ERROR into a 10k channel with `try_send`, redacts sensitive field names, takes request id/route/method from the span and batch-inserts every 2 s; the writer's own events are not captured (no recursion).
 - Dev note: with `TRUST_PROXY=false` behind the Next dev proxy, every client is `127.0.0.1`, so per-IP sign-in limits are shared locally. In production Caddy forwards to the API with `TRUST_PROXY=true`.
+
+**As built (C11): people and admin management**
+- New console tabs: **People** (`/owner/people`, `/owner/people/[id]`) and **Admins** (`/owner/admins`).
+- `GET /platform/people?q&role&status&verified&sort=newest|rating|reports|active&page` (brands + creators, never admins; `GET /platform/users` stays the signups report). `GET /platform/users/{id}` returns a person's account, profiles, Instagram, passes, rating + recent reviews, deals by status, orders summary, reports by/against, owner messages and allowed actions; `GET /platform/users/{id}/deals` (no message text); `GET /platform/users/{id}/activity?before&limit` is one time-ordered feed (deals, reviews, orders, reports, audit actions, owner messages) with an opaque `<rfc3339>|<sort_key>` cursor.
+- Owner actions reuse the moderation and account-deletion code with `Actor::Owner`: suspend / unsuspend, brand verify / unverify, `DELETE /platform/users/{id} {reason}` (same anonymization as `DELETE /me`; open deals → 409 `active_deals` with the count; admins 404). Audit rows have actor null + `meta.by = "owner"`, shown as "Owner" (`AuditEntry.by_owner`). New audit actions: `user.message`, `admin.create`, `admin.delete`, `admin.reset_password`.
+- **Owner messages**: table `owner_messages(user_id, kind info|warning|final_warning, subject 3–120, body 10–5000, sent_to_email, delivered, error)`. `POST /platform/users/{id}/messages` saves the row first, adds a `platform_message` notification (`params.message_kind`), then emails it in an English + Roman Urdu frame when the user has a verified email (else `error = "no verified email"`). `GET /platform/users/{id}/messages` lists them. Account deletion clears `sent_to_email`.
+- **Admins**: `GET /platform/admins`, `POST /platform/admins {email, password}` (409 `already_admin` or `email_taken`), `DELETE /platform/admins/{id}` (sets `sessions_valid_after`, anonymizes, revokes sessions), `POST /platform/admins/{id}/password`.
+- Rate limits (owner bucket, fail closed): admin writes 30/h, person actions 60/h, messages 30/h. Responses are not cached, so actions show at once.
+- Redis: the connection manager reconnects by itself after its connections drop (first request 503 because sessions fail closed, then OK); `tests/redis_recovery.rs` proves it.
 
 ## 18. Out of scope for v1 (later)
 

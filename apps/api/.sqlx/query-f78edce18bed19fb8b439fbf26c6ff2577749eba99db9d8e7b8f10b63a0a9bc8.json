@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE users\n        SET deleted_at = now(),\n            status = 'suspended',\n            suspended_reason = 'Admin access removed by the platform owner',\n            email = NULL,\n            email_verified_at = NULL,\n            password_hash = NULL,\n            sessions_valid_after = GREATEST(COALESCE(sessions_valid_after, $2), $2)\n        WHERE id = $1 AND role = 'admin' AND deleted_at IS NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f78edce18bed19fb8b439fbf26c6ff2577749eba99db9d8e7b8f10b63a0a9bc8"
+}

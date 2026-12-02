@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) AS \"count!\"\n        FROM users u\n        LEFT JOIN brand_profiles b ON b.user_id = u.id\n        LEFT JOIN creator_profiles c ON c.user_id = u.id\n        LEFT JOIN instagram_accounts i ON i.user_id = u.id\n        WHERE u.role IN ('brand', 'creator')\n          AND ($1::uuid IS NULL OR u.id = $1)\n          AND ($2::text IS NULL OR u.role = $2)\n          AND (CASE $3::text\n                   WHEN 'all' THEN true\n                   WHEN 'deleted' THEN u.deleted_at IS NOT NULL\n                   WHEN 'active' THEN u.deleted_at IS NULL AND u.status = 'active'\n                   WHEN 'suspended' THEN u.deleted_at IS NULL AND u.status = 'suspended'\n                   ELSE u.deleted_at IS NULL\n               END)\n          AND ($4::bool IS NULL OR (u.role = 'brand' AND (b.verified_at IS NOT NULL) = $4))\n          AND ($5::text IS NULL\n               OR u.email::text ILIKE $5 ESCAPE '\\'\n               OR b.brand_name ILIKE $5 ESCAPE '\\'\n               OR i.username::text ILIKE $5 ESCAPE '\\'\n               OR c.display_name ILIKE $5 ESCAPE '\\')\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f150d03048b9b1d04f50f78b59442bc4c2b316c72ee155cf78e36e8fea0dd83d"
+}

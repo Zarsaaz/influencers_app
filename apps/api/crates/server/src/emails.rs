@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use std::time::Duration;
 
 use domain::Email;
+use domain::owner::OwnerMessageKind;
 use integrations::OutgoingEmail;
 use tracing::Instrument as _;
 
@@ -660,6 +661,94 @@ pub fn payment_late(
 }
 
 /// Shared structure: English section, Roman Urdu section, one action link each.
+/// A message from the platform owner (owner console): the owner's own subject and
+/// plain text, framed with a short bilingual header and footer. The owner's text is
+/// shown once (it is in whatever language they wrote it) and escaped like every other
+/// value.
+pub fn owner_message(
+    ctx: &EmailContext<'_>,
+    kind: OwnerMessageKind,
+    subject: &str,
+    body: &str,
+) -> OutgoingEmail {
+    let product = ctx.product;
+    let (note_en, note_ur) = match kind {
+        OwnerMessageKind::Info => ("", ""),
+        OwnerMessageKind::Warning => (
+            "This is a warning about your account. Please read it carefully.",
+            "Yeh aap ke account ke baare mein ek warning hai. Baraye meherbani isay ghaur se parhein.",
+        ),
+        OwnerMessageKind::FinalWarning => (
+            "This is a final warning. If nothing changes, we may suspend your account.",
+            "Yeh aakhri warning hai. Agar kuch nahi badla to hum aap ka account suspend kar sakte hain.",
+        ),
+    };
+    let intro_en = format!("Here is a message for you from the {product} team.");
+    let intro_ur = format!("{product} team ki taraf se aap ke liye ek paigham hai.");
+    let footer = format!(
+        "You got this email because you have an account at {}. Questions? Reach us through the website.",
+        ctx.site
+    );
+    let greeting = ctx.name.map(|name| format!(" {name}")).unwrap_or_default();
+
+    let join = |intro: &str, note: &str| {
+        if note.is_empty() {
+            intro.to_owned()
+        } else {
+            format!("{intro} {note}")
+        }
+    };
+    let (lead_en, lead_ur) = (join(&intro_en, note_en), join(&intro_ur, note_ur));
+    let text_body = format!(
+        "Hi{greeting}!\n\n{lead_en}\n\nAssalam-o-Alaikum{greeting}!\n\n{lead_ur}\n\n\
+         ----------------------------------------\n\n\
+         {body}\n\n\
+         ----------------------------------------\n\n\
+         Cheers,\nTeam {product}\n{site}\n\n--\n{footer}\n",
+        site = ctx.site,
+    );
+
+    let h = escape_html;
+    let p = |text: &str| {
+        format!(
+            r#"<p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1f2937">{text}</p>"#
+        )
+    };
+    // The owner's text: paragraphs on blank lines, line breaks kept.
+    let message: String = body
+        .split("\n\n")
+        .map(|paragraph| {
+            let lines: Vec<String> = paragraph.lines().map(h).collect();
+            p(&lines.join("<br>"))
+        })
+        .collect();
+    let html_body = format!(
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title></head>
+<body style="margin:0;padding:24px;background:#f5f3ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;padding:32px">
+{hello_en}{lead_en}{hello_ur}{lead_ur}
+<div style="margin:8px 0 24px;padding:16px 20px;border-left:4px solid #6d28d9;background:#faf5ff;border-radius:8px">
+{message}</div>
+<p style="margin:24px 0 0;font-size:16px;color:#1f2937">Cheers,<br>Team {product}<br><a href="{site}" style="color:#6d28d9">{site}</a></p>
+<p style="margin:24px 0 0;font-size:12px;color:#6b7280">{footer}</p>
+</div></body></html>"#,
+        title = h(subject),
+        hello_en = p(&format!("Hi{}!", h(&greeting))),
+        lead_en = p(&h(&lead_en)),
+        hello_ur = p(&format!("Assalam-o-Alaikum{}!", h(&greeting))),
+        lead_ur = p(&h(&lead_ur)),
+        product = h(product),
+        site = h(ctx.site),
+        footer = h(&footer),
+    );
+    OutgoingEmail {
+        to: ctx.to.clone(),
+        subject: subject.to_owned(),
+        text_body,
+        html_body: Some(html_body),
+    }
+}
+
 struct Layout {
     subject: String,
     heading_en: &'static str,
@@ -805,6 +894,40 @@ mod tests {
         assert!(email.text_body.contains("24 ghante"));
         let html = email.html_body.unwrap();
         assert!(html.contains(r#"href="http://localhost:3000/verify-email?token=abc""#));
+    }
+
+    #[test]
+    fn owner_messages_escape_the_owner_text() {
+        let to = Email::parse("team@chai.pk").unwrap();
+        let email = owner_message(
+            &ctx(&to, Some("Chai <Co>")),
+            OwnerMessageKind::FinalWarning,
+            "About <your> reviews",
+            "Line one & <b>two</b>\nline three\n\nSecond paragraph",
+        );
+        assert_eq!(email.subject, "About <your> reviews");
+        assert!(email.text_body.contains("Hi Chai <Co>!"));
+        assert!(
+            email
+                .text_body
+                .contains("Line one & <b>two</b>\nline three")
+        );
+        assert!(email.text_body.contains("final warning"));
+        assert!(email.text_body.contains("aakhri warning"));
+        let html = email.html_body.unwrap();
+        assert!(html.contains("Line one &amp; &lt;b&gt;two&lt;/b&gt;<br>line three"));
+        assert!(html.contains(">Second paragraph</p>"));
+        assert!(html.contains("Hi Chai &lt;Co&gt;!"));
+        assert!(html.contains("<title>About &lt;your&gt; reviews</title>"));
+        assert!(!html.contains("<b>two"));
+        let info = owner_message(
+            &ctx(&to, None),
+            OwnerMessageKind::Info,
+            "Hello",
+            "Just a note here.",
+        );
+        assert!(!info.text_body.contains("warning"));
+        assert!(info.text_body.contains("Hi!"));
     }
 
     #[test]

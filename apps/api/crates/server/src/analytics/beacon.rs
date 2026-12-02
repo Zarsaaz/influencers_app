@@ -44,7 +44,7 @@ pub const MAX_PAGES_PER_HOUR: usize = 100;
 /// Every page of the website (`apps/web/src/app`, owner console excluded: it sends no
 /// beacons) as the web's `routePattern()` reports it. Keep in sync with the web app;
 /// a test checks that every web page is listed.
-pub const PAGE_PATTERNS: [&str; 43] = [
+pub const PAGE_PATTERNS: [&str; 45] = [
     "/",
     "/design",
     "/privacy",
@@ -88,6 +88,8 @@ pub const PAGE_PATTERNS: [&str; 43] = [
     "/admin/deals",
     "/admin/deals/[id]",
     "/admin/audit",
+    "/admin/disputes",
+    "/admin/verification",
 ];
 
 /// Whether `path` (normalized) is one of the website's route patterns.

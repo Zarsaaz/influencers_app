@@ -15,6 +15,8 @@ pub mod notifications;
 pub mod options;
 pub mod payments;
 pub mod platform;
+pub mod platform_admins;
+pub mod platform_people;
 pub mod reports;
 
 use utoipa_axum::router::OpenApiRouter;

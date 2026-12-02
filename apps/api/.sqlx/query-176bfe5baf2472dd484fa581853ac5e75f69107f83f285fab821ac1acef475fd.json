@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE owner_messages SET sent_to_email = NULL WHERE user_id = $1 AND sent_to_email IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "176bfe5baf2472dd484fa581853ac5e75f69107f83f285fab821ac1acef475fd"
+}

@@ -12,6 +12,8 @@
 
 pub mod cache;
 pub mod cli;
+pub mod messages;
+pub mod people;
 pub mod session;
 pub mod traffic;
 pub mod view;

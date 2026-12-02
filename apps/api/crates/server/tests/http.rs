@@ -372,6 +372,42 @@ async fn schema_names_are_not_shared_by_two_types(db: PgPool) {
     assert_own_schema::<p::PlatformAnalyticsStatus>(&doc);
     assert_own_schema::<p::PlatformBeaconCounts>(&doc);
     assert_own_schema::<p::PlatformLogCapture>(&doc);
+    {
+        use server::platform::people as pp;
+        use server::routes::{platform_admins as ra, platform_people as rp};
+        assert_own_schema::<pp::PlatformPerson>(&doc);
+        assert_own_schema::<pp::PlatformPersonDetail>(&doc);
+        assert_own_schema::<pp::PlatformReceivedReview>(&doc);
+        assert_own_schema::<pp::PlatformPersonRating>(&doc);
+        assert_own_schema::<pp::PlatformPersonDeal>(&doc);
+        assert_own_schema::<pp::PlatformPersonDeals>(&doc);
+        assert_own_schema::<pp::PlatformPersonOrder>(&doc);
+        assert_own_schema::<pp::PlatformPersonOrders>(&doc);
+        assert_own_schema::<pp::PlatformPersonReports>(&doc);
+        assert_own_schema::<pp::PlatformOwnerMessage>(&doc);
+        assert_own_schema::<pp::PlatformPersonMessages>(&doc);
+        assert_own_schema::<pp::PlatformPersonActions>(&doc);
+        assert_own_schema::<pp::PlatformPersonEvent>(&doc);
+        assert_own_schema::<pp::PlatformPersonActivity>(&doc);
+        assert_own_schema::<pp::PlatformAdmin>(&doc);
+        assert_own_schema::<pp::PlatformAdmins>(&doc);
+        assert_own_schema::<domain::owner::OwnerMessageKind>(&doc);
+        assert_own_schema::<rp::PlatformSuspendRequest>(&doc);
+        assert_own_schema::<rp::PlatformDeleteUserRequest>(&doc);
+        assert_own_schema::<rp::PlatformMessageRequest>(&doc);
+        assert_own_schema::<ra::PlatformCreateAdminRequest>(&doc);
+        assert_own_schema::<ra::PlatformAdminPasswordRequest>(&doc);
+        for schema in [
+            "Page_PlatformPerson",
+            "Page_PlatformPersonDeal",
+            "Page_PlatformOwnerMessage",
+        ] {
+            assert!(
+                doc["components"]["schemas"].get(schema).is_some(),
+                "missing {schema}"
+            );
+        }
+    }
     assert_own_schema::<server::routes::platform::PlatformSignInRequest>(&doc);
     assert_own_schema::<server::routes::analytics::PlatformPageViewRequest>(&doc);
     assert_own_schema::<server::deals::view::DealSummary>(&doc);
@@ -602,7 +638,7 @@ async fn every_table_has_timestamps_and_an_updated_at_trigger(db: PgPool) {
     .fetch_one(&db)
     .await
     .unwrap();
-    assert_eq!(tables, 24, "every v1 table exists and the waitlist is gone");
+    assert_eq!(tables, 25, "every v1 table exists and the waitlist is gone");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

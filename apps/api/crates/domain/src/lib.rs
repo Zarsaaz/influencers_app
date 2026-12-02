@@ -16,6 +16,7 @@ pub mod email;
 pub mod moderation;
 pub mod money;
 pub mod offer;
+pub mod owner;
 pub mod pagination;
 pub mod password;
 pub mod patch;

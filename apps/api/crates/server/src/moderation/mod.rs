@@ -187,6 +187,35 @@ pub async fn resolve_report(
 
 // ---------------------------------------------------------------- accounts
 
+/// Who changes an account: an admin (with their own session) or the platform owner
+/// (the owner console, which has no user row).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Actor {
+    Admin(Uuid),
+    Owner,
+}
+
+impl Actor {
+    /// `audit_log.actor_id`: the admin, or `NULL` for the owner.
+    pub const fn id(self) -> Option<Uuid> {
+        match self {
+            Self::Admin(id) => Some(id),
+            Self::Owner => None,
+        }
+    }
+
+    /// The audit `meta`, with `"by": "owner"` added for the owner (so the audit log can
+    /// tell the owner from the CLI and background jobs, which also have no actor).
+    pub fn meta(self, mut meta: serde_json::Value) -> serde_json::Value {
+        if self == Self::Owner
+            && let Some(fields) = meta.as_object_mut()
+        {
+            fields.insert("by".to_owned(), json!("owner"));
+        }
+        meta
+    }
+}
+
 /// Locks a live (not anonymized) account, or 404.
 async fn lock_live_user(
     conn: &mut sqlx::PgConnection,
@@ -204,8 +233,8 @@ fn status_of(user: &LockedUser) -> Result<AccountStatus, AppError> {
         .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))
 }
 
-/// Suspends an account (SPEC §1): status `suspended` with `reason`. Admins can't
-/// suspend themselves or another admin.
+/// Suspends an account (SPEC §1): status `suspended` with `reason`. Nobody can suspend
+/// an admin (nor can an admin suspend themselves).
 ///
 /// Sessions are not revoked here: the session extractor answers 403
 /// `account_suspended` to every one of them (and deletes it), so an open browser
@@ -215,13 +244,13 @@ fn status_of(user: &LockedUser) -> Result<AccountStatus, AppError> {
 /// or an account that is already suspended.
 pub async fn suspend(
     state: &AppState,
-    admin: &AuthUser,
+    actor: Actor,
     user_id: Uuid,
     reason: &str,
 ) -> Result<(), AppError> {
     let mut tx = state.db.begin().await?;
     let user = lock_live_user(&mut tx, user_id).await?;
-    if user.id == admin.id || user.role == Role::Admin.as_str() {
+    if actor.id() == Some(user.id) || user.role == Role::Admin.as_str() {
         return Err(AppError::Conflict(Conflict::AdminTarget));
     }
     if status_of(&user)? == AccountStatus::Suspended {
@@ -230,10 +259,10 @@ pub async fn suspend(
     repo::admin::suspend(&mut tx, user.id, reason).await?;
     repo::audit::record(
         &mut *tx,
-        Some(admin.id),
+        actor.id(),
         "user.suspend",
         Some(("user", user.id)),
-        &json!({"reason": reason, "role": user.role}),
+        &actor.meta(json!({"reason": reason, "role": user.role})),
     )
     .await?;
     tx.commit().await?;
@@ -248,7 +277,7 @@ pub async fn suspend(
 ///
 /// 404 for an unknown or anonymized account; 409 `invalid_state` when it is not
 /// suspended.
-pub async fn unsuspend(state: &AppState, admin: &AuthUser, user_id: Uuid) -> Result<(), AppError> {
+pub async fn unsuspend(state: &AppState, actor: Actor, user_id: Uuid) -> Result<(), AppError> {
     let mut tx = state.db.begin().await?;
     let user = lock_live_user(&mut tx, user_id).await?;
     if status_of(&user)? != AccountStatus::Suspended {
@@ -263,10 +292,10 @@ pub async fn unsuspend(state: &AppState, admin: &AuthUser, user_id: Uuid) -> Res
     .await?;
     repo::audit::record(
         &mut *tx,
-        Some(admin.id),
+        actor.id(),
         "user.unsuspend",
         Some(("user", user.id)),
-        &json!({"role": user.role}),
+        &actor.meta(json!({"role": user.role})),
     )
     .await?;
     tx.commit().await?;
@@ -285,7 +314,7 @@ pub async fn unsuspend(state: &AppState, admin: &AuthUser, user_id: Uuid) -> Res
 /// 404 when `brand_id` is not a live brand.
 pub async fn set_brand_verified(
     state: &AppState,
-    admin: &AuthUser,
+    actor: Actor,
     brand_id: Uuid,
     verified: bool,
 ) -> Result<(), AppError> {
@@ -317,10 +346,10 @@ pub async fn set_brand_verified(
     };
     repo::audit::record(
         &mut *tx,
-        Some(admin.id),
+        actor.id(),
         action,
         Some(("user", brand_id)),
-        &json!({}),
+        &actor.meta(json!({})),
     )
     .await?;
     tx.commit().await?;

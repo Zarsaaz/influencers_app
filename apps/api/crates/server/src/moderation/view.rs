@@ -493,9 +493,12 @@ pub struct AdminDealDetail {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AuditEntry {
     pub id: Uuid,
-    /// Who did it; `null` for the CLI and background jobs.
+    /// Who did it; `null` for the platform owner (see `by_owner`), the CLI and
+    /// background jobs.
     #[schema(required = true)]
     pub actor: Option<UserRef>,
+    /// The platform owner did it from the owner console (`actor` is `null`).
+    pub by_owner: bool,
     /// e.g. `user.suspend`, `report.create`, `deal.resolve`, `admin.create`.
     #[schema(example = "user.suspend")]
     pub action: String,
@@ -530,9 +533,12 @@ impl AuditEntry {
         rows.into_iter()
             .map(|row| {
                 let target_user = user_target(&row).map(|id| refs.get(id)).transpose()?;
+                let by_owner = row.actor_id.is_none()
+                    && row.meta.get("by").and_then(serde_json::Value::as_str) == Some("owner");
                 Ok(Self {
                     id: row.id,
                     actor: row.actor_id.map(|id| refs.get(id)).transpose()?,
+                    by_owner,
                     action: row.action,
                     target_type: row.target_type,
                     target_id: row.target_id,

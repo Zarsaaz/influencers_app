@@ -27,6 +27,7 @@ use crate::deals;
 use crate::error::{AppError, Problem};
 use crate::extract::{Json, Query};
 use crate::moderation;
+use crate::moderation::Actor;
 use crate::moderation::view::{
     AdminDeal, AdminDealCounts, AdminDealDetail, AdminOrder, AdminReport, AdminStats,
     AdminUserDetail, AdminUserView, AuditEntry, BrandStats, DealStats, DealStatusCounts,
@@ -377,7 +378,7 @@ pub async fn suspend_user(
 ) -> Result<Json<AdminUserView>, AppError> {
     let id = path_id(&id)?;
     let reason = parse_suspend_reason(body.reason.as_deref())?;
-    moderation::suspend(&state, &admin, id, &reason).await?;
+    moderation::suspend(&state, Actor::Admin(admin.id), id, &reason).await?;
     Ok(Json(load_user(&state, id).await?))
 }
 
@@ -406,7 +407,7 @@ pub async fn unsuspend_user(
     Path(id): Path<String>,
 ) -> Result<Json<AdminUserView>, AppError> {
     let id = path_id(&id)?;
-    moderation::unsuspend(&state, &admin, id).await?;
+    moderation::unsuspend(&state, Actor::Admin(admin.id), id).await?;
     Ok(Json(load_user(&state, id).await?))
 }
 
@@ -489,7 +490,7 @@ pub async fn verify_brand(
     Path(id): Path<String>,
 ) -> Result<Json<AdminUserView>, AppError> {
     let id = path_id(&id)?;
-    moderation::set_brand_verified(&state, &admin, id, true).await?;
+    moderation::set_brand_verified(&state, Actor::Admin(admin.id), id, true).await?;
     Ok(Json(load_user(&state, id).await?))
 }
 
@@ -515,7 +516,7 @@ pub async fn unverify_brand(
     Path(id): Path<String>,
 ) -> Result<Json<AdminUserView>, AppError> {
     let id = path_id(&id)?;
-    moderation::set_brand_verified(&state, &admin, id, false).await?;
+    moderation::set_brand_verified(&state, Actor::Admin(admin.id), id, false).await?;
     Ok(Json(load_user(&state, id).await?))
 }
 

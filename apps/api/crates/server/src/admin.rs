@@ -8,13 +8,14 @@
 use std::fmt;
 
 use domain::account::{parse_email, parse_new_password};
-use domain::{Role, ValidationErrors};
+use domain::{Email, Password, Role, ValidationErrors};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::auth::session::revocation_instant;
 use crate::auth::{SessionStore, password};
+use crate::moderation::Actor;
 use crate::repo;
 
 /// What `create_admin` did.
@@ -39,6 +40,9 @@ pub enum CreateAdminError {
     Invalid(#[from] ValidationErrors),
     #[error("that email already belongs to a {0} account; admins need their own email")]
     EmailInUse(Role),
+    /// The email already belongs to this admin (only with [`IfAdminExists::Refuse`]).
+    #[error("that email already belongs to an admin")]
+    AlreadyAdmin(Uuid),
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
     /// Redis is needed to sign a reset admin out everywhere.
@@ -65,13 +69,11 @@ fn describe(errors: &ValidationErrors) -> String {
         .join("; ")
 }
 
-/// Creates (or resets) an admin with a verified email. Validates the email and the
-/// password rules first. Writes an `audit_log` entry either way.
-pub async fn create_admin(
-    db: &PgPool,
+/// The email and password of a new admin, checked together (every problem at once).
+pub fn parse_credentials(
     email: &str,
     password: &str,
-) -> Result<CreateAdminOutcome, CreateAdminError> {
+) -> Result<(Email, Password), ValidationErrors> {
     let mut errors = ValidationErrors::new();
     let email = parse_email("email", email)
         .map_err(|e| errors.merge(e))
@@ -79,27 +81,77 @@ pub async fn create_admin(
     let password = parse_new_password("password", password)
         .map_err(|e| errors.merge(e))
         .ok();
-    let (Some(email), Some(password)) = (email, password) else {
-        return Err(errors.into());
-    };
-    let password_hash = password::hash(password).await?;
+    match (email, password) {
+        (Some(email), Some(password)) => Ok((email, password)),
+        _ => Err(errors),
+    }
+}
 
+/// What [`store_admin`] does when the email already belongs to an admin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IfAdminExists {
+    /// Replace the password (the CLI's reset).
+    ResetPassword,
+    /// Refuse with [`CreateAdminError::AlreadyAdmin`] (the owner console).
+    Refuse,
+}
+
+/// Who creates the admin, for the audit entry (`meta.source`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdminSource {
+    Cli,
+    /// The owner console (`meta.by = "owner"` too).
+    Owner,
+}
+
+/// Creates (or resets) an admin with a verified email. Validates the email and the
+/// password rules first. Writes an `audit_log` entry either way.
+pub async fn create_admin(
+    db: &PgPool,
+    email: &str,
+    password: &str,
+) -> Result<CreateAdminOutcome, CreateAdminError> {
+    let (email, password) = parse_credentials(email, password)?;
+    let password_hash = password::hash(password).await?;
+    store_admin(
+        db,
+        &email,
+        &password_hash,
+        IfAdminExists::ResetPassword,
+        AdminSource::Cli,
+    )
+    .await
+}
+
+/// Stores a new admin (verified email, `password_hash` already made), or deals with an
+/// existing admin as `if_exists` says, and writes the audit entry, in one transaction.
+/// An email that belongs to a brand or creator is refused.
+pub async fn store_admin(
+    db: &PgPool,
+    email: &Email,
+    password_hash: &str,
+    if_exists: IfAdminExists,
+    source: AdminSource,
+) -> Result<CreateAdminOutcome, CreateAdminError> {
     let mut tx = db.begin().await?;
     let outcome = match repo::users::find_by_email_for_update(&mut *tx, email.as_str()).await? {
-        Some((id, role)) if role == Role::Admin.as_str() => {
-            repo::users::reset_admin(&mut *tx, id, &password_hash).await?;
-            // A reset replaces a possibly leaked password: every older session is
-            // refused, also if Redis lost the session set.
-            repo::users::revoke_sessions(&mut *tx, id, revocation_instant()).await?;
-            CreateAdminOutcome::Updated(id)
-        }
+        Some((id, role)) if role == Role::Admin.as_str() => match if_exists {
+            IfAdminExists::Refuse => return Err(CreateAdminError::AlreadyAdmin(id)),
+            IfAdminExists::ResetPassword => {
+                repo::users::reset_admin(&mut *tx, id, password_hash).await?;
+                // A reset replaces a possibly leaked password: every older session is
+                // refused, also if Redis lost the session set.
+                repo::users::revoke_sessions(&mut *tx, id, revocation_instant()).await?;
+                CreateAdminOutcome::Updated(id)
+            }
+        },
         Some((_, role)) => {
             let role = role.parse().map_err(anyhow::Error::new)?;
             return Err(CreateAdminError::EmailInUse(role));
         }
         None => {
             let id = Uuid::now_v7();
-            repo::users::insert_admin(&mut *tx, id, email.as_str(), &password_hash).await?;
+            repo::users::insert_admin(&mut *tx, id, email.as_str(), password_hash).await?;
             CreateAdminOutcome::Created(id)
         }
     };
@@ -107,12 +159,16 @@ pub async fn create_admin(
         CreateAdminOutcome::Created(_) => "admin.create",
         CreateAdminOutcome::Updated(_) => "admin.reset_password",
     };
+    let meta = match source {
+        AdminSource::Cli => json!({"source": "cli"}),
+        AdminSource::Owner => Actor::Owner.meta(json!({"source": "owner"})),
+    };
     repo::audit::record(
         &mut *tx,
         None,
         action,
         Some(("user", outcome.user_id())),
-        &json!({"source": "cli"}),
+        &meta,
     )
     .await?;
     tx.commit().await?;
