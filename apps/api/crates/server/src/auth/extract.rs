@@ -22,8 +22,11 @@ use crate::state::AppState;
 
 /// The signed-in account behind a valid `dp_session` cookie.
 ///
-/// Rejections: 401 `unauthenticated` (no, unknown or expired session), 403
+/// Rejections: 401 `unauthenticated` (no, unknown, expired or revoked session), 403
 /// `account_suspended`, 503 `service_unavailable` (session store down: fail closed).
+///
+/// A session created before `users.sessions_valid_after` (set when every session of
+/// the account is revoked) is deleted and refused, even if Redis still has it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AuthUser {
     pub id: Uuid,
@@ -72,6 +75,14 @@ impl FromRequestParts<AppState> for AuthUser {
             state.sessions.destroy(&session.key, Some(user_id)).await?;
             return Err(AppError::Unauthenticated);
         };
+        if account
+            .sessions_valid_after
+            .is_some_and(|valid_after| session.data.is_revoked_by(valid_after))
+        {
+            tracing::info!(user_id = %user_id, "refusing a revoked session");
+            state.sessions.destroy(&session.key, Some(user_id)).await?;
+            return Err(AppError::Unauthenticated);
+        }
         let status: AccountStatus = account.status.parse().map_err(anyhow::Error::msg)?;
         if status == AccountStatus::Suspended {
             // Suspension revokes sessions; this catches any that slipped through.

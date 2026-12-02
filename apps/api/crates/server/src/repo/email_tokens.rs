@@ -7,7 +7,8 @@ use uuid::Uuid;
 
 use crate::auth::token::TokenHash;
 
-/// A stored token row, locked for the current transaction.
+/// A stored token row (locked for the current transaction when read with
+/// [`find_for_update`]).
 #[derive(Debug, Clone)]
 pub struct StoredToken {
     pub id: Uuid,
@@ -54,6 +55,27 @@ pub async fn insert<'e>(
     .execute(db)
     .await?;
     Ok(id)
+}
+
+/// Finds a token by hash and purpose without locking it (a cheap pre-check; use
+/// [`find_for_update`] to actually use it).
+pub async fn find<'e>(
+    db: impl PgExecutor<'e>,
+    hash: &TokenHash,
+    purpose: EmailTokenPurpose,
+) -> Result<Option<StoredToken>, sqlx::Error> {
+    sqlx::query_as!(
+        StoredToken,
+        r#"
+        SELECT id, user_id, expires_at, used_at
+        FROM email_tokens
+        WHERE token_hash = $1 AND purpose = $2
+        "#,
+        hash.as_slice(),
+        purpose.as_str(),
+    )
+    .fetch_optional(db)
+    .await
 }
 
 /// Finds a token by hash and purpose and locks it (`FOR UPDATE`) so two concurrent

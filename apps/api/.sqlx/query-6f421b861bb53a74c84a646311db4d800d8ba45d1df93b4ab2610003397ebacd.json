@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT role, status, email_verified_at, deleted_at FROM users WHERE id = $1",
+  "query": "\n        SELECT role, status, email_verified_at, deleted_at, sessions_valid_after\n        FROM users\n        WHERE id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -46,6 +46,17 @@
             "name": "deleted_at"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "sessions_valid_after",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "sessions_valid_after"
+          }
+        }
       }
     ],
     "parameters": {
@@ -57,8 +68,9 @@
       false,
       false,
       true,
+      true,
       true
     ]
   },
-  "hash": "5c73898466e3f981bbccb381ebde9c1360203115e3a2a86ce8bcc655e469b59b"
+  "hash": "6f421b861bb53a74c84a646311db4d800d8ba45d1df93b4ab2610003397ebacd"
 }

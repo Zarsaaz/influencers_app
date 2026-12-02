@@ -3,7 +3,7 @@
 
 use axum::extract::State;
 use axum::http::header::SET_COOKIE;
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
 use domain::account::{BrandSignup, SignIn, parse_email, parse_new_password};
 use domain::{AccountStatus, EmailTokenPurpose, Role};
 use serde::Deserialize;
@@ -14,9 +14,10 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
-use crate::auth::session::{clear_session_cookie, session_cookie};
+use crate::auth::session::{clear_session_cookie, revocation_instant, session_cookie};
 use crate::auth::token::{OpaqueToken, hash_presented};
-use crate::auth::{AuthUser, SessionCookie, password};
+use crate::auth::{AuthUser, SessionCookie};
+use crate::client_ip;
 use crate::emails::{self, EmailContext};
 use crate::error::{AppError, Conflict, Forbidden, Problem};
 use crate::extract::Json;
@@ -38,10 +39,32 @@ pub fn router(state: &AppState) -> OpenApiRouter<AppState> {
             OpenApiRouter::new().routes(routes!(signin)),
         ))
         .routes(routes!(signout))
-        .routes(routes!(verify_email))
+        .merge(per_ip(
+            state,
+            &rate_limit::VERIFY_EMAIL_IP,
+            OpenApiRouter::new().routes(routes!(verify_email)),
+        ))
         .routes(routes!(resend_verification))
-        .routes(routes!(forgot_password))
-        .routes(routes!(reset_password))
+        .merge(per_ip(
+            state,
+            &rate_limit::FORGOT_PASSWORD_IP,
+            OpenApiRouter::new().routes(routes!(forgot_password)),
+        ))
+        .merge(per_ip(
+            state,
+            &rate_limit::RESET_PASSWORD_IP,
+            OpenApiRouter::new().routes(routes!(reset_password)),
+        ))
+}
+
+/// The client's rate-limit bucket (its IP, IPv6 per /64), as the per-IP guard sees it.
+pub(crate) fn client_subject(
+    state: &AppState,
+    headers: &HeaderMap,
+    extensions: &Extensions,
+) -> String {
+    client_ip::resolve(headers, extensions, state.config.trust_proxy)
+        .map_or_else(|| "unknown".to_owned(), client_ip::rate_limit_subject)
 }
 
 /// Applies a per-client-IP limit to every route in `router`.
@@ -62,9 +85,10 @@ fn with_session_cookie<T>(
     state: &AppState,
     status: StatusCode,
     token: &str,
+    role: Role,
     body: T,
 ) -> WithCookie<T> {
-    let cookie = session_cookie(token, state.config.app_env.secure_cookies());
+    let cookie = session_cookie(token, role, state.config.app_env.secure_cookies());
     (status, [(SET_COOKIE, cookie)], body)
 }
 
@@ -110,7 +134,7 @@ pub struct BrandSignupRequest {
         (status = 422, description = "Validation failed; see `errors`", body = Problem, content_type = "application/problem+json"),
         (status = 429, description = "Too many signups from this IP (5/hour)", body = Problem, content_type = "application/problem+json",
             headers(("Retry-After" = u64, description = "Seconds until the client may retry"))),
-        (status = 503, description = "Session store or rate limiter unavailable", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store or rate limiter unavailable, or password hashing busy (`Retry-After: 1`)", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn brand_signup(
@@ -123,7 +147,7 @@ pub async fn brand_signup(
         brand_name: body.brand_name,
     }
     .validate()?;
-    let password_hash = password::hash(brand.password).await?;
+    let password_hash = state.passwords.hash(brand.password).await?;
     let user_id = Uuid::now_v7();
     let verify = OpaqueToken::generate()?;
 
@@ -151,6 +175,7 @@ pub async fn brand_signup(
         &state,
         StatusCode::CREATED,
         &session,
+        Role::Brand,
         Json(me),
     ))
 }
@@ -184,14 +209,16 @@ pub struct SignInRequest {
         (status = 403, description = "`account_suspended` or `bad_origin`", body = Problem, content_type = "application/problem+json"),
         (status = 415, description = "Body is not `application/json`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "Email or password missing", body = Problem, content_type = "application/problem+json"),
-        (status = 429, description = "Too many attempts (10/15 min per IP, 5/15 min per email)", body = Problem, content_type = "application/problem+json",
+        (status = 429, description = "Too many attempts (10/15 min per IP, 5/15 min per email and IP, 30/15 min per email)", body = Problem, content_type = "application/problem+json",
             headers(("Retry-After" = u64, description = "Seconds until the client may retry"))),
-        (status = 503, description = "Session store or rate limiter unavailable", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store or rate limiter unavailable, or password hashing busy (`Retry-After: 1`)", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn signin(
     State(state): State<AppState>,
     SessionCookie(previous): SessionCookie,
+    headers: HeaderMap,
+    extensions: Extensions,
     Json(body): Json<SignInRequest>,
 ) -> Result<WithCookie<Json<Me>>, AppError> {
     let attempt = SignIn {
@@ -199,6 +226,15 @@ pub async fn signin(
         password: body.password,
     }
     .validate()?;
+    // Strict per email + IP, loose per email: one attacker can't lock an account out.
+    let client = client_subject(&state, &headers, &extensions);
+    state
+        .rate_limiter
+        .enforce(
+            &rate_limit::SIGNIN_EMAIL_IP,
+            &rate_limit::hashed_subject(&format!("{}|{client}", attempt.email)),
+        )
+        .await?;
     state
         .rate_limiter
         .enforce(
@@ -218,7 +254,10 @@ pub async fn signin(
         .as_ref()
         .and_then(|(account, _)| account.password_hash.clone());
     // Runs even for unknown emails (against a dummy hash), so timing reveals nothing.
-    let password_ok = password::verify(attempt.password, stored_hash).await?;
+    let password_ok = state
+        .passwords
+        .verify(attempt.password, stored_hash)
+        .await?;
     let Some((account, role)) = account.filter(|_| password_ok) else {
         tracing::info!("sign-in failed: invalid credentials");
         return Err(AppError::InvalidCredentials);
@@ -246,6 +285,7 @@ pub async fn signin(
         &state,
         StatusCode::OK,
         &session,
+        role,
         Json(me),
     ))
 }
@@ -298,6 +338,9 @@ pub struct VerifyEmailRequest {
         (status = 400, description = "`invalid_token` (expired, used or unknown) or malformed JSON", body = Problem, content_type = "application/problem+json"),
         (status = 403, description = "`bad_origin`", body = Problem, content_type = "application/problem+json"),
         (status = 415, description = "Body is not `application/json`", body = Problem, content_type = "application/problem+json"),
+        (status = 429, description = "Too many attempts from this IP (20/15 min)", body = Problem, content_type = "application/problem+json",
+            headers(("Retry-After" = u64, description = "Seconds until the client may retry"))),
+        (status = 503, description = "Rate limiter unavailable", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn verify_email(
@@ -388,7 +431,7 @@ pub struct ForgotPasswordRequest {
         (status = 403, description = "`bad_origin`", body = Problem, content_type = "application/problem+json"),
         (status = 415, description = "Body is not `application/json`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "Not a valid email address", body = Problem, content_type = "application/problem+json"),
-        (status = 429, description = "Too many requests (3/hour per email)", body = Problem, content_type = "application/problem+json",
+        (status = 429, description = "Too many requests (3/hour per email, 10/hour per IP)", body = Problem, content_type = "application/problem+json",
             headers(("Retry-After" = u64, description = "Seconds until the client may retry"))),
         (status = 503, description = "Rate limiter unavailable", body = Problem, content_type = "application/problem+json"),
     )
@@ -464,23 +507,33 @@ pub struct ResetPasswordRequest {
         (status = 403, description = "`bad_origin`", body = Problem, content_type = "application/problem+json"),
         (status = 415, description = "Body is not `application/json`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "The new password breaks the rules; see `errors`", body = Problem, content_type = "application/problem+json"),
-        (status = 503, description = "Session store unavailable (nothing changed)", body = Problem, content_type = "application/problem+json"),
+        (status = 429, description = "Too many attempts from this IP (10/15 min)", body = Problem, content_type = "application/problem+json",
+            headers(("Retry-After" = u64, description = "Seconds until the client may retry"))),
+        (status = 503, description = "Session store or rate limiter unavailable, or password hashing busy (nothing changed)", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn reset_password(
     State(state): State<AppState>,
     Json(body): Json<ResetPasswordRequest>,
 ) -> Result<StatusCode, AppError> {
-    // Cheap checks first; a weak password must not burn the token.
-    if hash_presented(&body.token).is_none() {
+    // Cheap checks first: a weak password must not burn the token, and nobody gets
+    // argon2 work (19 MiB each) without a live token.
+    let Some(token_hash) = hash_presented(&body.token) else {
         return Err(AppError::InvalidToken);
-    }
+    };
     let new_password = parse_new_password("password", &body.password)?;
-    let password_hash = password::hash(new_password).await?;
+    let stored = repo::email_tokens::find(&state.db, &token_hash, EmailTokenPurpose::Reset)
+        .await?
+        .ok_or(AppError::InvalidToken)?;
+    check_token_usable(&stored, EmailTokenPurpose::Reset)?;
+    // No transaction (and no pooled connection) is held while hashing.
+    let password_hash = state.passwords.hash(new_password).await?;
 
     let mut tx = state.db.begin().await?;
+    // Checked again under the row lock: a concurrent reset may have used it meanwhile.
     let user_id = consume_email_token(&mut tx, &body.token, EmailTokenPurpose::Reset).await?;
     repo::users::set_password(&mut *tx, user_id, &password_hash, true).await?;
+    repo::users::revoke_sessions(&mut *tx, user_id, revocation_instant()).await?;
     repo::email_tokens::discard_unused(&mut *tx, user_id, EmailTokenPurpose::Reset).await?;
     // Before the commit: if Redis is down, the password stays unchanged (503).
     state.sessions.revoke_all(user_id).await?;
@@ -515,13 +568,21 @@ async fn consume_email_token(
     let stored = repo::email_tokens::find_for_update(&mut *conn, &hash, purpose)
         .await?
         .ok_or(AppError::InvalidToken)?;
+    check_token_usable(&stored, purpose)?;
+    repo::email_tokens::mark_used(&mut *conn, stored.id).await?;
+    Ok(stored.user_id)
+}
+
+/// 400 `invalid_token` for a used or expired token.
+fn check_token_usable(
+    stored: &repo::email_tokens::StoredToken,
+    purpose: EmailTokenPurpose,
+) -> Result<(), AppError> {
     domain::token::check_usable(stored.expires_at, stored.used_at, OffsetDateTime::now_utc())
         .map_err(|reason| {
             tracing::info!(user_id = %stored.user_id, purpose = %purpose, %reason, "email token rejected");
             AppError::InvalidToken
-        })?;
-    repo::email_tokens::mark_used(&mut *conn, stored.id).await?;
-    Ok(stored.user_id)
+        })
 }
 
 fn send_token_email(

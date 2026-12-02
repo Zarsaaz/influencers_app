@@ -14,6 +14,8 @@ pub struct SessionAccount {
     pub status: String,
     pub email_verified_at: Option<OffsetDateTime>,
     pub deleted_at: Option<OffsetDateTime>,
+    /// Sessions created before this are revoked (see [`revoke_sessions`]).
+    pub sessions_valid_after: Option<OffsetDateTime>,
 }
 
 pub async fn session_account<'e>(
@@ -22,11 +24,37 @@ pub async fn session_account<'e>(
 ) -> Result<Option<SessionAccount>, sqlx::Error> {
     sqlx::query_as!(
         SessionAccount,
-        "SELECT role, status, email_verified_at, deleted_at FROM users WHERE id = $1",
+        r#"
+        SELECT role, status, email_verified_at, deleted_at, sessions_valid_after
+        FROM users
+        WHERE id = $1
+        "#,
         id,
     )
     .fetch_optional(db)
     .await
+}
+
+/// Revokes every session of the user created before `at`, in the database (the Redis
+/// session set is the fast path; this holds even if Redis lost that set). Never moves
+/// the instant backwards.
+pub async fn revoke_sessions<'e>(
+    db: impl PgExecutor<'e>,
+    id: Uuid,
+    at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        UPDATE users
+        SET sessions_valid_after = GREATEST(COALESCE(sessions_valid_after, $2), $2)
+        WHERE id = $1
+        "#,
+        id,
+        at,
+    )
+    .execute(db)
+    .await
+    .map(drop)
 }
 
 /// An account looked up by email for password sign-in or reset.

@@ -224,6 +224,13 @@ pub async fn suspend(
         return Err(AppError::Conflict(Conflict::AccountState));
     }
     repo::admin::suspend(&mut tx, user.id, reason).await?;
+    // Old sessions stay dead after an unsuspend, even if Redis lost the session set.
+    repo::users::revoke_sessions(
+        &mut *tx,
+        user.id,
+        crate::auth::session::revocation_instant(),
+    )
+    .await?;
     repo::audit::record(
         &mut *tx,
         Some(admin.id),

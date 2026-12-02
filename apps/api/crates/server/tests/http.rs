@@ -504,6 +504,27 @@ async fn responses_carry_request_id_and_security_headers(db: PgPool) {
     assert_ne!(res.header("x-request-id"), Some("x".repeat(200).as_str()));
 }
 
+/// Audit L4: deployed, the request id is always ours.
+#[sqlx::test(migrations = "../../migrations")]
+async fn deployed_apps_ignore_client_request_ids(db: PgPool) {
+    let app = common::spawn_app_with_config(
+        db,
+        common::deployed_config("production", &[("ALLOW_MOCK_PROVIDERS", "true")]),
+    )
+    .await;
+    let res = app
+        .send(
+            Request::get("/health/live")
+                .header("x-request-id", "lb-1234.abcd")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    let id = res.header("x-request-id").expect("a request id");
+    assert_ne!(id, "lb-1234.abcd");
+    assert_eq!(Uuid::parse_str(id).unwrap().get_version_num(), 7);
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn cors_allows_only_the_app_origin(db: PgPool) {
     let app = spawn_app(db).await;

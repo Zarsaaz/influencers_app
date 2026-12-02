@@ -46,13 +46,22 @@ This is the single contract for v1. The backend (`apps/api`) and the web app (`a
   - issuing a new token deletes older unused tokens of the same purpose, so only the newest link works
   - tokens are looked up by their SHA-256 digest through a unique index, so the app never compares secrets itself
 - **CSRF scope:** the origin check also wraps unknown routes, so a POST without `Origin` to a missing path returns 403 `bad_origin`, not 404.
+- **Security hardening (C9, from the security audit):**
+  - Every argon2 hash/verify (signup, sign-in incl. the dummy verify, password change, reset, owner sign-in) runs behind a per-process semaphore (`ARGON2_MAX_CONCURRENCY`, default 3) in `spawn_blocking`; waiting more than 2 s → 503 `service_unavailable` with `Retry-After: 1`. `reset-password` looks the token up before hashing, so a bogus token costs no argon2 work.
+  - `users.sessions_valid_after` is set whenever all sessions are revoked (reset, password change, suspension, create-admin reset); `AuthUser` rejects older sessions even if Redis lost the `user_sess` set.
+  - Admin sessions: 2 h idle, 12 h absolute. TOTP for admins is future work.
+  - In staging/production the client's `X-Request-Id` is ignored and a fresh id is generated.
+  - `sanitize_next` (API) and `safeNext` (web) reject dot segments, `//`, encoded `.`/`/`/`\`, backslashes and control characters.
+  - Development/test mode refuses to start when `APP_BASE_URL`'s host is not local (`localhost`, `127.0.0.1`, `::1`, `*.localhost`, `*.test`).
 - **Rate limits** (Redis, fixed window). Auth, payments and offers fail **closed**; chat fails open.
 
   | Action | Limit |
   |---|---|
-  | Sign-in | 10 / 15 min per IP and 5 / 15 min per email |
+  | Sign-in | 10 / 15 min per IP, 5 / 15 min per email + IP, 30 / 15 min per email (C9) |
   | Signup | 5 / hour per IP |
-  | Forgot password | 3 / hour per email |
+  | Forgot password | 3 / hour per email and 10 / hour per IP (C9) |
+  | Reset password | 10 / 15 min per IP (C9) |
+  | Verify email | 20 / 15 min per IP (C9) |
   | Resend verification | 3 / hour per user |
   | Password change | 5 / 15 min per user |
   | Instagram start | 30 / 10 min per IP |
@@ -261,6 +270,7 @@ Prices are in paisa. **The owner still has to confirm them.**
   - Both ledger rows from an order (`purchase`, `pass_grant`) reference `('order', order_id)`, unique per reason. Extending a pass moves `ends_at` by 30 days and clears `reminded_at`.
   - `GET /billing/orders/{id}` returns the caller's order (the web polls it after the redirect). An unknown product or method gives 422; a product the role may not buy gives 403.
   - Notifications are written for `order_paid` and `pass_expiring`.
+- **As built (C9):** `PaymentProvider::inquire(order)`: a browser return that says "paid" is credited only after JazzCash's Status Inquiry API confirms it server to server (signed request, verified response hash, no redirects, 8 s timeout; `000` paid, `124`/`157` pending, other codes failed). Transport errors leave the order pending. The `payment_reconcile` job (every 10 min) inquires about orders pending > 5 min and cancels them after 24 h. `JAZZCASH_ENDPOINT` is required in live mode; a sandbox host is refused when deployed unless `ALLOW_JAZZCASH_SANDBOX=true`; `JAZZCASH_INQUIRY_ENDPOINT` defaults to the endpoint's host + `/ApplicationAPI/API/PaymentInquiry/Inquire`. Posts that fail signature verification are stored as metadata only (no payload, a reason) and purged after 30 days. **All of the inquiry details need sandbox verification.**
 - **For every provider:**
   - Store the raw payload in `payment_events`.
   - Make paid transitions idempotent (unique `provider_txn_id`; an already-paid order is a no-op).
@@ -427,6 +437,8 @@ In-process tokio tasks. Each run is guarded by `pg_try_advisory_lock`, so multip
 - **Hourly (`payment_reminders`):** payment-late reminders for `approved` deals past `payment_due`, at most one email per deal per day.
 - **Every 6 h (`instagram_sync`):** Instagram sync for accounts last synced > 24h ago: snapshot, recompute Real-ness, refresh tokens.
 - **Daily (`pass_reminders`):** pass-expiry reminders (3 days before).
+- **Every 10 min (`payment_reconcile`, C9):** confirm or cancel pending JazzCash orders via the Status Inquiry API.
+- **Every 15 min (`traffic_rollup`) and daily (`retention`), C10:** see §17.
 
 ## 11. Emails
 
@@ -577,6 +589,7 @@ A private, read-only console for the platform owner, separate from the moderatio
 - The beacon is one Lua call (60/min per IP rate limit, `HINCRBY tr:pv:{yyyymmddHH}`, `PFADD tr:uv:{yyyymmdd}` and hourly `tr:uvh:{hour}`); it always returns 204 but keeps the CSRF origin check (403 without `Origin`). Visitor id = 128-bit hex of HMAC(`derive_key(TOKEN_ENCRYPTION_KEY, "dealpakki/visitor/"+date)`, ip|ua).
 - `traffic_rollup` runs every 15 min (not hourly): API minutes at least 5 min old go into `traffic_hourly` (upsert-add), finished page hours into `page` rows and an extra `visitors` kind, today's and yesterday's uniques into `traffic_daily`; `tr:done:*` markers make reruns idempotent. Reads merge Postgres rollups with Redis buckets not yet rolled up (`live: false` when Redis cannot be read). `retention` runs daily. Every job run is recorded in `job_runs` (lock-skipped runs are not).
 - Owner responses are cached in Redis (`tr:cache:*`, 60 s; logs 10 s) and carry an `x-cache: hit|miss` header.
+- **C9 hardening:** the beacon accepts only the app's known route patterns (an allowlist kept in sync with `apps/web/src/app` by a test) and at most 100 distinct pages per hour; owner sign-in keeps 5 / 15 min per IP, and the overall budget counts only failures (50 / hour), so successful sign-ins never lock the owner out.
 - The log layer captures WARN/ERROR into a 10k channel with `try_send`, redacts sensitive field names, takes request id/route/method from the span and batch-inserts every 2 s; the writer's own events are not captured (no recursion).
 - Dev note: with `TRUST_PROXY=false` behind the Next dev proxy, every client is `127.0.0.1`, so per-IP sign-in limits are shared locally. In production Caddy forwards to the API with `TRUST_PROXY=true`.
 

@@ -167,6 +167,7 @@ pub struct OrderWithBuyer {
     pub method: String,
     pub provider: String,
     pub status: String,
+    pub created_at: OffsetDateTime,
 }
 
 pub async fn with_buyer<'e>(
@@ -177,7 +178,7 @@ pub async fn with_buyer<'e>(
         OrderWithBuyer,
         r#"
         SELECT o.id, o.user_id, u.role, o.product, o.amount_paisa, o.method, o.provider,
-               o.status
+               o.status, o.created_at
         FROM orders o
         JOIN users u ON u.id = o.user_id
         WHERE o.id = $1
@@ -198,7 +199,7 @@ pub async fn lock(
         OrderWithBuyer,
         r#"
         SELECT o.id, o.user_id, u.role, o.product, o.amount_paisa, o.method, o.provider,
-               o.status
+               o.status, o.created_at
         FROM orders o
         JOIN users u ON u.id = o.user_id
         WHERE o.id = $1
@@ -259,6 +260,87 @@ pub async fn mark_failed(
     .execute(conn)
     .await
     .map(drop)
+}
+
+/// Pending orders created before `before`, oldest first (for `payment_reconcile`).
+pub async fn pending_before<'e>(
+    db: impl PgExecutor<'e>,
+    before: OffsetDateTime,
+    limit: i64,
+) -> Result<Vec<OrderWithBuyer>, sqlx::Error> {
+    sqlx::query_as!(
+        OrderWithBuyer,
+        r#"
+        SELECT o.id, o.user_id, u.role, o.product, o.amount_paisa, o.method, o.provider,
+               o.status, o.created_at
+        FROM orders o
+        JOIN users u ON u.id = o.user_id
+        WHERE o.status = 'pending' AND o.created_at < $1
+        ORDER BY o.created_at, o.id
+        LIMIT $2
+        "#,
+        before,
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// Cancels an order that is still pending. Returns whether it changed.
+pub async fn cancel_if_pending<'e>(
+    db: impl PgExecutor<'e>,
+    id: Uuid,
+    reason: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query!(
+        r#"
+        UPDATE orders SET status = 'cancelled', failure_reason = $2
+        WHERE id = $1 AND status = 'pending'
+        "#,
+        id,
+        reason,
+    )
+    .execute(db)
+    .await
+    .map(|result| result.rows_affected() == 1)
+}
+
+/// Records a post that failed signature verification: metadata only (provider, time
+/// and a short reason), never the unauthenticated payload. `retention` deletes these
+/// after 30 days.
+pub async fn insert_rejected_payment_event<'e>(
+    db: impl PgExecutor<'e>,
+    provider: &str,
+    reason: &str,
+) -> Result<Uuid, sqlx::Error> {
+    let id = Uuid::now_v7();
+    let reason: String = reason.chars().take(200).collect();
+    sqlx::query!(
+        r#"
+        INSERT INTO payment_events (id, provider, order_id, payload, signature_ok, reason)
+        VALUES ($1, $2, NULL, NULL, false, $3)
+        "#,
+        id,
+        provider,
+        reason,
+    )
+    .execute(db)
+    .await?;
+    Ok(id)
+}
+
+/// Deletes unsigned payment events received before `before`. Returns how many.
+pub async fn delete_unsigned_events_before<'e>(
+    db: impl PgExecutor<'e>,
+    before: OffsetDateTime,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query!(
+        "DELETE FROM payment_events WHERE NOT signature_ok AND received_at < $1",
+        before,
+    )
+    .execute(db)
+    .await
+    .map(|result| result.rows_affected())
 }
 
 /// Stores a raw provider payload (audit). `order_id` is kept only if that order exists;

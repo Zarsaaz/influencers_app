@@ -677,8 +677,15 @@ pub fn token_in(text: &str, path: &str) -> Option<String> {
 pub const JAZZCASH_MERCHANT_ID: &str = "MC12345";
 pub const JAZZCASH_SALT: &str = "test-integrity-salt";
 
-/// A test config with `PAYMENT_PROVIDER=live` and JazzCash test credentials.
+/// A test config with `PAYMENT_PROVIDER=live` and JazzCash test credentials. The
+/// Status Inquiry points at a closed port (fails fast): use [`spawn_jazzcash_app`] for
+/// tests that need JazzCash to answer.
 pub fn live_payments_config() -> Config {
+    live_payments_config_at("http://127.0.0.1:1/ApplicationAPI/API/PaymentInquiry/Inquire")
+}
+
+/// [`live_payments_config`] with the Status Inquiry at `inquiry`.
+pub fn live_payments_config_at(inquiry: &str) -> Config {
     test_config_with(
         &redis_url(),
         &[
@@ -686,8 +693,115 @@ pub fn live_payments_config() -> Config {
             ("JAZZCASH_MERCHANT_ID", JAZZCASH_MERCHANT_ID),
             ("JAZZCASH_PASSWORD", "test-password"),
             ("JAZZCASH_INTEGRITY_SALT", JAZZCASH_SALT),
+            (
+                "JAZZCASH_ENDPOINT",
+                integrations::payments::jazzcash::SANDBOX_ENDPOINT,
+            ),
+            ("JAZZCASH_INQUIRY_ENDPOINT", inquiry),
         ],
     )
+}
+
+/// What the stub Status Inquiry answers for a transaction.
+#[derive(Debug, Clone)]
+pub enum InquiryAnswer {
+    /// `000` / `000` with this amount (paisa).
+    Paid(i64),
+    /// The inquiry worked; the payment has this response code (`157` pending, `199`
+    /// declined…).
+    Payment(&'static str),
+    /// The inquiry itself fails (unknown transaction).
+    Unknown,
+    /// HTTP 500.
+    ServerError,
+    /// A paid answer (this amount) whose hash does not verify.
+    BadHash(i64),
+}
+
+/// A stub of JazzCash's Status Inquiry API (signed with [`JAZZCASH_SALT`]). Unset
+/// transactions answer [`InquiryAnswer::Unknown`].
+#[derive(Clone, Default)]
+pub struct JazzCashStub {
+    answers: Arc<std::sync::Mutex<HashMap<String, InquiryAnswer>>>,
+}
+
+impl JazzCashStub {
+    /// Sets the answer for `order_id`'s transaction.
+    pub fn answer(&self, order_id: Uuid, answer: InquiryAnswer) {
+        self.answers
+            .lock()
+            .expect("stub answers")
+            .insert(integrations::payments::jazzcash::txn_ref(order_id), answer);
+    }
+
+    /// Inquiries received so far.
+    pub async fn calls(server: &wiremock::MockServer) -> usize {
+        server.received_requests().await.map_or(0, |r| r.len())
+    }
+}
+
+impl wiremock::Respond for JazzCashStub {
+    fn respond(&self, request: &wiremock::Request) -> wiremock::ResponseTemplate {
+        let body: Value = serde_json::from_slice(&request.body).unwrap_or_default();
+        let reference = body["pp_TxnRefNo"].as_str().unwrap_or_default().to_owned();
+        let answer = self
+            .answers
+            .lock()
+            .expect("stub answers")
+            .get(&reference)
+            .cloned()
+            .unwrap_or(InquiryAnswer::Unknown);
+        let (response_code, payment_code, amount) = match &answer {
+            InquiryAnswer::ServerError => return wiremock::ResponseTemplate::new(500),
+            InquiryAnswer::Paid(amount) | InquiryAnswer::BadHash(amount) => {
+                ("000", "000", amount.to_string())
+            }
+            InquiryAnswer::Payment(code) => ("000", *code, String::new()),
+            InquiryAnswer::Unknown => ("110", "", String::new()),
+        };
+        let mut fields: Vec<(String, String)> = [
+            ("pp_ResponseCode", response_code),
+            ("pp_ResponseMessage", "stub"),
+            ("pp_PaymentResponseCode", payment_code),
+            ("pp_PaymentResponseMessage", "Stub payment message"),
+            ("pp_TxnRefNo", reference.as_str()),
+            ("pp_MerchantID", JAZZCASH_MERCHANT_ID),
+            ("pp_Amount", amount.as_str()),
+        ]
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+        let mut hash = integrations::payments::jazzcash::secure_hash(JAZZCASH_SALT, &fields);
+        if matches!(answer, InquiryAnswer::BadHash(_)) {
+            hash = integrations::payments::jazzcash::secure_hash("another-salt", &fields);
+        }
+        fields.push(("pp_SecureHash".to_owned(), hash));
+        let object: serde_json::Map<String, Value> = fields
+            .into_iter()
+            .map(|(k, v)| (k, Value::String(v)))
+            .collect();
+        wiremock::ResponseTemplate::new(200).set_body_json(Value::Object(object))
+    }
+}
+
+/// An app in live payment mode whose JazzCash Status Inquiry is a [`JazzCashStub`].
+/// Keep the returned server alive for the test.
+pub async fn spawn_jazzcash_app(db: PgPool) -> (TestApp, JazzCashStub, wiremock::MockServer) {
+    let stub = JazzCashStub::default();
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .and(wiremock::matchers::path(
+            "/ApplicationAPI/API/PaymentInquiry/Inquire",
+        ))
+        .respond_with(stub.clone())
+        .mount(&server)
+        .await;
+    let config = live_payments_config_at(&format!(
+        "{}/ApplicationAPI/API/PaymentInquiry/Inquire",
+        server.uri()
+    ));
+    let app = spawn_app_with_config(db, config).await;
+    (app, stub, server)
 }
 
 impl TestApp {

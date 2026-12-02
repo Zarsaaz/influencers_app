@@ -67,10 +67,21 @@ pub const SIGNIN_IP: RateLimitPolicy = RateLimitPolicy {
     on_backend_error: FailureMode::Closed,
 };
 
-/// `POST /api/v1/auth/signin`: 5 per 15 minutes per email address.
+/// `POST /api/v1/auth/signin`: 5 per 15 minutes per email address *and* client IP (the
+/// strict tier: guessing from one place).
+pub const SIGNIN_EMAIL_IP: RateLimitPolicy = RateLimitPolicy {
+    name: "signin_email_ip",
+    max_requests: 5,
+    window: Duration::from_mins(15),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/auth/signin`: 30 per 15 minutes per email address from anywhere (the
+/// loose tier: slows distributed guessing, but one attacker can't lock the owner of
+/// the address out with a handful of junk attempts).
 pub const SIGNIN_EMAIL: RateLimitPolicy = RateLimitPolicy {
     name: "signin_email",
-    max_requests: 5,
+    max_requests: 30,
     window: Duration::from_mins(15),
     on_backend_error: FailureMode::Closed,
 };
@@ -88,6 +99,31 @@ pub const FORGOT_PASSWORD_EMAIL: RateLimitPolicy = RateLimitPolicy {
     name: "forgot_password_email",
     max_requests: 3,
     window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/auth/forgot-password`: 10 per hour per client IP, so one address can't
+/// mail a list of accounts (and burn the SMTP sender's reputation).
+pub const FORGOT_PASSWORD_IP: RateLimitPolicy = RateLimitPolicy {
+    name: "forgot_password_ip",
+    max_requests: 10,
+    window: Duration::from_hours(1),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/auth/reset-password`: 10 per 15 minutes per client IP.
+pub const RESET_PASSWORD_IP: RateLimitPolicy = RateLimitPolicy {
+    name: "reset_password_ip",
+    max_requests: 10,
+    window: Duration::from_mins(15),
+    on_backend_error: FailureMode::Closed,
+};
+
+/// `POST /api/v1/auth/verify-email`: 20 per 15 minutes per client IP.
+pub const VERIFY_EMAIL_IP: RateLimitPolicy = RateLimitPolicy {
+    name: "verify_email_ip",
+    max_requests: 20,
+    window: Duration::from_mins(15),
     on_backend_error: FailureMode::Closed,
 };
 
@@ -211,11 +247,12 @@ pub const PLATFORM_SIGNIN_IP: RateLimitPolicy = RateLimitPolicy {
     on_backend_error: FailureMode::Closed,
 };
 
-/// `POST /api/v1/platform/signin`: 20 per hour overall (one shared bucket), so a
-/// distributed guessing attempt stays slow too.
-pub const PLATFORM_SIGNIN_GLOBAL: RateLimitPolicy = RateLimitPolicy {
-    name: "platform_signin_global",
-    max_requests: 20,
+/// `POST /api/v1/platform/signin`: 50 *failed* sign-ins per hour overall (one shared
+/// bucket), so a distributed guessing attempt stays slow too. Successful sign-ins don't
+/// count, so junk attempts from one address (5 / 15 min) can't use the budget up.
+pub const PLATFORM_SIGNIN_FAILURES: RateLimitPolicy = RateLimitPolicy {
+    name: "platform_signin_failures",
+    max_requests: 50,
     window: Duration::from_hours(1),
     on_backend_error: FailureMode::Closed,
 };
@@ -297,10 +334,63 @@ impl RateLimiter {
         })
     }
 
+    /// Reports whether `subject` is still within `policy` *without* counting a hit (for
+    /// budgets that only count some outcomes, such as failed sign-ins; count those with
+    /// [`record`](Self::record)).
+    pub async fn peek(
+        &self,
+        policy: &RateLimitPolicy,
+        subject: &str,
+    ) -> Result<Decision, RateLimitError> {
+        let key = key_for(policy, subject);
+        let mut conn = self.redis.clone();
+        let mut pipe = redis::pipe();
+        pipe.cmd("GET").arg(&key).cmd("TTL").arg(&key);
+        let (count, ttl): (Option<u64>, i64) =
+            tokio::time::timeout(self.timeout, pipe.query_async(&mut conn))
+                .await
+                .map_err(|_| RateLimitError::Timeout(self.timeout))??;
+        let count = count.unwrap_or(0);
+        let max = u64::from(policy.max_requests);
+        Ok(if count < max {
+            Decision::Allowed {
+                remaining: u32::try_from(max - count).unwrap_or(0),
+            }
+        } else {
+            Decision::Limited {
+                retry_after: Duration::from_secs(ttl.max(1).unsigned_abs()),
+            }
+        })
+    }
+
+    /// Like [`peek`](Self::peek), with the policy's failure mode applied.
+    pub async fn ensure_within(
+        &self,
+        policy: &RateLimitPolicy,
+        subject: &str,
+    ) -> Result<(), AppError> {
+        Self::decide(policy, self.peek(policy, subject).await)
+    }
+
+    /// Counts one hit for `subject` (e.g. a failed sign-in). A Redis problem is only
+    /// logged: the caller is already answering with an error of its own.
+    pub async fn record(&self, policy: &RateLimitPolicy, subject: &str) {
+        if let Err(error) = self.check(policy, subject).await {
+            tracing::warn!(policy = policy.name, %error, "could not count a rate-limited event");
+        }
+    }
+
     /// Like [`check`](Self::check), but applies the policy's failure mode and maps
     /// the outcome to an [`AppError`].
     pub async fn enforce(&self, policy: &RateLimitPolicy, subject: &str) -> Result<(), AppError> {
-        match self.check(policy, subject).await {
+        Self::decide(policy, self.check(policy, subject).await)
+    }
+
+    fn decide(
+        policy: &RateLimitPolicy,
+        result: Result<Decision, RateLimitError>,
+    ) -> Result<(), AppError> {
+        match result {
             Ok(Decision::Allowed { .. }) => Ok(()),
             Ok(Decision::Limited { retry_after }) => {
                 tracing::info!(policy = policy.name, "rate limit exceeded");
@@ -375,9 +465,13 @@ mod tests {
     fn auth_policies_fail_closed_and_have_unique_names() {
         let policies = [
             SIGNIN_IP,
+            SIGNIN_EMAIL_IP,
             SIGNIN_EMAIL,
             SIGNUP_IP,
             FORGOT_PASSWORD_EMAIL,
+            FORGOT_PASSWORD_IP,
+            RESET_PASSWORD_IP,
+            VERIFY_EMAIL_IP,
             RESEND_VERIFICATION_USER,
             PASSWORD_CHANGE_USER,
             INSTAGRAM_START_IP,
@@ -390,7 +484,7 @@ mod tests {
             APPLICATION_CREATOR,
             REPORT_USER,
             PLATFORM_SIGNIN_IP,
-            PLATFORM_SIGNIN_GLOBAL,
+            PLATFORM_SIGNIN_FAILURES,
         ];
         for policy in policies {
             assert_eq!(

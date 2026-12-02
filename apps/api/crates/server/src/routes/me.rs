@@ -23,9 +23,9 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
-use crate::auth::session::session_cookie;
+use crate::auth::session::{revocation_instant, session_cookie};
 use crate::auth::token::OpaqueToken;
-use crate::auth::{AuthUser, BrandUser, CreatorUser, password};
+use crate::auth::{AuthUser, BrandUser, CreatorUser};
 use crate::emails::{self, EmailContext};
 use crate::error::{AppError, Conflict, Forbidden, Problem};
 use crate::extract::Json;
@@ -168,7 +168,7 @@ pub struct ChangePasswordRequest {
         (status = 422, description = "Wrong current password or invalid new password; see `errors`", body = Problem, content_type = "application/problem+json"),
         (status = 429, description = "Too many attempts (5/15 min per user)", body = Problem, content_type = "application/problem+json",
             headers(("Retry-After" = u64, description = "Seconds until the client may retry"))),
-        (status = 503, description = "Session store or rate limiter unavailable (nothing changed)", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store or rate limiter unavailable, or password hashing busy (nothing changed)", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn change_password(
@@ -190,22 +190,29 @@ pub async fn change_password(
     .validate()?;
 
     let stored = repo::users::password_hash(&state.db, user.id).await?;
-    if !password::verify(change.current_password, stored).await? {
+    if !state
+        .passwords
+        .verify(change.current_password, stored)
+        .await?
+    {
         let mut errors = ValidationErrors::new();
         errors.push("current_password", "Your current password is incorrect.");
         return Err(errors.into());
     }
-    let password_hash = password::hash(change.new_password).await?;
+    let password_hash = state.passwords.hash(change.new_password).await?;
 
     let mut tx = state.db.begin().await?;
     repo::users::set_password(&mut *tx, user.id, &password_hash, false).await?;
+    // Every session from before this instant is refused, also if Redis lost the user's
+    // session set; the new session below is created after it, so it stays valid.
+    repo::users::revoke_sessions(&mut *tx, user.id, revocation_instant()).await?;
     // Before the commit: if Redis is down, the password stays unchanged (503).
     state.sessions.revoke_all(user.id).await?;
     let session = state.sessions.create(user.id, user.role).await?;
     tx.commit().await?;
     tracing::info!(user_id = %user.id, "password changed");
 
-    let cookie = session_cookie(&session, state.config.app_env.secure_cookies());
+    let cookie = session_cookie(&session, user.role, state.config.app_env.secure_cookies());
     Ok((StatusCode::NO_CONTENT, [(SET_COOKIE, cookie)]))
 }
 

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM payment_events WHERE NOT signature_ok AND received_at < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "96178f83f3683d36f05398c13e04a7e7ac0cd162fef8bf4ea0793503ae305b8b"
+}

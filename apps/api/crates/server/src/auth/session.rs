@@ -1,10 +1,15 @@
 //! Server-side sessions in Redis (SPEC §2).
 //!
 //! - The `dp_session` cookie holds a random 32-byte token (base64url).
-//! - `sess:{sha256hex(token)}` → `{user_id, role, created_at}` with a 7-day idle TTL,
-//!   refreshed on every use; sessions older than 30 days are rejected and deleted.
+//! - `sess:{sha256hex(token)}` → `{user_id, role, created_at, created_at_ms}` with an
+//!   idle TTL refreshed on every use; sessions past their absolute lifetime are
+//!   rejected and deleted. Brands and creators: 7 days idle, 30 days absolute. Admins:
+//!   2 hours idle, 12 hours absolute (the role is in the session, so one atomic script
+//!   refreshes the right TTL).
 //! - `user_sess:{user_id}` is a set of that user's session hashes, so a password
-//!   reset, password change or suspension can revoke all of them.
+//!   reset, password change or suspension can revoke all of them. The same events
+//!   also set `users.sessions_valid_after` ([`revocation_instant`]), and the session
+//!   extractor refuses older sessions, so revocation holds even if Redis loses the set.
 //!
 //! Every Redis call has a timeout. Callers treat errors as 503 (fail closed).
 
@@ -24,10 +29,45 @@ use super::token::{OpaqueToken, hash_presented};
 use crate::error::AppError;
 
 pub const SESSION_COOKIE: &str = "dp_session";
-/// A session not used for this long expires.
+/// A brand or creator session not used for this long expires.
 pub const IDLE_TTL: Duration = Duration::from_hours(7 * 24);
-/// A session never outlives this, however active.
+/// A brand or creator session never outlives this, however active.
 pub const ABSOLUTE_TTL: Duration = Duration::from_hours(30 * 24);
+/// An admin session not used for this long expires.
+pub const ADMIN_IDLE_TTL: Duration = Duration::from_hours(2);
+/// An admin session never outlives this, however active.
+pub const ADMIN_ABSOLUTE_TTL: Duration = Duration::from_hours(12);
+
+/// Idle lifetime of a session for `role`.
+pub const fn idle_ttl(role: Role) -> Duration {
+    match role {
+        Role::Admin => ADMIN_IDLE_TTL,
+        _ => IDLE_TTL,
+    }
+}
+
+/// Absolute lifetime of a session for `role`.
+pub const fn absolute_ttl(role: Role) -> Duration {
+    match role {
+        Role::Admin => ADMIN_ABSOLUTE_TTL,
+        _ => ABSOLUTE_TTL,
+    }
+}
+
+/// Now, truncated to whole milliseconds: what `users.sessions_valid_after` is set to
+/// when every session of a user is revoked. Sessions created at or after it (same
+/// millisecond included) stay valid, so a session issued right after a password change
+/// works.
+pub fn revocation_instant() -> OffsetDateTime {
+    let millis = OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000;
+    OffsetDateTime::from_unix_timestamp_nanos(millis * 1_000_000)
+        .unwrap_or_else(|_| OffsetDateTime::now_utc())
+}
+
+/// Unix milliseconds of `at` (floor).
+pub fn unix_millis(at: OffsetDateTime) -> i64 {
+    i64::try_from(at.unix_timestamp_nanos().div_euclid(1_000_000)).unwrap_or(i64::MAX)
+}
 
 const SESSION_PREFIX: &str = "sess:";
 const USER_SESSIONS_PREFIX: &str = "user_sess:";
@@ -46,6 +86,26 @@ return #hashes
     )
 });
 
+/// Refreshes a session's idle TTL (admins get theirs) and returns it, in one round
+/// trip. `nil` when the session does not exist.
+static LOAD: LazyLock<redis::Script> = LazyLock::new(|| {
+    redis::Script::new(
+        r"
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+  return false
+end
+local ttl = ARGV[1]
+local ok, data = pcall(cjson.decode, raw)
+if ok and type(data) == 'table' and data['role'] == ARGV[3] then
+  ttl = ARGV[2]
+end
+redis.call('EXPIRE', KEYS[1], ttl)
+return raw
+",
+    )
+});
+
 /// What Redis stores per session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionData {
@@ -53,13 +113,27 @@ pub struct SessionData {
     pub role: Role,
     /// Unix seconds.
     pub created_at: i64,
+    /// Unix milliseconds (sessions created before C9 only have `created_at`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
 }
 
 impl SessionData {
     /// Whether the session is past its absolute lifetime at `now` (unix seconds).
     pub fn is_expired_at(&self, now: i64) -> bool {
-        let max_age = i64::try_from(ABSOLUTE_TTL.as_secs()).unwrap_or(i64::MAX);
+        let max_age = i64::try_from(absolute_ttl(self.role).as_secs()).unwrap_or(i64::MAX);
         now.saturating_sub(self.created_at) >= max_age
+    }
+
+    /// When the session was created, in unix milliseconds.
+    pub fn created_at_millis(&self) -> i64 {
+        self.created_at_ms
+            .unwrap_or_else(|| self.created_at.saturating_mul(1000))
+    }
+
+    /// Whether the session predates `valid_after` (a revocation of all sessions).
+    pub fn is_revoked_by(&self, valid_after: OffsetDateTime) -> bool {
+        self.created_at_millis() < unix_millis(valid_after)
     }
 }
 
@@ -131,10 +205,12 @@ impl SessionStore {
     pub async fn create(&self, user_id: Uuid, role: Role) -> Result<String, SessionError> {
         let token = OpaqueToken::generate()?;
         let key = hex::encode(token.hash);
+        let now = OffsetDateTime::now_utc();
         let data = serde_json::to_string(&SessionData {
             user_id,
             role,
-            created_at: OffsetDateTime::now_utc().unix_timestamp(),
+            created_at: now.unix_timestamp(),
+            created_at_ms: Some(unix_millis(now)),
         })?;
         let mut pipe = redis::pipe();
         pipe.atomic()
@@ -142,7 +218,7 @@ impl SessionStore {
             .arg(session_key(&key))
             .arg(data)
             .arg("EX")
-            .arg(IDLE_TTL.as_secs())
+            .arg(idle_ttl(role).as_secs())
             .ignore()
             .cmd("SADD")
             .arg(user_sessions_key(user_id))
@@ -151,7 +227,7 @@ impl SessionStore {
             // The set can't outlive the newest session it lists.
             .cmd("EXPIRE")
             .arg(user_sessions_key(user_id))
-            .arg(ABSOLUTE_TTL.as_secs())
+            .arg(absolute_ttl(role).as_secs())
             .ignore();
         let mut conn = self.redis.clone();
         self.run::<()>(pipe.query_async(&mut conn)).await?;
@@ -166,10 +242,13 @@ impl SessionStore {
         };
         let key = hex::encode(hash);
         let mut conn = self.redis.clone();
-        let mut cmd = redis::cmd("GETEX");
-        cmd.arg(session_key(&key)).arg("EX").arg(IDLE_TTL.as_secs());
+        let mut invocation = LOAD.key(session_key(&key));
+        invocation
+            .arg(IDLE_TTL.as_secs())
+            .arg(ADMIN_IDLE_TTL.as_secs())
+            .arg(Role::Admin.as_str());
         let Some(raw) = self
-            .run::<Option<String>>(cmd.query_async(&mut conn))
+            .run::<Option<String>>(invocation.invoke_async(&mut conn))
             .await?
         else {
             return Ok(None);
@@ -271,9 +350,10 @@ pub fn named_cookie<'h>(headers: &'h HeaderMap, cookie: &str) -> Option<&'h str>
         .filter(|value| !value.is_empty())
 }
 
-/// `Set-Cookie` value that stores a session token.
-pub fn session_cookie(token: &str, secure: bool) -> HeaderValue {
-    cookie_header(token, ABSOLUTE_TTL.as_secs(), secure)
+/// `Set-Cookie` value that stores a session token (kept as long as a `role` session
+/// can live).
+pub fn session_cookie(token: &str, role: Role, secure: bool) -> HeaderValue {
+    cookie_header(token, absolute_ttl(role).as_secs(), secure)
 }
 
 /// `Set-Cookie` value that removes the session cookie.
@@ -320,15 +400,19 @@ mod tests {
 
     #[test]
     fn cookie_attributes() {
-        let cookie = session_cookie("tok", false);
+        let cookie = session_cookie("tok", Role::Brand, false);
         assert_eq!(
             cookie,
             "dp_session=tok; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000"
         );
-        let cookie = session_cookie("tok", true);
+        let cookie = session_cookie("tok", Role::Creator, true);
         assert_eq!(
             cookie,
             "dp_session=tok; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000"
+        );
+        assert_eq!(
+            session_cookie("tok", Role::Admin, true),
+            "dp_session=tok; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200"
         );
         assert_eq!(
             clear_session_cookie(true),
@@ -337,16 +421,27 @@ mod tests {
     }
 
     #[test]
-    fn sessions_expire_after_thirty_days() {
+    fn sessions_expire_after_thirty_days_or_twelve_hours_for_admins() {
         let data = SessionData {
             user_id: Uuid::now_v7(),
             role: Role::Brand,
             created_at: 1_000_000,
+            created_at_ms: None,
         };
         let thirty_days = 30 * 24 * 60 * 60;
         assert!(!data.is_expired_at(1_000_000));
         assert!(!data.is_expired_at(1_000_000 + thirty_days - 1));
         assert!(data.is_expired_at(1_000_000 + thirty_days));
+
+        let admin = SessionData {
+            role: Role::Admin,
+            ..data
+        };
+        let twelve_hours = 12 * 60 * 60;
+        assert!(!admin.is_expired_at(1_000_000 + twelve_hours - 1));
+        assert!(admin.is_expired_at(1_000_000 + twelve_hours));
+        assert_eq!(idle_ttl(Role::Admin), Duration::from_hours(2));
+        assert_eq!(idle_ttl(Role::Creator), Duration::from_hours(7 * 24));
     }
 
     #[test]
@@ -355,10 +450,42 @@ mod tests {
             user_id: Uuid::nil(),
             role: Role::Admin,
             created_at: 42,
+            created_at_ms: Some(42_123),
         };
         assert_eq!(
             serde_json::to_value(&data).unwrap(),
-            serde_json::json!({"user_id": Uuid::nil(), "role": "admin", "created_at": 42})
+            serde_json::json!({
+                "user_id": Uuid::nil(), "role": "admin", "created_at": 42, "created_at_ms": 42_123
+            })
         );
+        // Sessions written before C9 still load.
+        let old: SessionData = serde_json::from_value(
+            serde_json::json!({"user_id": Uuid::nil(), "role": "brand", "created_at": 42}),
+        )
+        .unwrap();
+        assert_eq!(old.created_at_ms, None);
+        assert_eq!(old.created_at_millis(), 42_000);
+    }
+
+    #[test]
+    fn revocation_compares_milliseconds() {
+        let at = revocation_instant();
+        assert_eq!(at.nanosecond() % 1_000_000, 0, "whole milliseconds");
+        let ms = unix_millis(at);
+        let session = |created_at_ms: i64| SessionData {
+            user_id: Uuid::nil(),
+            role: Role::Brand,
+            created_at: created_at_ms.div_euclid(1000),
+            created_at_ms: Some(created_at_ms),
+        };
+        assert!(session(ms - 1).is_revoked_by(at));
+        assert!(!session(ms).is_revoked_by(at), "same millisecond survives");
+        assert!(!session(ms + 1).is_revoked_by(at));
+        // Without milliseconds, a session from the same second counts as older.
+        let old = SessionData {
+            created_at_ms: None,
+            ..session(ms)
+        };
+        assert_eq!(old.is_revoked_by(at), ms % 1000 != 0);
     }
 }

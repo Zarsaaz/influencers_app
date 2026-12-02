@@ -6,8 +6,13 @@
 //!
 //! Form fields posted back: `order_id`, `amount_paisa` (as shown on the page; the API
 //! compares it with the order), `result` (`paid` or `failed`) and `signature`.
+//!
+//! [`PaymentProvider::inquire`] answers with the outcome the mock page posted for the
+//! order (kept in memory, per process), like a real provider's status API would.
 
+use std::collections::HashMap;
 use std::fmt;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use domain::Paisa;
@@ -17,20 +22,24 @@ use url::Url;
 use uuid::Uuid;
 
 use super::{
-    CallbackRequest, CheckoutAction, HttpMethod, Order, Outcome, OutcomeStatus, PaymentError,
-    PaymentProvider, ProviderName,
+    CallbackRequest, CheckoutAction, HttpMethod, Inquiry, Order, Outcome, OutcomeStatus,
+    PaymentError, PaymentProvider, ProviderName,
 };
 
 type HmacSha256 = Hmac<Sha256>;
 
 /// Failure reason recorded when the buyer presses **Fail**.
 pub const MOCK_DECLINED_REASON: &str = "Payment declined on the mock checkout page.";
+/// Outcomes kept for [`PaymentProvider::inquire`] (oldest dropped beyond this).
+const MAX_REMEMBERED: usize = 10_000;
 
 #[derive(Clone)]
 pub struct MockPaymentProvider {
     /// `{APP_BASE_URL}/api/v1/dev/payments` (the order id is appended).
     page_base: String,
     signing_key: [u8; 32],
+    /// The latest verified outcome per order (what `inquire` answers).
+    outcomes: Arc<Mutex<HashMap<Uuid, Outcome>>>,
 }
 
 impl fmt::Debug for MockPaymentProvider {
@@ -48,7 +57,26 @@ impl MockPaymentProvider {
         Self {
             page_base: page_base.as_str().trim_end_matches('/').to_owned(),
             signing_key,
+            outcomes: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    fn remember(&self, outcome: &Outcome) {
+        let mut outcomes = self.outcomes.lock().unwrap_or_else(PoisonError::into_inner);
+        // Like a real gateway: a payment that went through stays paid.
+        if outcomes
+            .get(&outcome.order_id)
+            .is_some_and(|known| known.status == OutcomeStatus::Paid)
+        {
+            return;
+        }
+        if outcomes.len() >= MAX_REMEMBERED && !outcomes.contains_key(&outcome.order_id) {
+            // UUIDv7 ids sort by time: forget the oldest order.
+            if let Some(oldest) = outcomes.keys().min().copied() {
+                outcomes.remove(&oldest);
+            }
+        }
+        outcomes.insert(outcome.order_id, outcome.clone());
     }
 
     fn mac(&self) -> HmacSha256 {
@@ -106,18 +134,20 @@ impl PaymentProvider for MockPaymentProvider {
     }
 
     async fn verify_callback(&self, request: &CallbackRequest) -> Result<Outcome, PaymentError> {
-        if let Some(field) = request.repeated_field() {
-            return Err(PaymentError::Malformed(format!("`{field}` is repeated")));
-        }
+        // The signature covers the order id: without a readable one nothing can be
+        // verified, so it counts as unsigned.
         let order_id = request
             .get("order_id")
             .and_then(|raw| Uuid::parse_str(raw.trim()).ok())
-            .ok_or_else(|| PaymentError::Malformed("missing or invalid `order_id`".into()))?;
+            .ok_or(PaymentError::InvalidSignature)?;
         let signature = request
             .get("signature")
             .ok_or(PaymentError::InvalidSignature)?;
         if !self.verify(order_id, signature) {
             return Err(PaymentError::InvalidSignature);
+        }
+        if let Some(field) = request.repeated_field() {
+            return Err(PaymentError::Malformed(format!("`{field}` is repeated")));
         }
         let amount = request
             .get("amount_paisa")
@@ -135,13 +165,25 @@ impl PaymentProvider for MockPaymentProvider {
                 ));
             }
         };
-        Ok(Outcome {
+        let outcome = Outcome {
             order_id,
             provider_txn_id: Self::txn_id(order_id),
             status,
             amount,
             raw: request.to_json(),
-        })
+        };
+        self.remember(&outcome);
+        Ok(outcome)
+    }
+
+    async fn inquire(&self, order: &Order) -> Result<Inquiry, PaymentError> {
+        let outcomes = self.outcomes.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(outcomes.get(&order.id).map_or_else(
+            || Inquiry::Pending {
+                detail: "nothing was submitted on the mock checkout page yet".to_owned(),
+            },
+            |outcome| Inquiry::Settled(outcome.clone()),
+        ))
     }
 }
 
@@ -258,6 +300,12 @@ mod tests {
                 ("result", "paid"),
                 ("signature", &"0".repeat(64)),
             ]),
+            // Without an order id there is nothing the signature could cover.
+            form(&[
+                ("amount_paisa", "1"),
+                ("result", "paid"),
+                ("signature", &sig),
+            ]),
         ] {
             assert!(matches!(
                 p.verify_callback(&bad).await,
@@ -265,11 +313,6 @@ mod tests {
             ));
         }
         for bad in [
-            form(&[
-                ("amount_paisa", "1"),
-                ("result", "paid"),
-                ("signature", &sig),
-            ]),
             form(&[("order_id", &id), ("result", "paid"), ("signature", &sig)]),
             form(&[
                 ("order_id", &id),
@@ -290,5 +333,57 @@ mod tests {
                 Err(PaymentError::Malformed(_))
             ));
         }
+    }
+
+    #[tokio::test]
+    async fn inquiries_answer_with_the_posted_outcome() {
+        let p = provider();
+        let order = order(49_900);
+        assert!(matches!(
+            p.inquire(&order).await,
+            Ok(Inquiry::Pending { .. })
+        ));
+        let id = order.id.to_string();
+        let sig = p.sign(order.id);
+        for (result, expected) in [
+            (
+                "failed",
+                OutcomeStatus::Failed {
+                    reason: MOCK_DECLINED_REASON.into(),
+                },
+            ),
+            ("paid", OutcomeStatus::Paid),
+        ] {
+            p.verify_callback(&form(&[
+                ("order_id", &id),
+                ("amount_paisa", "49900"),
+                ("result", result),
+                ("signature", &sig),
+            ]))
+            .await
+            .unwrap();
+            // A clone (as the API holds it) sees the same outcomes.
+            let Ok(Inquiry::Settled(outcome)) = p.clone().inquire(&order).await else {
+                panic!("not settled");
+            };
+            assert_eq!(outcome.status, expected);
+            assert_eq!(outcome.amount, Paisa::new(49_900));
+        }
+        // A rejected form changes nothing.
+        let _ = p
+            .verify_callback(&form(&[
+                ("order_id", &id),
+                ("amount_paisa", "1"),
+                ("result", "failed"),
+                ("signature", &"0".repeat(64)),
+            ]))
+            .await;
+        assert!(matches!(
+            p.inquire(&order).await,
+            Ok(Inquiry::Settled(Outcome {
+                status: OutcomeStatus::Paid,
+                ..
+            }))
+        ));
     }
 }

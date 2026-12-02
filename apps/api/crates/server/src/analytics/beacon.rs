@@ -3,6 +3,9 @@
 //!
 //! - The path must start with `/`, be at most 200 characters, and carry no query
 //!   string, fragment, whitespace or control characters; a trailing slash is removed.
+//! - It must then be one of the website's route patterns ([`PAGE_PATTERNS`], as the
+//!   web's `routePattern()` produces them); anything else is dropped, so the beacon
+//!   can't be used to fill Redis with made-up paths.
 //! - Bots (a short user-agent substring list, or no user agent) and prefetches
 //!   (`Purpose: prefetch`, `Sec-Purpose: prefetch`) are dropped.
 //! - Visitor id: hex(HMAC-SHA256(daily salt, ip + "|" + user agent)), truncated to 128
@@ -10,7 +13,9 @@
 //!   yyyymmdd)` (Asia/Karachi date). Raw IPs are never stored, and ids can't be linked
 //!   across days.
 //! - One Lua call per counted view does the 60/min/IP rate limit, `HINCRBY
-//!   tr:pv:{hour} {path} 1` and `PFADD` into the day and hour visitor HyperLogLogs.
+//!   tr:pv:{hour} {path} 1` and `PFADD` into the day and hour visitor HyperLogLogs. As
+//!   defense in depth, an hour bucket never grows past [`MAX_PAGES_PER_HOUR`] distinct
+//!   paths (a new path beyond that is dropped).
 
 use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
@@ -33,6 +38,62 @@ pub const BEACON_PATH: &str = "/api/v1/t";
 pub const MAX_PATH_LEN: usize = 200;
 /// Largest accepted beacon body.
 pub const MAX_BODY_BYTES: usize = 1024;
+/// Most distinct paths one hourly page-view bucket may hold.
+pub const MAX_PAGES_PER_HOUR: usize = 100;
+
+/// Every page of the website (`apps/web/src/app`, owner console excluded: it sends no
+/// beacons) as the web's `routePattern()` reports it. Keep in sync with the web app;
+/// a test checks that every web page is listed. `/privacy` and `/terms` are in SPEC §12
+/// and accepted ahead of their pages.
+pub const PAGE_PATTERNS: [&str; 42] = [
+    "/",
+    "/design",
+    "/privacy",
+    "/terms",
+    "/signin",
+    "/signup",
+    "/verify-email",
+    "/forgot-password",
+    "/reset-password",
+    "/c/[username]",
+    "/creator",
+    "/creator/onboarding",
+    "/creator/offers",
+    "/creator/deals/[id]",
+    "/creator/campaigns",
+    "/creator/campaigns/[id]",
+    "/creator/profile",
+    "/creator/billing",
+    "/creator/brands/[id]",
+    "/brand",
+    "/brand/discover",
+    "/brand/creators/[username]",
+    "/brand/offers/new",
+    "/brand/deals",
+    "/brand/deals/[id]",
+    "/brand/campaigns",
+    "/brand/campaigns/new",
+    "/brand/campaigns/[id]",
+    "/brand/campaigns/[id]/offer",
+    "/brand/billing",
+    "/brand/profile",
+    "/notifications",
+    "/settings",
+    "/admin",
+    "/admin/users",
+    "/admin/users/[id]",
+    "/admin/brands",
+    "/admin/reports",
+    "/admin/orders",
+    "/admin/deals",
+    "/admin/deals/[id]",
+    "/admin/audit",
+];
+
+/// Whether `path` (normalized) is one of the website's route patterns.
+pub fn is_known_page(path: &str) -> bool {
+    PAGE_PATTERNS.contains(&path)
+}
 
 const REDIS_TIMEOUT: Duration = Duration::from_millis(500);
 
@@ -72,7 +133,7 @@ const BOT_MARKERS: [&str; 30] = [
 ];
 
 /// Rate limit + count, atomically, in one round trip. Returns 1 when counted, 0 when
-/// over the limit.
+/// over the limit, 2 when the hour bucket is full and the path is new.
 static COUNT_VIEW: LazyLock<redis::Script> = LazyLock::new(|| {
     redis::Script::new(
         r"
@@ -82,6 +143,10 @@ if redis.call('TTL', KEYS[1]) < 0 then
 end
 if count > tonumber(ARGV[1]) then
   return 0
+end
+if redis.call('HLEN', KEYS[2]) >= tonumber(ARGV[7])
+    and redis.call('HEXISTS', KEYS[2], ARGV[3]) == 0 then
+  return 2
 end
 redis.call('HINCRBY', KEYS[2], ARGV[3], 1)
 redis.call('EXPIRE', KEYS[2], ARGV[5])
@@ -151,19 +216,21 @@ pub fn day_salt(state: &AppState, day: time::Date) -> [u8; 32] {
     )
 }
 
-/// The `path` field of a beacon body (JSON, whatever the content type says).
+/// The `path` field of a beacon body (JSON, whatever the content type says), if it is
+/// one of the website's pages.
 pub fn body_path(body: &[u8]) -> Option<String> {
     if body.len() > MAX_BODY_BYTES {
         return None;
     }
     let value: serde_json::Value = serde_json::from_slice(body).ok()?;
-    normalize_path(value.get("path")?.as_str()?)
+    normalize_path(value.get("path")?.as_str()?).filter(|path| is_known_page(path))
 }
 
 /// Why a beacon was not counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Counted,
+    /// Malformed, or not one of the website's pages (also: the hour bucket is full).
     Invalid,
     Bot,
     Prefetch,
@@ -235,10 +302,15 @@ async fn classify_and_count(
         .arg(&path)
         .arg(&visitor)
         .arg(MINUTE_KEY_TTL.as_secs())
-        .arg(DAY_KEY_TTL.as_secs());
+        .arg(DAY_KEY_TTL.as_secs())
+        .arg(MAX_PAGES_PER_HOUR);
     let mut conn = state.redis.clone();
     match tokio::time::timeout(REDIS_TIMEOUT, invocation.invoke_async::<i64>(&mut conn)).await {
         Ok(Ok(1)) => Outcome::Counted,
+        Ok(Ok(2)) => {
+            tracing::warn!("page view dropped: the hourly page bucket is full");
+            Outcome::Invalid
+        }
         Ok(Ok(_)) => Outcome::RateLimited,
         Ok(Err(error)) => {
             tracing::debug!(%error, "page view not counted: redis error");
@@ -279,6 +351,20 @@ mod tests {
     #[test]
     fn bodies() {
         assert_eq!(body_path(br#"{"path":"/brand/"}"#), Some("/brand".into()));
+        assert_eq!(
+            body_path(br#"{"path":"/brand/campaigns/[id]/offer"}"#),
+            Some("/brand/campaigns/[id]/offer".into())
+        );
+        // Well-formed, but not a page of the website (audit H2).
+        for unknown in [
+            r#"{"path":"/brand/deals/0193"}"#,
+            r#"{"path":"/c/ayesha.eats"}"#,
+            r#"{"path":"/owner"}"#,
+            r#"{"path":"/wp-admin"}"#,
+            r#"{"path":"/brand/deals/[id]/x"}"#,
+        ] {
+            assert_eq!(body_path(unknown.as_bytes()), None, "{unknown}");
+        }
         assert_eq!(body_path(br#"{"path":5}"#), None);
         assert_eq!(body_path(b"/brand"), None);
         assert_eq!(body_path(br#"{"other":"/"}"#), None);
@@ -317,5 +403,59 @@ mod tests {
         assert_ne!(a, visitor_id(&[2; 32], "203.0.113.7", "UA"));
         assert_ne!(a, visitor_id(&[1; 32], "203.0.113.8", "UA"));
         assert_ne!(a, visitor_id(&[1; 32], "203.0.113.7", "UA2"));
+    }
+
+    #[test]
+    fn page_patterns_are_unique_and_normalized() {
+        let mut patterns = PAGE_PATTERNS.to_vec();
+        patterns.sort_unstable();
+        patterns.dedup();
+        assert_eq!(patterns.len(), PAGE_PATTERNS.len());
+        assert!(PAGE_PATTERNS.len() < MAX_PAGES_PER_HOUR);
+        for pattern in PAGE_PATTERNS {
+            assert_eq!(normalize_path(pattern).as_deref(), Some(pattern));
+        }
+    }
+
+    /// Every page under `apps/web/src/app` (route groups stripped, owner console
+    /// excluded) must be accepted, or its views would be dropped. Skipped when the web
+    /// app is not next to the API (e.g. an API-only checkout).
+    #[test]
+    fn every_web_page_is_accepted() {
+        fn pages(dir: &std::path::Path, route: &str, found: &mut Vec<String>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let path = entry.path();
+                if path.is_dir() {
+                    let child = if name.starts_with('(') && name.ends_with(')') {
+                        route.to_owned()
+                    } else {
+                        format!("{route}/{name}")
+                    };
+                    pages(&path, &child, found);
+                } else if name == "page.tsx" {
+                    found.push(if route.is_empty() {
+                        "/".to_owned()
+                    } else {
+                        route.to_owned()
+                    });
+                }
+            }
+        }
+        let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../web/src/app");
+        if !app.is_dir() {
+            return;
+        }
+        let mut found = Vec::new();
+        pages(&app, "", &mut found);
+        assert!(found.len() > 30, "{found:?}");
+        let missing: Vec<&String> = found
+            .iter()
+            .filter(|page| !page.starts_with("/owner") && !is_known_page(page))
+            .collect();
+        assert!(missing.is_empty(), "add to PAGE_PATTERNS: {missing:?}");
     }
 }

@@ -21,6 +21,7 @@ use tokio_util::task::TaskTracker;
 use crate::analytics::Analytics;
 use crate::auth::SessionStore;
 use crate::auth::oauth_state::OAuthStateStore;
+use crate::auth::password::PasswordHasher;
 use crate::config::{Config, DatabaseConfig, ProviderMode};
 use crate::crypto::{self, TokenCipher};
 use crate::platform::session::OwnerSessionStore;
@@ -37,6 +38,8 @@ pub struct AppStateInner {
     pub rate_limiter: RateLimiter,
     /// Server-side sessions (Redis). Lookups fail closed.
     pub sessions: SessionStore,
+    /// argon2 hashing with a bounded number of concurrent hashes (503 when saturated).
+    pub passwords: PasswordHasher,
     /// Single-use Instagram OAuth `state` values (Redis).
     pub oauth_states: OAuthStateStore,
     /// The platform owner's console sessions (Redis, separate from user sessions).
@@ -91,6 +94,10 @@ impl AppState {
         Self(Arc::new(AppStateInner {
             rate_limiter: RateLimiter::new(redis.clone()),
             sessions: SessionStore::new(redis.clone()),
+            passwords: PasswordHasher::new(
+                config.argon2_max_concurrency,
+                config.argon2_acquire_timeout,
+            ),
             oauth_states: OAuthStateStore::new(redis.clone()),
             owner_sessions: OwnerSessionStore::new(redis.clone()),
             analytics: Arc::new(Analytics::new(config.console_key_prefix.clone())),
@@ -270,6 +277,19 @@ impl PaymentProviders {
     pub fn jazzcash(&self) -> Option<&Arc<dyn PaymentProvider>> {
         self.jazzcash.as_ref()
     }
+
+    /// The configured provider that handled orders with `orders.provider = name`, if it
+    /// is still configured (mock orders have none in live mode, and vice versa).
+    pub fn by_name(&self, name: &str) -> Option<Arc<dyn PaymentProvider>> {
+        match name {
+            "mock" => self
+                .mock
+                .clone()
+                .map(|mock| mock as Arc<dyn PaymentProvider>),
+            "jazzcash" => self.jazzcash.clone(),
+            _ => None,
+        }
+    }
 }
 
 /// The mock checkout as configured: pages under `{APP_BASE_URL}/api/v1/dev/payments/`,
@@ -298,25 +318,27 @@ fn build_payments(config: &Config) -> anyhow::Result<PaymentProviders> {
                      JAZZCASH_INTEGRITY_SALT"
                 );
             };
+            // Config validation refuses the sandbox when deployed unless explicitly allowed.
             if config.app_env.is_deployed()
-                && settings
-                    .endpoint
-                    .host_str()
-                    .is_some_and(|host| host.contains("sandbox"))
+                && crate::config::is_jazzcash_sandbox(&settings.endpoint)
             {
-                tracing::warn!("JAZZCASH_ENDPOINT points at the JazzCash sandbox");
+                tracing::warn!(
+                    "JAZZCASH_ENDPOINT points at the JazzCash sandbox (ALLOW_JAZZCASH_SANDBOX=true)"
+                );
             }
             let return_url = url::Url::parse(&config.app_url(jazzcash::RETURN_PATH))
                 .context("APP_BASE_URL does not form a valid JazzCash return URL")?;
-            Ok(PaymentProviders::live(Arc::new(JazzCashProvider::new(
-                JazzCashConfig {
-                    merchant_id: settings.merchant_id,
-                    password: settings.password,
-                    integrity_salt: settings.integrity_salt,
-                    endpoint: settings.endpoint,
-                    return_url,
-                },
-            ))))
+            let provider = JazzCashProvider::new(JazzCashConfig {
+                merchant_id: settings.merchant_id,
+                password: settings.password,
+                integrity_salt: settings.integrity_salt,
+                endpoint: settings.endpoint,
+                inquiry_endpoint: settings.inquiry_endpoint,
+                inquiry_timeout: jazzcash::INQUIRY_TIMEOUT,
+                return_url,
+            })
+            .context("could not build the JazzCash client")?;
+            Ok(PaymentProviders::live(Arc::new(provider)))
         }
     }
 }

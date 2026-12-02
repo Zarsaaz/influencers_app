@@ -5,7 +5,8 @@
 //! - `POST signin` checks the email hash in constant time and the password with argon2
 //!   (a dummy verify when the email is wrong), answers the same 401
 //!   `invalid_credentials` for any mismatch, is rate limited 5 / 15 min per IP and
-//!   20 / hour overall (fail closed), and writes `platform.signin` /
+//!   50 *failed* attempts / hour overall (fail closed; successful sign-ins don't use
+//!   the shared budget), and writes `platform.signin` /
 //!   `platform.signin_failed` to `audit_log` (no email in it).
 //! - Every other route except `signout` needs the `dp_owner` session ([`OwnerSession`]);
 //!   a user's `dp_session` never counts. Responses are `Cache-Control: no-store` (the
@@ -36,7 +37,6 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
-use crate::auth::password;
 use crate::client_ip;
 use crate::config::platform_email_hash;
 use crate::error::{AppError, Problem};
@@ -150,9 +150,9 @@ pub struct PlatformSignInRequest {
         (status = 404, description = "The console is not enabled", body = Problem, content_type = "application/problem+json"),
         (status = 415, description = "Body is not `application/json`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`invalid_body`", body = Problem, content_type = "application/problem+json"),
-        (status = 429, description = "Too many attempts (5 / 15 min per IP, 20 / hour overall)", body = Problem, content_type = "application/problem+json",
+        (status = 429, description = "Too many attempts (5 / 15 min per IP, 50 failed / hour overall)", body = Problem, content_type = "application/problem+json",
             headers(("Retry-After" = u64, description = "Seconds until the client may retry"))),
-        (status = 503, description = "Session store or rate limiter unavailable", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Session store or rate limiter unavailable, or password hashing busy (`Retry-After: 1`)", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn signin(
@@ -174,21 +174,26 @@ pub async fn signin(
         .platform_admin
         .clone()
         .ok_or(AppError::NotFound)?;
-    // One budget for the whole console (per-IP limits are applied before this).
+    // One budget of *failures* for the whole console (per-IP limits are applied before
+    // this): checked here, counted below only when the attempt fails.
+    let budget = state.config.console_key_prefix.as_str();
     state
         .rate_limiter
-        .enforce(
-            &rate_limit::PLATFORM_SIGNIN_GLOBAL,
-            &state.config.console_key_prefix,
-        )
+        .ensure_within(&rate_limit::PLATFORM_SIGNIN_FAILURES, budget)
         .await?;
 
     let email_ok = bool::from(platform_email_hash(&body.email).ct_eq(&owner.email_hash));
     let stored = (email_ok && body.password.len() <= 1024)
         .then(|| owner.password_hash.expose_secret().to_owned());
     // Wrong email: a dummy verify, so timing doesn't tell which part was wrong.
-    let password_ok = password::verify(body.password, stored).await?;
+    let password_ok = state.passwords.verify(body.password, stored).await?;
     let ok = email_ok && password_ok;
+    if !ok {
+        state
+            .rate_limiter
+            .record(&rate_limit::PLATFORM_SIGNIN_FAILURES, budget)
+            .await;
+    }
 
     let ip = client_ip::resolve(&headers, &extensions, state.config.trust_proxy)
         .map(client_ip::rate_limit_subject);

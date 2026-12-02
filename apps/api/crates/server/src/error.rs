@@ -302,6 +302,11 @@ pub enum AppError {
     },
     #[error("dependency unavailable: {0}")]
     Unavailable(&'static str),
+    /// Too much work in flight right now (e.g. every password-hashing slot is taken):
+    /// 503 `service_unavailable` with `Retry-After: 1`. Expected under load, so it is
+    /// logged as a warning where it happens, not as a failure.
+    #[error("busy: {0}")]
+    Busy(&'static str),
     /// The chosen payment method has no provider yet (503 `provider_unavailable`).
     #[error("payment provider unavailable")]
     ProviderUnavailable,
@@ -333,9 +338,10 @@ impl AppError {
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::RateLimited { .. } | Self::QuotaExceeded { .. } => StatusCode::TOO_MANY_REQUESTS,
-            Self::Unavailable(_) | Self::ProviderUnavailable | Self::InstagramUnavailable(_) => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
+            Self::Unavailable(_)
+            | Self::Busy(_)
+            | Self::ProviderUnavailable
+            | Self::InstagramUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -428,18 +434,22 @@ impl IntoResponse for AppError {
         if status.is_server_error()
             && !matches!(
                 self,
-                Self::ProviderUnavailable | Self::InstagramUnavailable(_)
+                Self::ProviderUnavailable | Self::InstagramUnavailable(_) | Self::Busy(_)
             )
         {
             // Logged inside the request span, so the entry carries the request id.
             tracing::error!(error = %self, error.debug = ?self, "request failed");
         }
         let mut response = self.to_problem().into_response();
-        if let Self::RateLimited { retry_after_secs } = self {
-            response.headers_mut().insert(
-                header::RETRY_AFTER,
-                HeaderValue::from(retry_after_secs.max(1)),
-            );
+        let retry_after = match self {
+            Self::RateLimited { retry_after_secs } => Some(retry_after_secs.max(1)),
+            Self::Busy(_) => Some(1),
+            _ => None,
+        };
+        if let Some(secs) = retry_after {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(secs));
         }
         response
     }
@@ -638,5 +648,14 @@ mod tests {
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(headers[header::RETRY_AFTER], "42");
         assert_eq!(body["code"], "rate_limited");
+    }
+
+    #[tokio::test]
+    async fn busy_is_a_503_with_retry_after() {
+        let (status, headers, body) = render(AppError::Busy("password hashing")).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(headers[header::RETRY_AFTER], "1");
+        assert_eq!(body["code"], "service_unavailable");
+        assert!(!body.to_string().contains("password"), "no internals");
     }
 }

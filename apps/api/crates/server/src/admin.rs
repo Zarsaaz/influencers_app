@@ -1,8 +1,9 @@
 //! `server create-admin --email <e> --password <p>`: creates an admin account, or resets
 //! an existing admin's password (SPEC §1, §13). There is no public admin signup.
 //!
-//! A reset signs the admin out everywhere: [`create_admin_and_revoke`] checks that the
-//! session store answers first, then revokes every session of the reset account.
+//! A reset signs the admin out everywhere: it sets `users.sessions_valid_after`, and
+//! [`create_admin_and_revoke`] checks that the session store answers first, then
+//! revokes every session of the reset account in Redis too.
 
 use std::fmt;
 
@@ -12,6 +13,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::auth::session::revocation_instant;
 use crate::auth::{SessionStore, password};
 use crate::repo;
 
@@ -86,6 +88,9 @@ pub async fn create_admin(
     let outcome = match repo::users::find_by_email_for_update(&mut *tx, email.as_str()).await? {
         Some((id, role)) if role == Role::Admin.as_str() => {
             repo::users::reset_admin(&mut *tx, id, &password_hash).await?;
+            // A reset replaces a possibly leaked password: every older session is
+            // refused, also if Redis lost the session set.
+            repo::users::revoke_sessions(&mut *tx, id, revocation_instant()).await?;
             CreateAdminOutcome::Updated(id)
         }
         Some((_, role)) => {

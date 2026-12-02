@@ -19,7 +19,7 @@ pub use mail::{
     InMemoryMailer, MailError, Mailer, OutgoingEmail, SmtpMailer, SmtpSecurity, SmtpSettings,
 };
 pub use payments::{
-    CallbackRequest, CheckoutAction, HttpMethod, JazzCashConfig, JazzCashProvider,
+    CallbackRequest, CheckoutAction, HttpMethod, Inquiry, JazzCashConfig, JazzCashProvider,
     MockPaymentProvider, Order, Outcome, OutcomeStatus, PaymentError, PaymentProvider,
     ProviderName, UnavailablePaymentProvider,
 };

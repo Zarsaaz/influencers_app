@@ -174,6 +174,8 @@ async fn wrong_email_and_wrong_password_look_the_same(db: PgPool) {
         .assert_problem(StatusCode::BAD_REQUEST, "invalid_json");
 }
 
+/// Audit M5: the shared budget counts failures only, so junk from one address can't lock
+/// the owner out; failures from many addresses still hit the cap.
 #[sqlx::test(migrations = "../../migrations")]
 async fn sign_in_is_rate_limited_per_ip_and_overall(db: PgPool) {
     let mut app = spawn_owner_app(db).await;
@@ -186,17 +188,50 @@ async fn sign_in_is_rate_limited_per_ip_and_overall(db: PgPool) {
     limited.assert_problem(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
     assert!(limited.header("retry-after").is_some());
 
-    // 20 attempts per hour overall, whatever the IP (5 used above).
-    for _ in 0..15 {
+    // That address is blocked; the owner, elsewhere, signs in (again and again).
+    let failures_key = server::rate_limit::key_for(
+        &server::rate_limit::PLATFORM_SIGNIN_FAILURES,
+        &app.state.config.console_key_prefix,
+    );
+    let mut get_failures = redis::cmd("GET");
+    get_failures.arg(&failures_key);
+    assert_eq!(
+        redis_query::<Option<u64>>(&app, &get_failures).await,
+        Some(5)
+    );
+    for _ in 0..3 {
         app.client_ip = other_ip();
-        app.owner_signin(OWNER_EMAIL, "nope-nope-nope")
-            .await
-            .assert_problem(StatusCode::UNAUTHORIZED, "invalid_credentials");
+        ok(&app.owner_signin(OWNER_EMAIL, OWNER_PASSWORD).await);
     }
+    assert_eq!(
+        redis_query::<Option<u64>>(&app, &get_failures).await,
+        Some(5),
+        "successes are free"
+    );
+
+    // 50 failures per hour overall, whatever the IP.
+    let _: () = redis_query(
+        &app,
+        redis::cmd("SET")
+            .arg(&failures_key)
+            .arg(49)
+            .arg("EX")
+            .arg(3600),
+    )
+    .await;
     app.client_ip = other_ip();
-    app.owner_signin(OWNER_EMAIL, OWNER_PASSWORD)
+    app.owner_signin("someone@demo.pk", OWNER_PASSWORD)
         .await
-        .assert_problem(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+        .assert_problem(StatusCode::UNAUTHORIZED, "invalid_credentials");
+    assert_eq!(
+        redis_query::<Option<u64>>(&app, &get_failures).await,
+        Some(50)
+    );
+    app.client_ip = other_ip();
+    let capped = app.owner_signin(OWNER_EMAIL, OWNER_PASSWORD).await;
+    capped.assert_problem(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+    let retry_after: u64 = capped.header("retry-after").unwrap().parse().unwrap();
+    assert!((1..=3600).contains(&retry_after), "{retry_after}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -464,6 +499,52 @@ async fn the_beacon_drops_bad_paths_bots_and_prefetches(db: PgPool) {
         )
         .await;
     res.assert_problem(StatusCode::FORBIDDEN, "bad_origin");
+}
+
+/// Audit H2: only the website's route patterns are counted, and an hour bucket never
+/// grows past 100 distinct paths.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_beacon_only_counts_known_pages(db: PgPool) {
+    let app = spawn_app(db).await;
+    for path in [
+        "/brand/deals/0193f1c2",
+        "/c/ayesha.eats",
+        "/wp-login.php",
+        "/owner",
+        "/brand/deals/[id]/../../x",
+    ] {
+        let body = json!({"path": path}).to_string();
+        assert_eq!(
+            beacon(&app, "text/plain", &body, Some(BROWSER)).await,
+            StatusCode::NO_CONTENT,
+            "{path}"
+        );
+    }
+    assert!(page_views(&app).await.is_empty());
+    let stats = &app.state.analytics.beacon;
+    let load = |c: &std::sync::atomic::AtomicU64| c.load(std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(load(&stats.invalid), 5);
+
+    // A full bucket takes no new path, but keeps counting the ones it has.
+    let hour = OffsetDateTime::now_utc().unix_timestamp().div_euclid(3600);
+    let key = app.state.analytics.keys().page_hour(hour);
+    let mut fill = redis::cmd("HSET");
+    fill.arg(&key);
+    for i in 0..99 {
+        fill.arg(format!("/seeded/{i}")).arg(1);
+    }
+    fill.arg("/brand").arg(1);
+    let _: i64 = redis_query(&app, &fill).await;
+    for path in ["/brand", "/creator"] {
+        let body = json!({"path": path}).to_string();
+        beacon(&app, "text/plain", &body, Some(BROWSER)).await;
+    }
+    let views = page_views(&app).await;
+    assert_eq!(views.len(), 100);
+    assert_eq!(views.get("/brand"), Some(&2));
+    assert_eq!(views.get("/creator"), None);
+    assert_eq!(load(&stats.invalid), 6);
+    assert_eq!(load(&stats.accepted), 1);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -741,11 +822,35 @@ async fn retention_deletes_old_rows(db: PgPool) {
             .await
             .unwrap();
     }
+    // Unsigned payment posts (metadata only) go after 30 days; signed ones stay.
+    for (days, signed) in [(31, false), (2, false), (31, true)] {
+        sqlx::query(
+            "INSERT INTO payment_events (id, provider, payload, signature_ok, reason, received_at) \
+             VALUES ($1, 'jazzcash', CASE WHEN $3 THEN '{}'::jsonb END, $3, \
+                     CASE WHEN NOT $3 THEN 'invalid signature' END, now() - make_interval(days => $2))",
+        )
+        .bind(Uuid::now_v7())
+        .bind(days)
+        .bind(signed)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    }
     let report = jobs::run(&app.state, Job::Retention).await.unwrap();
     assert!(report.ran);
-    assert_eq!(report.processed, 3, "{report:?}");
+    assert_eq!(report.processed, 4, "{report:?}");
     assert_eq!(app.count("SELECT count(*) FROM app_logs").await, 1);
     assert_eq!(app.count("SELECT count(*) FROM traffic_hourly").await, 1);
+    assert_eq!(
+        app.count("SELECT count(*) FROM payment_events WHERE NOT signature_ok")
+            .await,
+        1
+    );
+    assert_eq!(
+        app.count("SELECT count(*) FROM payment_events WHERE signature_ok")
+            .await,
+        1
+    );
     // The retention run itself was recorded.
     assert_eq!(
         app.count("SELECT count(*) FROM job_runs WHERE job = 'expire_offers'")

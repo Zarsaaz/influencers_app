@@ -194,7 +194,10 @@ pub async fn callback(
             found(
                 &state,
                 &path,
-                vec![session_cookie(&session, secure), clear_state_cookie(secure)],
+                vec![
+                    session_cookie(&session, Role::Creator, secure),
+                    clear_state_cookie(secure),
+                ],
             )
         }
         Err(error) => signin_error(&state, error),

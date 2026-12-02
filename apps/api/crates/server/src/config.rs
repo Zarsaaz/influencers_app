@@ -143,8 +143,11 @@ pub struct JazzCashSettings {
     pub merchant_id: String,
     pub password: SecretString,
     pub integrity_salt: SecretString,
-    /// Page Redirection form URL. Default: the sandbox.
+    /// Page Redirection form URL (required in live mode; no silent sandbox default).
     pub endpoint: Url,
+    /// Status Inquiry API URL. Default: `/ApplicationAPI/API/PaymentInquiry/Inquire` on
+    /// [`Self::endpoint`]'s host.
+    pub inquiry_endpoint: Url,
 }
 
 #[derive(Debug, Clone)]
@@ -184,6 +187,11 @@ pub const CONSOLE_KEY_PREFIX: &str = "tr";
 pub const INSTAGRAM_CALLBACK_PATH: &str = "/api/v1/auth/instagram/callback";
 /// Default `INSTAGRAM_GRAPH_VERSION`.
 pub const DEFAULT_GRAPH_VERSION: &str = "v23.0";
+/// Path of JazzCash's Status Inquiry API on the `JAZZCASH_ENDPOINT` host (the default
+/// `JAZZCASH_INQUIRY_ENDPOINT`). **Needs sandbox verification.**
+pub const JAZZCASH_INQUIRY_PATH: &str = "/ApplicationAPI/API/PaymentInquiry/Inquire";
+/// Largest `ARGON2_MAX_CONCURRENCY` (each slot can hold ~19 MiB).
+pub const MAX_ARGON2_CONCURRENCY: usize = 64;
 
 /// Fully validated application configuration.
 #[derive(Debug)]
@@ -211,6 +219,11 @@ pub struct Config {
     /// `PLATFORM_ADMIN_EMAIL_HASH` + `PLATFORM_ADMIN_PASSWORD_HASH`: the owner console is
     /// enabled only when both are set (`None`: every `/api/v1/platform/*` route is 404).
     pub platform_admin: Option<PlatformAdminConfig>,
+    /// `ARGON2_MAX_CONCURRENCY` (default 3): password hashes/verifies running at once.
+    pub argon2_max_concurrency: usize,
+    /// How long a request waits for a hashing slot before 503. Not read from the
+    /// environment (default [`crate::auth::password::ACQUIRE_TIMEOUT`]); tests shorten it.
+    pub argon2_acquire_timeout: Duration,
     /// Prefix of the owner console's Redis keys: traffic counters (`tr:api:…`), rollup
     /// markers, cached dashboard responses and the global console sign-in budget. Not
     /// read from the environment (default [`CONSOLE_KEY_PREFIX`]); tests give every app
@@ -261,6 +274,21 @@ impl Config {
         let app_base_url = env
             .required("APP_BASE_URL")
             .and_then(|raw| env.base_url(&raw, app_env));
+        // Development and test turn on the dev tools (mock payments, job triggers, the
+        // mock Instagram login): a server that forgot APP_ENV must not run like that.
+        if let Some(url) = &app_base_url
+            && !app_env.is_deployed()
+            && !url.host_str().is_some_and(is_local_dev_host)
+        {
+            env.error(
+                "APP_BASE_URL",
+                format!(
+                    "must point at this machine (localhost, 127.0.0.1, ::1, *.localhost or \
+                     *.test) when APP_ENV is {app_env}: it enables the dev tools. Set \
+                     APP_ENV=production (or staging) on a server"
+                ),
+            );
+        }
         let bind_addr = env.parse_or("API_BIND_ADDR", SocketAddr::from(([0, 0, 0, 0], 8080)));
 
         let database_url = env.required_secret("DATABASE_URL");
@@ -297,11 +325,23 @@ impl Config {
         });
 
         let instagram = env.instagram(app_env, app_base_url.as_ref());
-        let payments = env.payments();
+        let payments = env.payments(app_env);
         let token_encryption_key = env.token_key(app_env);
         let trust_proxy = env.bool_or("TRUST_PROXY", false);
         let allow_mock_providers = env.bool_or("ALLOW_MOCK_PROVIDERS", false);
         let platform_admin = env.platform_admin(app_env).ok();
+        let argon2_max_concurrency = env.parse_or(
+            "ARGON2_MAX_CONCURRENCY",
+            crate::auth::password::DEFAULT_MAX_CONCURRENCY,
+        );
+        if let Some(n) = argon2_max_concurrency
+            && !(1..=MAX_ARGON2_CONCURRENCY).contains(&n)
+        {
+            env.error(
+                "ARGON2_MAX_CONCURRENCY",
+                format!("must be between 1 and {MAX_ARGON2_CONCURRENCY}"),
+            );
+        }
 
         match (
             app_base_url,
@@ -318,6 +358,7 @@ impl Config {
             trust_proxy,
             allow_mock_providers,
             platform_admin,
+            argon2_max_concurrency,
         ) {
             (
                 Some(app_base_url),
@@ -334,6 +375,7 @@ impl Config {
                 Some(trust_proxy),
                 Some(allow_mock_providers),
                 Some(platform_admin),
+                Some(argon2_max_concurrency),
             ) if env.errors.is_empty() => Ok(Self {
                 app_env,
                 app_base_url,
@@ -354,6 +396,8 @@ impl Config {
                 request_timeout: Duration::from_secs(15),
                 body_limit_bytes: 64 * 1024,
                 platform_admin,
+                argon2_max_concurrency,
+                argon2_acquire_timeout: crate::auth::password::ACQUIRE_TIMEOUT,
                 console_key_prefix: CONSOLE_KEY_PREFIX.to_owned(),
             }),
             _ => Err(ConfigError(env.errors)),
@@ -583,8 +627,9 @@ impl Reader<'_> {
         })
     }
 
-    fn payments(&mut self) -> Option<PaymentsConfig> {
+    fn payments(&mut self, app_env: AppEnv) -> Option<PaymentsConfig> {
         let provider = self.parse_or("PAYMENT_PROVIDER", ProviderMode::Mock)?;
+        let allow_sandbox = self.bool_or("ALLOW_JAZZCASH_SANDBOX", false);
         if provider == ProviderMode::Mock {
             return Some(PaymentsConfig {
                 provider,
@@ -596,8 +641,19 @@ impl Reader<'_> {
         let integrity_salt = self
             .optional("JAZZCASH_INTEGRITY_SALT")
             .map(SecretString::from);
+        // Live mode never falls back to the sandbox silently.
         let endpoint = match self.optional("JAZZCASH_ENDPOINT") {
-            None => Url::parse(integrations::payments::jazzcash::SANDBOX_ENDPOINT).ok(),
+            None => {
+                self.error(
+                    "JAZZCASH_ENDPOINT",
+                    format!(
+                        "is required when PAYMENT_PROVIDER=live (the Page Redirection form URL; \
+                         sandbox: {})",
+                        integrations::payments::jazzcash::SANDBOX_ENDPOINT
+                    ),
+                );
+                None
+            }
             Some(raw) => match Url::parse(&raw) {
                 Ok(url) if url.scheme() == "https" && url.host().is_some() => Some(url),
                 _ => {
@@ -606,6 +662,49 @@ impl Reader<'_> {
                 }
             },
         };
+        let inquiry_endpoint = match self.optional("JAZZCASH_INQUIRY_ENDPOINT") {
+            None => endpoint.as_ref().and_then(|form| {
+                Url::parse(&format!(
+                    "{}{JAZZCASH_INQUIRY_PATH}",
+                    form.origin().ascii_serialization()
+                ))
+                .ok()
+            }),
+            Some(raw) => match Url::parse(&raw) {
+                // Plain http only for a local stub outside staging/production.
+                Ok(url)
+                    if url.host().is_some()
+                        && (url.scheme() == "https"
+                            || (url.scheme() == "http"
+                                && !app_env.is_deployed()
+                                && url.host_str().is_some_and(is_loopback_host))) =>
+                {
+                    Some(url)
+                }
+                _ => {
+                    self.error("JAZZCASH_INQUIRY_ENDPOINT", "must be an absolute https URL");
+                    None
+                }
+            },
+        };
+        // Sandbox wallets "pay" with test money: never credit real Sparks for them by
+        // accident.
+        if app_env.is_deployed() && allow_sandbox == Some(false) {
+            for (key, url) in [
+                ("JAZZCASH_ENDPOINT", &endpoint),
+                ("JAZZCASH_INQUIRY_ENDPOINT", &inquiry_endpoint),
+            ] {
+                if url.as_ref().is_some_and(is_jazzcash_sandbox) {
+                    self.error(
+                        key,
+                        format!(
+                            "points at the JazzCash sandbox in {app_env}; use the live \
+                             endpoint, or set ALLOW_JAZZCASH_SANDBOX=true for a test deployment"
+                        ),
+                    );
+                }
+            }
+        }
         for (key, missing) in [
             ("JAZZCASH_MERCHANT_ID", merchant_id.is_none()),
             ("JAZZCASH_PASSWORD", password.is_none()),
@@ -615,6 +714,7 @@ impl Reader<'_> {
                 self.error(key, "is required when PAYMENT_PROVIDER=live");
             }
         }
+        allow_sandbox?;
         Some(PaymentsConfig {
             provider,
             jazzcash: Some(JazzCashSettings {
@@ -622,6 +722,7 @@ impl Reader<'_> {
                 password: password?,
                 integrity_salt: integrity_salt?,
                 endpoint: endpoint?,
+                inquiry_endpoint: inquiry_endpoint?,
             }),
         })
     }
@@ -749,6 +850,22 @@ fn is_loopback_host(host: &str) -> bool {
             .is_ok_and(|ip| ip.is_loopback())
 }
 
+/// A host where development and test may run: loopback, `*.localhost` or `*.test`
+/// (reserved names that never resolve on the public internet).
+fn is_local_dev_host(host: &str) -> bool {
+    let lower = host.to_ascii_lowercase();
+    is_loopback_host(&lower)
+        || [".localhost", ".test"]
+            .iter()
+            .any(|suffix| lower.ends_with(suffix))
+}
+
+/// Whether `url` is one of JazzCash's sandbox hosts (`sandbox.jazzcash.com.pk`).
+pub fn is_jazzcash_sandbox(url: &Url) -> bool {
+    url.host_str()
+        .is_some_and(|host| host.to_ascii_lowercase().contains("sandbox"))
+}
+
 /// `'value'` → `value` (a PHC string pasted with its quotes into a secret manager).
 fn unquote(raw: &str) -> &str {
     raw.strip_prefix('\'')
@@ -819,10 +936,10 @@ mod tests {
             load(&vars).unwrap().app_url("/verify-email?token=abc"),
             "http://localhost:3000/verify-email?token=abc"
         );
-        vars.insert("APP_BASE_URL", "https://dealpakki.pk/".into());
+        vars.insert("APP_BASE_URL", "https://dealpakki.test/".into());
         assert_eq!(
             load(&vars).unwrap().app_url("reset-password?token=abc"),
-            "https://dealpakki.pk/reset-password?token=abc"
+            "https://dealpakki.test/reset-password?token=abc"
         );
     }
 
@@ -926,8 +1043,68 @@ mod tests {
         }
 
         let mut vars = base();
-        vars.insert("APP_BASE_URL", "http://192.168.1.20:3000".into());
+        vars.insert("APP_BASE_URL", "http://dealpakki.test:3000".into());
         assert!(load(&vars).is_ok(), "development may use plain http");
+    }
+
+    /// Audit L1: a server that forgot `APP_ENV` (development by default) must not run
+    /// with the dev tools on.
+    #[test]
+    fn development_and_test_only_run_on_local_hosts() {
+        for env in ["development", "test"] {
+            for local in [
+                "http://localhost:3000",
+                "http://LOCALHOST:3002",
+                "http://127.0.0.1:8080",
+                "http://[::1]:3000",
+                "http://app.localhost:3000",
+                "https://dealpakki.test",
+            ] {
+                let mut vars = base();
+                vars.insert("APP_ENV", env.into());
+                vars.insert("APP_BASE_URL", local.into());
+                assert!(load(&vars).is_ok(), "{env} {local}");
+            }
+            for remote in [
+                "https://dealpakki.pk",
+                "http://192.168.1.20:3000",
+                "http://10.0.0.5",
+                "https://localhost.evil.pk",
+                "https://test.dealpakki.pk",
+            ] {
+                let mut vars = base();
+                vars.insert("APP_ENV", env.into());
+                vars.insert("APP_BASE_URL", remote.into());
+                let err = load(&vars).unwrap_err().to_string();
+                assert!(
+                    err.contains("APP_BASE_URL must point at this machine"),
+                    "{env} {remote}: {err}"
+                );
+                assert!(err.contains("APP_ENV=production"), "{err}");
+            }
+        }
+        // An unset APP_ENV means development: refused on a real domain too.
+        let mut vars = base();
+        vars.remove("APP_ENV");
+        vars.insert("APP_BASE_URL", "https://dealpakki.pk".into());
+        assert!(load(&vars).is_err());
+        // Deployed environments are unaffected.
+        assert!(load(&production()).is_ok());
+    }
+
+    #[test]
+    fn argon2_concurrency_is_bounded() {
+        let mut vars = base();
+        let config = load(&vars).unwrap();
+        assert_eq!(config.argon2_max_concurrency, 3);
+        assert_eq!(config.argon2_acquire_timeout, Duration::from_secs(2));
+        vars.insert("ARGON2_MAX_CONCURRENCY", "8".into());
+        assert_eq!(load(&vars).unwrap().argon2_max_concurrency, 8);
+        for bad in ["0", "65", "lots"] {
+            vars.insert("ARGON2_MAX_CONCURRENCY", bad.into());
+            let err = load(&vars).unwrap_err().to_string();
+            assert!(err.contains("ARGON2_MAX_CONCURRENCY"), "{bad}: {err}");
+        }
     }
 
     #[test]
@@ -976,6 +1153,10 @@ mod tests {
             "[::2]",
         ] {
             assert!(!is_loopback_host(host), "{host}");
+            assert!(!is_local_dev_host(host), "{host}");
+        }
+        for host in ["app.localhost", "dealpakki.test", "API.TEST", "[::1]"] {
+            assert!(is_local_dev_host(host), "{host}");
         }
     }
 
@@ -1027,11 +1208,11 @@ mod tests {
         );
         assert_eq!(config.instagram.graph_version, "v23.0");
 
-        vars.insert("APP_BASE_URL", "https://dealpakki.pk/".into());
+        vars.insert("APP_BASE_URL", "https://dealpakki.test/".into());
         let config = load(&vars).unwrap();
         assert_eq!(
             config.instagram.redirect_uri.as_str(),
-            "https://dealpakki.pk/api/v1/auth/instagram/callback"
+            "https://dealpakki.test/api/v1/auth/instagram/callback"
         );
 
         vars.insert(
@@ -1086,10 +1267,16 @@ mod tests {
         assert!(err.contains("JAZZCASH_MERCHANT_ID is required"), "{err}");
         assert!(err.contains("JAZZCASH_PASSWORD is required"), "{err}");
         assert!(err.contains("JAZZCASH_INTEGRITY_SALT is required"), "{err}");
+        // No silent sandbox default (audit M2).
+        assert!(err.contains("JAZZCASH_ENDPOINT is required"), "{err}");
 
         vars.insert("JAZZCASH_MERCHANT_ID", "MC12345".into());
         vars.insert("JAZZCASH_PASSWORD", "hunter2-jc".into());
         vars.insert("JAZZCASH_INTEGRITY_SALT", "salty-jc".into());
+        vars.insert(
+            "JAZZCASH_ENDPOINT",
+            integrations::payments::jazzcash::SANDBOX_ENDPOINT.into(),
+        );
         let config = load(&vars).unwrap();
         let jazzcash = config.payments.jazzcash.as_ref().unwrap();
         assert_eq!(config.payments.provider, ProviderMode::Live);
@@ -1097,6 +1284,11 @@ mod tests {
         assert_eq!(
             jazzcash.endpoint.as_str(),
             integrations::payments::jazzcash::SANDBOX_ENDPOINT
+        );
+        // The inquiry API lives on the same host by default.
+        assert_eq!(
+            jazzcash.inquiry_endpoint.as_str(),
+            "https://sandbox.jazzcash.com.pk/ApplicationAPI/API/PaymentInquiry/Inquire"
         );
         let debug = format!("{config:?}");
         assert!(!debug.contains("hunter2-jc") && !debug.contains("salty-jc"));
@@ -1113,10 +1305,115 @@ mod tests {
                 .into(),
         );
         let config = load(&vars).unwrap();
+        let jazzcash = config.payments.jazzcash.unwrap();
         assert_eq!(
-            config.payments.jazzcash.unwrap().endpoint.host_str(),
+            jazzcash.endpoint.host_str(),
             Some("payments.jazzcash.com.pk")
         );
+        assert_eq!(
+            jazzcash.inquiry_endpoint.as_str(),
+            "https://payments.jazzcash.com.pk/ApplicationAPI/API/PaymentInquiry/Inquire"
+        );
+
+        // An explicit inquiry URL: https, or a loopback stub outside staging/production.
+        vars.insert(
+            "JAZZCASH_INQUIRY_ENDPOINT",
+            "https://api.jazzcash.example/inquire".into(),
+        );
+        assert_eq!(
+            load(&vars)
+                .unwrap()
+                .payments
+                .jazzcash
+                .unwrap()
+                .inquiry_endpoint
+                .as_str(),
+            "https://api.jazzcash.example/inquire"
+        );
+        vars.insert(
+            "JAZZCASH_INQUIRY_ENDPOINT",
+            "http://127.0.0.1:9999/inquire".into(),
+        );
+        assert!(load(&vars).is_ok());
+        vars.insert(
+            "JAZZCASH_INQUIRY_ENDPOINT",
+            "http://jazzcash.example/inquire".into(),
+        );
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(
+            err.contains("JAZZCASH_INQUIRY_ENDPOINT must be an absolute https URL"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn deployed_live_payments_refuse_the_sandbox() {
+        let mut vars = production();
+        vars.extend([
+            ("PAYMENT_PROVIDER", "live".to_owned()),
+            ("JAZZCASH_MERCHANT_ID", "MC12345".to_owned()),
+            ("JAZZCASH_PASSWORD", "hunter2-jc".to_owned()),
+            ("JAZZCASH_INTEGRITY_SALT", "salty-jc".to_owned()),
+            (
+                "JAZZCASH_ENDPOINT",
+                integrations::payments::jazzcash::SANDBOX_ENDPOINT.to_owned(),
+            ),
+        ]);
+        let err = load(&vars).unwrap_err().to_string();
+        assert!(
+            err.contains("JAZZCASH_ENDPOINT points at the JazzCash sandbox in production"),
+            "{err}"
+        );
+        assert!(
+            err.contains("JAZZCASH_INQUIRY_ENDPOINT points at the JazzCash sandbox"),
+            "{err}"
+        );
+        assert!(err.contains("ALLOW_JAZZCASH_SANDBOX=true"), "{err}");
+
+        // A test deployment against the sandbox opts in.
+        vars.insert("ALLOW_JAZZCASH_SANDBOX", "true".into());
+        assert!(load(&vars).is_ok());
+        vars.insert("ALLOW_JAZZCASH_SANDBOX", "maybe".into());
+        assert!(
+            load(&vars)
+                .unwrap_err()
+                .to_string()
+                .contains("ALLOW_JAZZCASH_SANDBOX")
+        );
+
+        // The live host is fine; a sandbox inquiry URL alone is still refused.
+        vars.insert("ALLOW_JAZZCASH_SANDBOX", "false".into());
+        vars.insert(
+            "JAZZCASH_ENDPOINT",
+            "https://payments.jazzcash.com.pk/CustomerPortal/transactionmanagement/merchantform/"
+                .into(),
+        );
+        assert!(load(&vars).is_ok());
+        vars.insert(
+            "JAZZCASH_INQUIRY_ENDPOINT",
+            "https://sandbox.jazzcash.com.pk/ApplicationAPI/API/PaymentInquiry/Inquire".into(),
+        );
+        assert!(load(&vars).is_err());
+        // A loopback http stub is never accepted when deployed.
+        vars.insert(
+            "JAZZCASH_INQUIRY_ENDPOINT",
+            "http://127.0.0.1:9999/inquire".into(),
+        );
+        assert!(load(&vars).is_err());
+
+        // Development may use the sandbox without the flag.
+        let mut vars = base();
+        vars.extend([
+            ("PAYMENT_PROVIDER", "live".to_owned()),
+            ("JAZZCASH_MERCHANT_ID", "MC12345".to_owned()),
+            ("JAZZCASH_PASSWORD", "p".to_owned()),
+            ("JAZZCASH_INTEGRITY_SALT", "s".to_owned()),
+            (
+                "JAZZCASH_ENDPOINT",
+                integrations::payments::jazzcash::SANDBOX_ENDPOINT.to_owned(),
+            ),
+        ]);
+        assert!(load(&vars).is_ok());
     }
 
     #[test]

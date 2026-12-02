@@ -4,7 +4,8 @@
 //! 0. count the response in memory for the owner console (`analytics::record_request`;
 //!    no I/O)
 //! 1. mark `authorization` / `cookie` / `set-cookie` as sensitive (never logged)
-//! 2. drop client-supplied request ids that are oversized or contain odd characters
+//! 2. drop client-supplied request ids: always in staging/production (the id must be
+//!    ours, so logs can't be confused), otherwise when oversized or odd
 //! 3. set `x-request-id` (UUIDv7) when absent
 //! 4. tracing span per request (method, route, request id) + response/failure logs
 //! 5. echo `x-request-id` on the response
@@ -65,7 +66,10 @@ pub fn apply(router: Router, config: &Config, analytics: Arc<Analytics>) -> anyh
             COOKIE,
             SET_COOKIE,
         ]))
-        .layer(axum::middleware::map_request(sanitize_request_id))
+        .layer(axum::middleware::map_request_with_state(
+            config.app_env.is_deployed(),
+            sanitize_request_id,
+        ))
         .layer(SetRequestIdLayer::new(X_REQUEST_ID, MakeRequestUuidV7))
         .layer(
             TraceLayer::new_for_http()
@@ -142,12 +146,17 @@ impl MakeRequestId for MakeRequestUuidV7 {
     }
 }
 
-/// Accept an upstream request id (e.g. from a load balancer) only if it is short
-/// and made of safe characters; otherwise a fresh one is generated.
-async fn sanitize_request_id(mut request: Request) -> Request {
+/// When deployed, a client-supplied request id is always dropped (a fresh UUIDv7 is
+/// generated), so nobody can reuse another request's id in our logs. Locally, an
+/// upstream id is kept if it is short and made of safe characters.
+async fn sanitize_request_id(
+    axum::extract::State(deployed): axum::extract::State<bool>,
+    mut request: Request,
+) -> Request {
     let acceptable = request.headers().get(&X_REQUEST_ID).is_none_or(|value| {
         let bytes = value.as_bytes();
-        !bytes.is_empty()
+        !deployed
+            && !bytes.is_empty()
             && bytes.len() <= 128
             && bytes
                 .iter()

@@ -6,6 +6,9 @@
 //! - [`PaymentProvider::verify_callback`] checks what the provider sent back (signature,
 //!   order reference) and returns an [`Outcome`]. The API credits nothing without it, and
 //!   still compares the amount with its own order before crediting.
+//! - [`PaymentProvider::inquire`] asks the provider server to server what became of an
+//!   order ([`Inquiry`]). A browser-delivered "paid" is only credited once the inquiry
+//!   confirms it, and the `payment_reconcile` job uses it for orders left pending.
 //!
 //! Implementations: [`MockPaymentProvider`] (development: a local Pay / Fail page),
 //! [`JazzCashProvider`] (hosted checkout, Page Redirection v1.1) and
@@ -142,6 +145,16 @@ impl CallbackRequest {
     }
 }
 
+/// The provider's own answer about an order, asked server to server.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Inquiry {
+    /// Final: paid or failed (the API still checks the amount against the order).
+    Settled(Outcome),
+    /// Not final yet, or the provider does not know the transaction (e.g. the buyer
+    /// never finished the hosted page).
+    Pending { detail: String },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutcomeStatus {
     Paid,
@@ -175,6 +188,10 @@ pub enum PaymentError {
     /// The checkout could not be built (e.g. the order has a non-positive amount).
     #[error("could not start checkout: {0}")]
     Checkout(String),
+    /// The provider could not be reached or answered with an HTTP error (timeouts
+    /// included): nothing is known, try again later.
+    #[error("provider unreachable: {0}")]
+    Transport(String),
 }
 
 #[async_trait]
@@ -185,6 +202,12 @@ pub trait PaymentProvider: Send + Sync + 'static {
     async fn checkout(&self, order: &Order) -> Result<CheckoutAction, PaymentError>;
 
     async fn verify_callback(&self, request: &CallbackRequest) -> Result<Outcome, PaymentError>;
+
+    /// Asks the provider (server to server) what became of `order`. Providers without
+    /// such an API answer [`PaymentError::Unavailable`].
+    async fn inquire(&self, _order: &Order) -> Result<Inquiry, PaymentError> {
+        Err(PaymentError::Unavailable)
+    }
 }
 
 /// A slot without a provider yet (easypaisa, card): every call is
@@ -248,6 +271,10 @@ mod tests {
         ));
         assert!(matches!(
             provider.verify_callback(&CallbackRequest::default()).await,
+            Err(PaymentError::Unavailable)
+        ));
+        assert!(matches!(
+            provider.inquire(&order).await,
             Err(PaymentError::Unavailable)
         ));
     }

@@ -469,7 +469,8 @@ pub async fn mock_payment_complete(
         ));
     }
     match payments::handle_callback(&state, mock, &request).await? {
-        CallbackResult::Applied(applied) => Ok(payments::see_billing(&state, &applied)),
+        CallbackResult::Applied(applied) => Ok(payments::see_billing(&state, &applied.order)),
+        CallbackResult::Unconfirmed(order) => Ok(payments::see_billing(&state, &order)),
         CallbackResult::UnknownOrder => Err(AppError::NotFound),
         CallbackResult::Rejected(PaymentError::InvalidSignature) => {
             Err(AppError::Forbidden(Forbidden::NotAllowed))
@@ -740,6 +741,7 @@ mod tests {
             method: "jazzcash".into(),
             provider: "mock".into(),
             status: "pending".into(),
+            created_at: time::OffsetDateTime::UNIX_EPOCH,
         };
         let page = render_payment_page(
             &order,

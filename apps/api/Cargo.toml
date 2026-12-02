@@ -40,7 +40,7 @@ sqlx = { version = "0.9.1", default-features = false, features = ["json", "macro
 subtle = "2.6.1"
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["serde-well-known"] }
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "net", "time"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "net", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["catch-panic", "compression-br", "compression-gzip", "cors", "limit", "request-id", "sensitive-headers", "set-header", "timeout", "trace", "util"] }

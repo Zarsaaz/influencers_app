@@ -10,6 +10,7 @@
 pub mod expire_offers;
 pub mod instagram_sync;
 pub mod pass_reminders;
+pub mod payment_reconcile;
 pub mod payment_reminders;
 pub mod retention;
 pub mod traffic_rollup;
@@ -43,18 +44,23 @@ pub enum Job {
     /// Every 15 min: move finished Redis traffic counters into `traffic_hourly` /
     /// `traffic_daily`.
     TrafficRollup,
-    /// Daily: delete old `app_logs`, `traffic_hourly` and `job_runs` rows.
+    /// Daily: delete old `app_logs`, `traffic_hourly`, `job_runs` and unsigned
+    /// `payment_events` rows.
     Retention,
+    /// Every 10 min: ask the provider about orders pending for 5+ minutes; cancel those
+    /// still unpaid after 24 hours.
+    PaymentReconcile,
 }
 
 impl Job {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::ExpireOffers,
         Self::InstagramSync,
         Self::PassReminders,
         Self::PaymentReminders,
         Self::TrafficRollup,
         Self::Retention,
+        Self::PaymentReconcile,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -65,6 +71,7 @@ impl Job {
             Self::PaymentReminders => "payment_reminders",
             Self::TrafficRollup => "traffic_rollup",
             Self::Retention => "retention",
+            Self::PaymentReconcile => "payment_reconcile",
         }
     }
 
@@ -81,6 +88,7 @@ impl Job {
             Self::PassReminders => 0x6470_0004,
             Self::TrafficRollup => 0x6470_0005,
             Self::Retention => 0x6470_0006,
+            Self::PaymentReconcile => 0x6470_0007,
         }
     }
 
@@ -91,6 +99,7 @@ impl Job {
             Self::PassReminders | Self::Retention => Duration::from_hours(24),
             Self::PaymentReminders => Duration::from_hours(1),
             Self::TrafficRollup => Duration::from_mins(15),
+            Self::PaymentReconcile => Duration::from_mins(10),
         }
     }
 }
@@ -204,6 +213,7 @@ async fn run_unlocked(
         Job::PaymentReminders => payment_reminders::run(state, &mut report).await?,
         Job::TrafficRollup => traffic_rollup::run(state, &mut report).await?,
         Job::Retention => retention::run(state, &mut report).await?,
+        Job::PaymentReconcile => payment_reconcile::run(state, &mut report).await?,
     }
     report.finished_at = OffsetDateTime::now_utc();
     Ok(report)
@@ -273,5 +283,10 @@ mod tests {
         assert_eq!(Job::TrafficRollup.interval(), Duration::from_mins(15));
         assert_eq!(Job::from_name("retention"), Some(Job::Retention));
         assert_eq!(Job::Retention.interval(), Duration::from_hours(24));
+        assert_eq!(
+            Job::from_name("payment_reconcile"),
+            Some(Job::PaymentReconcile)
+        );
+        assert_eq!(Job::PaymentReconcile.interval(), Duration::from_mins(10));
     }
 }

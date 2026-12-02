@@ -340,28 +340,69 @@ async fn creators_cannot_use_password_sign_in(db: PgPool) {
         .assert_problem(StatusCode::UNAUTHORIZED, "invalid_credentials");
 }
 
+fn other_ip() -> std::net::IpAddr {
+    std::net::IpAddr::V6(std::net::Ipv6Addr::from(Uuid::new_v4().as_u128()))
+}
+
+/// Audit L2: the strict tier is per email *and* IP, so junk attempts from one place
+/// can't lock the account's owner out; a looser per-email tier still caps guessing
+/// from many places.
 #[sqlx::test(migrations = "../../migrations")]
-async fn signin_is_rate_limited_per_email(db: PgPool) {
-    let app = spawn_app(db).await;
+async fn signin_is_rate_limited_per_email_and_ip(db: PgPool) {
+    let mut app = spawn_app(db).await;
     let brand = app.signup("limited").await;
     for _ in 0..5 {
         app.signin(&brand.email, "Not-The-Password-1")
             .await
             .assert_problem(StatusCode::UNAUTHORIZED, "invalid_credentials");
     }
-    // Even the right password is refused now, from any IP.
-    let elsewhere = spawn_app(app.db.clone()).await;
-    let res = elsewhere.signin(&brand.email, PASSWORD).await;
+    // From the same IP even the right password is refused now (any spelling of it).
+    let res = app.signin(&brand.email, PASSWORD).await;
     res.assert_problem(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
     let retry_after: u64 = res.header("retry-after").unwrap().parse().unwrap();
     assert!((1..=900).contains(&retry_after), "{retry_after}");
-    // The limit is per email: other accounts are unaffected (case-insensitively the same email is).
     app.signin(&brand.email.to_uppercase(), PASSWORD)
         .await
         .assert_problem(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+    // Other accounts from that IP are unaffected (up to the per-IP limit).
     app.signin(&unique_email("other"), PASSWORD)
         .await
         .assert_problem(StatusCode::UNAUTHORIZED, "invalid_credentials");
+
+    // The owner, signing in from elsewhere, is not locked out.
+    app.client_ip = other_ip();
+    assert_eq!(
+        app.signin(&brand.email, PASSWORD).await.status,
+        StatusCode::OK
+    );
+
+    // 30 attempts per 15 minutes per email from anywhere.
+    let key = server::rate_limit::key_for(
+        &server::rate_limit::SIGNIN_EMAIL,
+        &server::rate_limit::hashed_subject(&brand.email),
+    );
+    let mut conn = app.state.redis.clone();
+    let used: u64 = redis::cmd("GET")
+        .arg(&key)
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(
+        used, 6,
+        "attempts refused by the strict tier don't count here"
+    );
+    let _: () = redis::cmd("SET")
+        .arg(&key)
+        .arg(30)
+        .arg("EX")
+        .arg(900)
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    app.client_ip = other_ip();
+    app.signin(&brand.email, PASSWORD)
+        .await
+        .assert_problem(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1122,8 +1163,13 @@ async fn create_admin_creates_then_resets(db: PgPool) {
         .execute(&app.db)
         .await
         .unwrap();
+    let old_session = res.session_token().unwrap();
     let updated = create_admin(&app.db, &email, NEW_PASSWORD).await.unwrap();
     assert_eq!(updated, CreateAdminOutcome::Updated(id));
+    // The reset alone (no Redis revocation here) already kills older sessions.
+    app.me(&old_session)
+        .await
+        .assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");
     app.signin(&email, PASSWORD)
         .await
         .assert_problem(StatusCode::UNAUTHORIZED, "invalid_credentials");
@@ -1169,4 +1215,328 @@ async fn create_admin_validates_and_never_converts_other_accounts(db: PgPool) {
         app.signin(&brand.email, PASSWORD).await.status,
         StatusCode::OK
     );
+}
+
+// ---------------------------------------------------------------- C9 security fixes
+
+/// Audit H1: a reset with a token we never issued (or a used/expired one) costs no
+/// argon2 work.
+#[sqlx::test(migrations = "../../migrations")]
+async fn reset_password_with_a_bogus_token_never_hashes(db: PgPool) {
+    let app = spawn_app(db).await;
+    let before = app.state.passwords.operations();
+    for token in ["A".repeat(43), "garbage".to_owned()] {
+        app.post_json(
+            "/api/v1/auth/reset-password",
+            &json!({"token": token, "password": NEW_PASSWORD}),
+        )
+        .await
+        .assert_problem(StatusCode::BAD_REQUEST, "invalid_token");
+    }
+    assert_eq!(app.state.passwords.operations(), before);
+
+    // Used and expired tokens are refused before hashing too.
+    let brand = app.signup("bogus-reset").await;
+    app.post_json(
+        "/api/v1/auth/forgot-password",
+        &json!({"email": brand.email}),
+    )
+    .await;
+    let token = app.token_from_email(&brand.email, "/reset-password").await;
+    let res = app
+        .post_json(
+            "/api/v1/auth/reset-password",
+            &json!({"token": token, "password": NEW_PASSWORD}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let after_reset = app.state.passwords.operations();
+    app.post_json(
+        "/api/v1/auth/reset-password",
+        &json!({"token": token, "password": "Yet-Another-Pass-77"}),
+    )
+    .await
+    .assert_problem(StatusCode::BAD_REQUEST, "invalid_token");
+    app.post_json(
+        "/api/v1/auth/forgot-password",
+        &json!({"email": brand.email}),
+    )
+    .await;
+    let token = app.token_from_email(&brand.email, "/reset-password").await;
+    sqlx::query("UPDATE email_tokens SET expires_at = now() - interval '1 second'")
+        .execute(&app.db)
+        .await
+        .unwrap();
+    app.post_json(
+        "/api/v1/auth/reset-password",
+        &json!({"token": token, "password": "Yet-Another-Pass-77"}),
+    )
+    .await
+    .assert_problem(StatusCode::BAD_REQUEST, "invalid_token");
+    assert_eq!(app.state.passwords.operations(), after_reset);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn token_endpoints_are_rate_limited_per_ip(db: PgPool) {
+    let app = spawn_app(db).await;
+    let reset = json!({"token": "A".repeat(43), "password": NEW_PASSWORD});
+    for _ in 0..10 {
+        app.post_json("/api/v1/auth/reset-password", &reset)
+            .await
+            .assert_problem(StatusCode::BAD_REQUEST, "invalid_token");
+    }
+    let res = app.post_json("/api/v1/auth/reset-password", &reset).await;
+    res.assert_problem(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+    assert!(res.header("retry-after").is_some());
+
+    let verify = json!({"token": "A".repeat(43)});
+    for _ in 0..20 {
+        app.post_json("/api/v1/auth/verify-email", &verify)
+            .await
+            .assert_problem(StatusCode::BAD_REQUEST, "invalid_token");
+    }
+    app.post_json("/api/v1/auth/verify-email", &verify)
+        .await
+        .assert_problem(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+
+    // Audit M4: one IP can't walk a list of addresses (3/hour per email still applies).
+    for i in 0..10 {
+        let res = app
+            .post_json(
+                "/api/v1/auth/forgot-password",
+                &json!({"email": unique_email(&format!("walk{i}"))}),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::ACCEPTED);
+    }
+    app.post_json(
+        "/api/v1/auth/forgot-password",
+        &json!({"email": unique_email("walk10")}),
+    )
+    .await
+    .assert_problem(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+
+    // Another address is unaffected.
+    let elsewhere = spawn_app(app.db.clone()).await;
+    elsewhere
+        .post_json("/api/v1/auth/reset-password", &reset)
+        .await
+        .assert_problem(StatusCode::BAD_REQUEST, "invalid_token");
+}
+
+/// Audit H1: argon2 work is bounded; requests beyond the permits get 503 quickly
+/// instead of piling up memory.
+#[sqlx::test(migrations = "../../migrations")]
+async fn saturated_password_hashing_answers_503_quickly(db: PgPool) {
+    let mut config =
+        common::test_config_with(&common::redis_url(), &[("ARGON2_MAX_CONCURRENCY", "1")]);
+    config.argon2_acquire_timeout = std::time::Duration::from_millis(200);
+    let app = common::spawn_app_with_config(db, config).await;
+    let brand = app.signup("busy").await;
+    app.post_json(
+        "/api/v1/auth/forgot-password",
+        &json!({"email": brand.email}),
+    )
+    .await;
+    let token = app.token_from_email(&brand.email, "/reset-password").await;
+
+    // Something else holds the only permit.
+    let held = app.state.passwords.try_reserve().expect("a free permit");
+    let started = std::time::Instant::now();
+    let second_email = unique_email("busy2");
+    let (a, b, c) = tokio::join!(
+        app.signin(&brand.email, PASSWORD),
+        app.signin(&brand.email, PASSWORD),
+        app.signup_brand(&second_email, PASSWORD, "Chai Co."),
+    );
+    for res in [&a, &b, &c] {
+        res.assert_problem(StatusCode::SERVICE_UNAVAILABLE, "service_unavailable");
+        assert_eq!(res.header("retry-after"), Some("1"));
+    }
+    app.post_json(
+        "/api/v1/auth/reset-password",
+        &json!({"token": token, "password": NEW_PASSWORD}),
+    )
+    .await
+    .assert_problem(StatusCode::SERVICE_UNAVAILABLE, "service_unavailable");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        app.count("SELECT count(*) FROM users").await,
+        1,
+        "no signup"
+    );
+
+    // Free again: everything works, and the reset link survived.
+    drop(held);
+    assert_eq!(
+        app.signin(&brand.email, PASSWORD).await.status,
+        StatusCode::OK
+    );
+    let res = app
+        .post_json(
+            "/api/v1/auth/reset-password",
+            &json!({"token": token, "password": NEW_PASSWORD}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+}
+
+/// Simulates Redis losing (evicting) a user's session set.
+async fn forget_session_set(app: &TestApp, user_id: Uuid) {
+    let mut conn = app.state.redis.clone();
+    let _: () = redis::cmd("DEL")
+        .arg(format!("user_sess:{user_id}"))
+        .query_async(&mut conn)
+        .await
+        .expect("redis DEL");
+}
+
+/// Audit H2: revoking every session holds even when Redis lost the user's session set.
+#[sqlx::test(migrations = "../../migrations")]
+async fn revocation_does_not_depend_on_the_redis_session_set(db: PgPool) {
+    let app = spawn_app(db).await;
+
+    // Password reset.
+    let brand = app.signup("lost-set").await;
+    let other_device = app
+        .signin(&brand.email, PASSWORD)
+        .await
+        .session_token()
+        .unwrap();
+    forget_session_set(&app, brand.user_id).await;
+    app.post_json(
+        "/api/v1/auth/forgot-password",
+        &json!({"email": brand.email}),
+    )
+    .await;
+    let token = app.token_from_email(&brand.email, "/reset-password").await;
+    let res = app
+        .post_json(
+            "/api/v1/auth/reset-password",
+            &json!({"token": token, "password": NEW_PASSWORD}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    for stale in [&brand.token, &other_device] {
+        app.me(stale)
+            .await
+            .assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");
+        assert_eq!(redis_ttl(&app, &session_key(stale)).await, -2, "deleted");
+    }
+    let fresh = app
+        .signin(&brand.email, NEW_PASSWORD)
+        .await
+        .session_token()
+        .unwrap();
+    assert_eq!(app.me(&fresh).await.status, StatusCode::OK);
+
+    // Password change: this browser's rotated session stays valid.
+    let other_device = app
+        .signin(&brand.email, NEW_PASSWORD)
+        .await
+        .session_token()
+        .unwrap();
+    forget_session_set(&app, brand.user_id).await;
+    let res = app
+        .call(ApiRequest::post("/api/v1/me/password").cookie(&fresh).json(
+            &json!({"current_password": NEW_PASSWORD, "new_password": "Yet-Another-Pass-77"}),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let rotated = res.session_token().unwrap();
+    for stale in [&fresh, &other_device] {
+        app.me(stale)
+            .await
+            .assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");
+    }
+    assert_eq!(app.me(&rotated).await.status, StatusCode::OK);
+
+    // Suspension: old sessions stay dead after an unsuspend.
+    let admin = app.admin().await;
+    let victim = app.signup("suspended-set").await;
+    forget_session_set(&app, victim.user_id).await;
+    for (path, body) in [
+        ("suspend", Some(json!({"reason": "Bought followers"}))),
+        ("unsuspend", None),
+    ] {
+        let mut request =
+            ApiRequest::post(&format!("/api/v1/admin/users/{}/{path}", victim.user_id))
+                .cookie(&admin.token);
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        let res = app.call(request).await;
+        assert!(
+            res.status.is_success(),
+            "{path}: {}",
+            String::from_utf8_lossy(&res.body)
+        );
+    }
+    app.me(&victim.token)
+        .await
+        .assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");
+    assert_eq!(
+        app.signin(&victim.email, PASSWORD).await.status,
+        StatusCode::OK
+    );
+}
+
+/// Audit L3: admin sessions are short (2 h idle, 12 h absolute).
+#[sqlx::test(migrations = "../../migrations")]
+async fn admin_sessions_are_short(db: PgPool) {
+    let app = spawn_app(db).await;
+    let email = unique_email("admin-ttl");
+    create_admin(&app.db, &email, PASSWORD).await.unwrap();
+    let res = app.signin(&email, PASSWORD).await;
+    assert_eq!(res.status, StatusCode::OK);
+    let cookie = res.session_set_cookie().unwrap().to_owned();
+    assert!(cookie.contains("; Max-Age=43200"), "{cookie}");
+    let token = res.session_token().unwrap();
+    let key = session_key(&token);
+    let two_hours = 2 * 60 * 60;
+    let ttl = redis_ttl(&app, &key).await;
+    assert!((two_hours - 60..=two_hours).contains(&ttl), "{ttl}");
+
+    // Use refreshes the admin idle TTL, not the 7-day one.
+    let mut conn = app.state.redis.clone();
+    let _: () = redis::cmd("EXPIRE")
+        .arg(&key)
+        .arg(100)
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(app.me(&token).await.status, StatusCode::OK);
+    let ttl = redis_ttl(&app, &key).await;
+    assert!((two_hours - 60..=two_hours).contains(&ttl), "{ttl}");
+
+    // Older than 12 hours: refused and deleted, however active.
+    let raw: String = redis::cmd("GET")
+        .arg(&key)
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    let mut data: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    let thirteen_hours_ago = OffsetDateTime::now_utc().unix_timestamp() - 13 * 60 * 60;
+    data["created_at"] = json!(thirteen_hours_ago);
+    data["created_at_ms"] = json!(thirteen_hours_ago * 1000);
+    let _: () = redis::cmd("SET")
+        .arg(&key)
+        .arg(data.to_string())
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    app.me(&token)
+        .await
+        .assert_problem(StatusCode::UNAUTHORIZED, "unauthenticated");
+    assert_eq!(redis_ttl(&app, &key).await, -2);
+
+    // Brands keep the long sessions.
+    let brand = app.signup("brand-ttl").await;
+    let week = 7 * 24 * 60 * 60;
+    let ttl = redis_ttl(&app, &session_key(&brand.token)).await;
+    assert!(ttl > week - 60, "{ttl}");
 }
