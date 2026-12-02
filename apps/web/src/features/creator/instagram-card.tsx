@@ -9,7 +9,7 @@ import { Sticker } from "@/components/ui/sticker";
 import { fmt } from "@/i18n/format";
 import type { Me } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
-import { formatCompact, formatDay, formatRelative } from "@/lib/numbers";
+import { formatCompact, formatRelative } from "@/lib/numbers";
 import { useNow } from "@/lib/use-now";
 import { Avatar } from "./avatar";
 import { RefreshButton } from "./refresh-button";
@@ -42,19 +42,23 @@ export function InstagramSummary({ ig, className }: { ig: Instagram; className?:
   );
 }
 
-/** "3 min ago" once mounted; the plain date before that (server render and hydration agree on it). */
+/**
+ * "3 min ago", only once mounted (null before): the server render and hydration never contain a
+ * relative time, so the minute ticking over in between can't cause a mismatch.
+ */
 function useRelative(iso: string | null | undefined): string | null {
   const t = useCopy();
   const now = useNow();
-  if (!iso) return null;
-  return now === null ? formatDay(iso) : formatRelative(iso, t.relative, now);
+  if (!iso || now === null) return null;
+  return formatRelative(iso, t.relative, now);
 }
 
-/** "Synced 2 h ago", or "Not synced yet". */
-export function useLastSynced(ig: Instagram | null): string {
+/** "Synced 2 h ago" (after mount; null until then), or "Not synced yet". */
+export function useLastSynced(ig: Instagram | null): string | null {
   const t = useCopy();
   const when = useRelative(ig?.last_synced_at);
-  return when ? fmt(t.ig.lastSynced, { when }) : t.ig.neverSynced;
+  if (!ig?.last_synced_at) return t.ig.neverSynced;
+  return when ? fmt(t.ig.lastSynced, { when }) : null;
 }
 
 /** The connected account shown at the top of onboarding: who's signing up. */
@@ -78,7 +82,7 @@ export function InstagramCard() {
   const all = useCopy();
   const t = all.ig;
   const ig = me.instagram;
-  const synced = useRelative(ig?.last_synced_at);
+  const syncedWhen = useRelative(ig?.last_synced_at);
   if (!ig) return null;
 
   return (
@@ -91,9 +95,7 @@ export function InstagramCard() {
         </div>
         <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-muted">{t.syncLabel}</dt>
-          <dd className="font-semibold">
-            {synced ?? t.neverSynced}
-          </dd>
+          <dd className="min-h-5 font-semibold">{ig.last_synced_at ? syncedWhen : t.neverSynced}</dd>
         </div>
       </dl>
 

@@ -1,17 +1,16 @@
 "use client";
 
-import { Gavel, Handshake, X } from "lucide-react";
+import { Gavel, Handshake } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { EmptyState, PageHeader } from "@/components/app/page-parts";
 import { usePrefs } from "@/components/providers";
 import { DealStatusChip, PayAmount } from "@/features/deals/labels";
-import { fmt } from "@/i18n/format";
 import type { AdminDeal, AdminDealQuery, DealStatus } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatDay } from "@/lib/numbers";
-import { useAdminDeals, useAdminStats, useAdminUser } from "./api";
+import { useAdminDeals, useAdminStats } from "./api";
 import {
   AdminTable,
   FilterSelect,
@@ -19,6 +18,7 @@ import {
   SearchBox,
   ShortId,
   UserCell,
+  UserFilterChip,
   When,
   isUuid,
   pageOf,
@@ -96,7 +96,9 @@ export function AdminDealsView() {
               {disputed}
             </span>
           </button>
-          {userId && <UserFilterChip id={userId} onClear={() => set({ user: null }, "push")} />}
+          {userId && (
+            <UserFilterChip id={userId} label={t.userFilter} clearLabel={t.userFilterClear} onClear={() => set({ user: null }, "push")} />
+          )}
         </div>
         <div className="mt-4">
           <PagedBody
@@ -109,26 +111,6 @@ export function AdminDealsView() {
         </div>
       </section>
     </>
-  );
-}
-
-/** "Deals of Chai Co. ×": the user filter, named from their (usually cached) admin record. */
-function UserFilterChip({ id, onClear }: { id: string; onClear: () => void }) {
-  const t = usePrefs().t.admin.deals;
-  const user = useAdminUser(id);
-  const name = user.data?.user.display ?? id.slice(0, 8);
-  return (
-    <span className="inline-flex h-11 items-center gap-1 rounded-full border-2 border-ink bg-lilac pl-4 pr-1 text-sm font-semibold text-ink">
-      {fmt(t.userFilter, { name })}
-      <button
-        type="button"
-        onClick={onClear}
-        aria-label={t.userFilterClear}
-        className="grid size-9 place-items-center rounded-full transition-colors hover:bg-ink/10"
-      >
-        <X className="size-4" aria-hidden />
-      </button>
-    </span>
   );
 }
 

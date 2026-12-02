@@ -88,6 +88,7 @@ function TrafficBody({ data, per, spansDays }: { data: PlatformTraffic; per: Gra
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start">
         <section className="box min-w-0 rounded-3xl p-5 md:p-6">
           <TimeChart
+            headingLevel="h2"
             title={t.pages}
             summary={<p className="text-sm text-muted">{t.visitorsNote}</p>}
             kind="line"
@@ -117,6 +118,7 @@ function TrafficBody({ data, per, spansDays }: { data: PlatformTraffic; per: Gra
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="box min-w-0 rounded-3xl p-5 md:p-6">
           <TimeChart
+            headingLevel="h2"
             title={t.api}
             kind="bar"
             height={150}
@@ -129,6 +131,7 @@ function TrafficBody({ data, per, spansDays }: { data: PlatformTraffic; per: Gra
         <section className="box min-w-0 rounded-3xl p-5 md:p-6">
           {/* Status colours: these series mean "something went wrong". */}
           <TimeChart
+            headingLevel="h2"
             title={t.errors}
             kind="line"
             height={150}
@@ -143,6 +146,7 @@ function TrafficBody({ data, per, spansDays }: { data: PlatformTraffic; per: Gra
         </section>
         <section className="box min-w-0 rounded-3xl p-5 md:p-6">
           <TimeChart
+            headingLevel="h2"
             title={t.latency}
             summary={<p className="text-sm text-muted">{t.latencyNote}</p>}
             kind="line"

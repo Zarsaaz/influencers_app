@@ -21,7 +21,7 @@ export function BellLink() {
       aria-label={unread > 0 ? `${t.notifications} (${unread})` : t.notifications}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative grid size-10 place-items-center rounded-full text-fg transition-colors hover:bg-surface-2",
+        "tap-target relative grid size-10 place-items-center rounded-full text-fg transition-colors hover:bg-surface-2",
         active && "bg-surface-2",
       )}
     >

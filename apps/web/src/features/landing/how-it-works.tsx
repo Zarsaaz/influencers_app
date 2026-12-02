@@ -2,12 +2,14 @@
 
 import { BadgeCheck, Camera, Handshake, MessageCircle, Search, Send, SlidersHorizontal, Wallet } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useCopy } from "@/components/providers";
+import { rovingKeyDown } from "@/components/ui/roving-keys";
 import { cn } from "@/lib/cn";
 import { SectionHeading } from "./section-heading";
 
 type Track = "creator" | "brand";
+const TRACKS: readonly Track[] = ["creator", "brand"];
 
 const ICONS: Record<Track, ReactNode[]> = {
   creator: [<Camera key="1" />, <SlidersHorizontal key="2" />, <Handshake key="3" />, <Wallet key="4" />],
@@ -20,20 +22,36 @@ export function HowItWorks() {
   const t = useCopy().how;
   const [track, setTrack] = useState<Track>("creator");
   const steps = track === "creator" ? t.creatorSteps : t.brandSteps;
+  const tabs = useRef<Partial<Record<Track, HTMLButtonElement | null>>>({});
 
   return (
     <section id="how" aria-labelledby="how-title" className="mx-auto max-w-7xl scroll-mt-28 px-4 py-20 md:px-8 md:py-28">
       <div className="flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
         <SectionHeading id="how-title" title={t.title} />
-        <div role="tablist" aria-label={t.kicker} className="flex shrink-0 rounded-full border-2 border-line bg-surface p-1.5">
-          {(["creator", "brand"] as const).map((id) => (
+        <div
+          role="tablist"
+          aria-label={t.kicker}
+          onKeyDown={(e) => {
+            const next = rovingKeyDown(e, TRACKS, track, setTrack);
+            if (next) tabs.current[next]?.focus();
+          }}
+          className="flex shrink-0 rounded-full border-2 border-line bg-surface p-1.5"
+        >
+          {TRACKS.map((id) => (
             <button
               key={id}
+              ref={(el) => {
+                tabs.current[id] = el;
+              }}
+              id={`how-tab-${id}`}
               role="tab"
               type="button"
               aria-selected={track === id}
               aria-controls="how-steps"
+              tabIndex={track === id ? 0 : -1}
               onClick={() => setTrack(id)}
+              // Ink text sits on the volt pill (a child layer the detector can't see), not on the surface.
+              data-impeccable-ignore="low-contrast"
               className={cn(
                 "relative z-10 h-11 rounded-full px-6 font-display font-bold transition-colors",
                 track === id ? "text-ink" : "text-muted hover:text-fg",
@@ -52,7 +70,7 @@ export function HowItWorks() {
         </div>
       </div>
 
-      <div id="how-steps" role="tabpanel" className="box mt-14 overflow-hidden">
+      <div id="how-steps" role="tabpanel" aria-labelledby={`how-tab-${track}`} className="box mt-14 overflow-hidden">
         <AnimatePresence mode="wait" initial={false}>
           <motion.ol
             key={track}

@@ -14,7 +14,7 @@ const securityHeaders = [
   ...(isProd
     ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]
     : []),
-  // TODO(phase-2): nonce-based Content-Security-Policy via proxy.ts once auth pages land.
+  // Content-Security-Policy is set per request (with a nonce) in src/proxy.ts.
 ];
 
 const nextConfig: NextConfig = {

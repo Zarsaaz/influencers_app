@@ -59,7 +59,11 @@ export function BrandDashboard({
         }
       />
 
-      <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+      {/* Feed on the left, the wallet rail on the right; the rail stays in view while the feed scrolls. */}
+      <div
+        data-impeccable-ignore="first-viewport-column-overflow"
+        className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start"
+      >
         <div className="contents xl:flex xl:flex-col xl:gap-6">
           <DealsPreview
             side="brand"
@@ -88,7 +92,7 @@ export function BrandDashboard({
           <Recommended initial={initialRecommended} options={options.data} className="order-4 xl:order-none" />
         </div>
 
-        <div className="contents xl:flex xl:flex-col xl:gap-6">
+        <div className="contents xl:sticky xl:top-24 xl:flex xl:flex-col xl:gap-6">
           <section className="order-1 rounded-3xl border-2 border-ink bg-volt p-6 text-ink shadow-[4px_4px_0_0_var(--pop-shadow)] xl:order-none">
             <h2 className="flex items-center gap-2 font-display text-lg font-bold tracking-tight">
               <Zap className="size-5 fill-ink" aria-hidden /> {t.sparksTitle}
@@ -146,7 +150,7 @@ function Recommended({
         </div>
         <Link
           href="/brand/discover"
-          className="inline-flex h-10 items-center gap-1.5 rounded-full px-1 text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
+          className="tap-target relative inline-flex h-10 items-center gap-1.5 rounded-full px-1 text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
         >
           {t.recommendedAll} <ArrowRight className="size-4" aria-hidden />
         </Link>

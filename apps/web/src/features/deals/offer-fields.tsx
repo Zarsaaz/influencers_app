@@ -1,7 +1,7 @@
 "use client";
 
 import { Minus, Plus, Trash2 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { Panel } from "@/components/app/page-parts";
 import { usePrefs } from "@/components/providers";
 import { buttonClasses } from "@/components/ui/button";
@@ -112,12 +112,13 @@ export function DeliverablesPanel({
   onRemove: (index: number) => void;
 }) {
   const t = usePrefs().t.offer;
+  const deliverablesErrId = useId();
   const full = rows.length >= DELIVERABLE_LIMITS.rows;
   return (
     <Panel>
       <h2 className="font-display text-lg font-bold tracking-tight">{title}</h2>
       <p className="mt-1 text-sm text-muted">{sub}</p>
-      <ol className="mt-4 space-y-3">
+      <ol className="mt-4 space-y-3" aria-describedby={errors.deliverables ? deliverablesErrId : undefined}>
         {rows.map((row, i) => (
           <DeliverableRow
             key={row.uid}
@@ -131,7 +132,11 @@ export function DeliverablesPanel({
           />
         ))}
       </ol>
-      {errors.deliverables && <p className="mt-2 text-sm font-medium text-danger">{errors.deliverables}</p>}
+      {errors.deliverables && (
+        <p id={deliverablesErrId} className="mt-2 text-sm font-medium text-danger">
+          {errors.deliverables}
+        </p>
+      )}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" onClick={onAdd} disabled={full} className={buttonClasses("outline", "sm")}>
           <Plus className="size-4" aria-hidden /> {t.add}
@@ -185,6 +190,7 @@ function DeliverableRow({
               <div
                 role="group"
                 aria-labelledby={`count-${row.uid}`}
+                aria-describedby={countErr ? `count-err-${row.uid}` : undefined}
                 className={cn("flex h-12 items-center rounded-2xl border-2 bg-bg", countErr ? "border-danger" : "border-line")}
               >
                 <button
@@ -241,7 +247,11 @@ function DeliverableRow({
             </button>
           )}
         </div>
-        {countErr && <p className="mt-1.5 text-sm font-medium text-danger">{countErr}</p>}
+        {countErr && (
+          <p id={`count-err-${row.uid}`} className="mt-1.5 text-sm font-medium text-danger">
+            {countErr}
+          </p>
+        )}
       </fieldset>
     </li>
   );
@@ -266,9 +276,18 @@ export function CompensationField({
   note?: ReactNode;
 }) {
   const t = usePrefs().t.offer;
+  const errId = useId();
   return (
-    <fieldset className="@container">
-      <legend className="mb-1.5 text-sm font-semibold">{t.compensationLabel}</legend>
+    <fieldset
+      role="radiogroup"
+      aria-labelledby={`${errId}-legend`}
+      aria-describedby={error ? errId : undefined}
+      aria-invalid={error ? true : undefined}
+      className="@container"
+    >
+      <legend id={`${errId}-legend`} className="mb-1.5 text-sm font-semibold">
+        {t.compensationLabel}
+      </legend>
       <div className="grid gap-2 @md:grid-cols-3">
         {COMPENSATIONS.map((c) => {
           const off = disabled?.(c) ?? false;
@@ -290,7 +309,6 @@ export function CompensationField({
                 value={c}
                 checked={value === c}
                 disabled={off}
-                aria-invalid={error && value === c ? true : undefined}
                 aria-describedby={off ? describedBy : undefined}
                 onChange={() => onChange(c)}
                 className="sr-only"
@@ -302,7 +320,11 @@ export function CompensationField({
         })}
       </div>
       {note}
-      {error && <p className="mt-2 text-sm font-medium text-danger">{error}</p>}
+      {error && (
+        <p id={errId} className="mt-2 text-sm font-medium text-danger">
+          {error}
+        </p>
+      )}
     </fieldset>
   );
 }

@@ -88,6 +88,8 @@ export function NotificationsView({ initialPage }: { initialPage: NotificationPa
   const list = useNotifications(filter, page, initialPage);
   const unread = useUnreadCount();
   const mark = useMarkRead();
+  /** What the last "mark read" did, for screen readers (the button that was pressed may be gone). */
+  const [marked, setMarked] = useState<"one" | "all" | null>(null);
   const now = useNow(60_000);
   const refs = useRef<Partial<Record<NotificationFilter, HTMLButtonElement | null>>>({});
   // The bell already holds this count when the page hydrates: start from the server's view.
@@ -114,11 +116,15 @@ export function NotificationsView({ initialPage }: { initialPage: NotificationPa
         title={t.title}
         sub={t.sub}
         actions={
+          // aria-disabled, not disabled: the button keeps focus once everything is read.
           <button
             type="button"
-            onClick={() => mark.mutate({ all: true })}
-            disabled={unreadCount === 0 || mark.isPending}
-            className={buttonClasses("outline", "sm")}
+            onClick={() => {
+              if (unreadCount === 0 || mark.isPending) return;
+              mark.mutate({ all: true }, { onSuccess: () => setMarked("all") });
+            }}
+            aria-disabled={unreadCount === 0 || mark.isPending}
+            className={buttonClasses("outline", "sm", "aria-disabled:cursor-not-allowed aria-disabled:opacity-60")}
           >
             {mark.isPending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <CheckCheck className="size-4" aria-hidden />}
             {mark.isPending ? t.marking : t.markAll}
@@ -146,7 +152,7 @@ export function NotificationsView({ initialPage }: { initialPage: NotificationPa
             tabIndex={filter === id ? 0 : -1}
             onClick={() => pick(id)}
             className={cn(
-              "inline-flex h-9 items-center gap-2 rounded-full border-2 px-4 text-sm font-semibold transition-colors duration-150",
+              "tap-target relative inline-flex h-9 items-center gap-2 rounded-full border-2 px-4 text-sm font-semibold transition-colors duration-150",
               filter === id ? "border-ink bg-volt text-ink" : "border-transparent text-muted hover:text-fg",
             )}
           >
@@ -219,7 +225,7 @@ export function NotificationsView({ initialPage }: { initialPage: NotificationPa
                   n={n}
                   text={notificationText(n, lang, me.user.role, all)}
                   when={now === null ? formatKarachiDate(n.created_at) : formatRelative(n.created_at, all.relative, now)}
-                  onRead={() => mark.mutate({ ids: [n.id] })}
+                  onRead={() => mark.mutate({ ids: [n.id] }, { onSuccess: () => setMarked("one") })}
                 />
               ))}
             </ul>
@@ -235,6 +241,9 @@ export function NotificationsView({ initialPage }: { initialPage: NotificationPa
           </>
         )}
       </section>
+      <p className="sr-only" role="status">
+        {marked === "all" ? t.markedAll : marked === "one" ? t.markedOne : ""}
+      </p>
     </div>
   );
 }
@@ -301,10 +310,14 @@ function Row({
       {unread && (
         <button
           type="button"
-          onClick={onRead}
+          onClick={(e) => {
+            // This button goes away once the row is read: keep focus in the row (its link, if any).
+            e.currentTarget.closest("li")?.querySelector<HTMLElement>("a")?.focus();
+            onRead();
+          }}
           aria-label={`${t.markRead}: ${heading}`}
           title={t.markRead}
-          className="relative z-10 grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+          className="tap-target relative z-10 grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg"
         >
           <Check className="size-[18px]" aria-hidden />
         </button>

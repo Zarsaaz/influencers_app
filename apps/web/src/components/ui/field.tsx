@@ -22,13 +22,26 @@ type FieldProps = {
 } & InputHTMLAttributes<HTMLInputElement>;
 
 /** Labelled input with inline error + hint. Errors are announced via aria-describedby. */
-export function TextField({ label, icon, error, hint, revealable, className, type, ...props }: FieldProps) {
+export function TextField({
+  label,
+  icon,
+  error,
+  hint,
+  revealable,
+  className,
+  type,
+  "aria-describedby": extraDescribedBy,
+  ...props
+}: FieldProps) {
   const t = useCopy().common;
   const id = useId();
   const [shown, setShown] = useState(false);
   const errId = `${id}-err`;
   const hintId = `${id}-hint`;
-  const describedBy = [error ? errId : null, hint ? hintId : null].filter(Boolean).join(" ") || undefined;
+  // The hint is hidden while an error shows, so only the visible message is referenced; a caller's own
+  // description (e.g. a suggestion below the field) is kept too.
+  const describedBy =
+    [error ? errId : null, hint && !error ? hintId : null, extraDescribedBy].filter(Boolean).join(" ") || undefined;
 
   return (
     <div className={className}>
@@ -36,6 +49,8 @@ export function TextField({ label, icon, error, hint, revealable, className, typ
         {label}
       </label>
       <div
+        // An input's frame, not a card (the detector reads any bordered box inside a box as one).
+        data-impeccable-ignore="nested-cards"
         className={cn(
           "flex h-12 items-center gap-3 rounded-2xl border-2 bg-bg px-4 transition-[border-color,box-shadow] duration-150",
           "focus-within:border-fg focus-within:shadow-[3px_3px_0_0_var(--focus)]",
@@ -48,12 +63,12 @@ export function TextField({ label, icon, error, hint, revealable, className, typ
           </span>
         )}
         <input
+          {...props}
           id={id}
           type={revealable ? (shown ? "text" : "password") : type}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted focus-visible:outline-none"
-          {...props}
         />
         {revealable && (
           <button
@@ -128,7 +143,7 @@ export function SelectField({ label, icon, error, hint, placeholder, options, cl
       <label htmlFor={id} className="mb-1.5 block text-sm font-semibold">
         {label}
       </label>
-      <div className={cn(frameClass(error), "relative pr-0")}>
+      <div data-impeccable-ignore="nested-cards" className={cn(frameClass(error), "relative pr-0")}>
         {icon && (
           <span className="text-muted [&>svg]:size-[18px]" aria-hidden>
             {icon}

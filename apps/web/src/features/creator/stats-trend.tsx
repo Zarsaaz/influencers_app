@@ -58,7 +58,14 @@ function useWidth<T extends HTMLElement>(fallback: number) {
  * two charts, never a dual axis). A shared crosshair follows the pointer or the arrow keys, and the
  * same numbers are available as a table.
  */
-export function StatsTrend({ snapshots }: { snapshots: Snapshot[] }) {
+export function StatsTrend({
+  snapshots,
+  headingLevel = "h4",
+}: {
+  snapshots: Snapshot[];
+  /** Level of each chart's title: one below the section heading it sits under. */
+  headingLevel?: "h3" | "h4";
+}) {
   const t = useCopy().dashboard;
   const sorted = useMemo(() => [...snapshots].sort((a, b) => a.taken_on.localeCompare(b.taken_on)), [snapshots]);
   const [active, setActive] = useState<string | null>(null);
@@ -86,6 +93,7 @@ export function StatsTrend({ snapshots }: { snapshots: Snapshot[] }) {
       <div className="@container">
         <div className="grid gap-6 @2xl:grid-cols-2 @2xl:gap-8">
           <TrendChart
+            heading={headingLevel}
             title={t.followers}
             points={followers}
             domain={domain}
@@ -97,6 +105,7 @@ export function StatsTrend({ snapshots }: { snapshots: Snapshot[] }) {
           />
           {engagement.length >= 2 && (
             <TrendChart
+              heading={headingLevel}
               title={t.engagement}
               points={engagement}
               domain={domain}
@@ -110,11 +119,12 @@ export function StatsTrend({ snapshots }: { snapshots: Snapshot[] }) {
       </div>
 
       <details className="group mt-5 text-sm">
-        <summary className="inline-flex cursor-pointer items-center gap-2 rounded-full font-semibold text-muted hover:text-fg">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full font-semibold text-muted hover:text-fg">
           {t.showTable}
         </summary>
         <div className="mt-3 max-h-72 overflow-auto rounded-2xl border-2 border-line">
           <table className="w-full text-left">
+            <caption className="sr-only">{`${t.statsTitle}, ${t.trendTitle}`}</caption>
             <thead className="sticky top-0 bg-surface-2">
               <tr>
                 <th scope="col" className="px-4 py-2 font-semibold">
@@ -149,6 +159,7 @@ export function StatsTrend({ snapshots }: { snapshots: Snapshot[] }) {
 }
 
 function TrendChart({
+  heading: Heading,
   title,
   points,
   domain,
@@ -158,6 +169,7 @@ function TrendChart({
   axisFormat,
   integer = false,
 }: {
+  heading: "h3" | "h4";
   title: string;
   points: Point[];
   domain: [number, number];
@@ -215,9 +227,9 @@ function TrendChart({
   return (
     <figure className="min-w-0">
       <figcaption>
-        <h3 id={titleId} className="text-sm font-semibold">
+        <Heading id={titleId} className="text-sm font-semibold">
           {title}
-        </h3>
+        </Heading>
         <p className="mt-1 font-mono text-3xl font-semibold leading-none tracking-tight">{format(shown.value)}</p>
         <p className="mt-2 text-sm text-muted" aria-live="polite">
           {hovered ? (

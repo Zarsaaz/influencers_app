@@ -31,8 +31,14 @@ export function SparksBox({ sparks, className }: { sparks: number; className?: s
         <h2 id="sparks-title" className="flex items-center gap-2 font-display text-lg font-bold tracking-tight">
           <Zap className="size-5 fill-ink" aria-hidden /> {t.sparksTitle}
         </h2>
-        <p className="font-mono text-4xl font-semibold leading-none tracking-tight md:text-5xl" aria-live="polite">
-          <RollingNumber value={sparks} format={formatSparks} />
+        {/* The rolling digits are visual only; screen readers hear the final balance once. */}
+        <p className="font-mono text-4xl font-semibold leading-none tracking-tight md:text-5xl">
+          <span aria-hidden>
+            <RollingNumber value={sparks} format={formatSparks} />
+          </span>
+          <span className="sr-only" aria-live="polite">
+            {formatSparks(sparks)}
+          </span>
         </p>
       </div>
       <p className="mt-4 text-sm leading-relaxed">{t.sparksBody}</p>

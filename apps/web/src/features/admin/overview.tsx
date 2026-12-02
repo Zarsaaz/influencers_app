@@ -107,7 +107,7 @@ function PanelHead({ title, href, id }: { title: string; href?: string; id: stri
       {href && (
         <Link
           href={href}
-          className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
+          className="tap-target relative inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
         >
           {t.viewAll} <ArrowRight className="size-3.5" aria-hidden />
         </Link>

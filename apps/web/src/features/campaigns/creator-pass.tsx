@@ -26,7 +26,7 @@ export function quotaUsed(quota: ApplicationQuota | undefined): boolean {
 }
 
 const ctaClass =
-  "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border-2 border-ink bg-ink px-4 font-display text-sm font-bold tracking-tight text-cream transition-transform duration-150 hover:-translate-y-0.5";
+  "tap-target relative inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border-2 border-ink bg-ink px-4 font-display text-sm font-bold tracking-tight text-cream transition-transform duration-150 hover:-translate-y-0.5";
 
 /** "Rs 299 for 30 days" (only the amount in mono), or null until `/options` loads. */
 function usePrice(product: Product | undefined) {

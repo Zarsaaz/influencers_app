@@ -10,7 +10,7 @@ import { TextAreaField } from "@/components/ui/field";
 import { DealStatusChip } from "@/features/deals/labels";
 import { fmtNode } from "@/i18n/format-node";
 import { fieldErrors, hasCode } from "@/lib/api/problem";
-import type { AdminReport, ReportStatus, UserRef } from "@/lib/api/types";
+import type { AdminReport, ReportOutcome, ReportStatus, UserRef } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatKarachiDate } from "@/lib/numbers";
 import { useAdminReports, useAdminStats, useResolveReport } from "./api";
@@ -201,7 +201,7 @@ function ResolveReportDialog({
   onDone,
 }: {
   report: AdminReport;
-  outcome: "resolved" | "dismissed";
+  outcome: ReportOutcome;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {

@@ -38,12 +38,15 @@ export function Panel({
 export function EmptyState({
   icon,
   title,
+  titleAs: Title = "p",
   body,
   action,
   children,
 }: {
   icon: ReactNode;
   title: string;
+  /** "h1" when the empty state is the whole page (a not-found state), so the page keeps one h1. */
+  titleAs?: "p" | "h1" | "h2" | "h3";
   body: string;
   action?: ReactNode;
   children?: ReactNode;
@@ -51,7 +54,8 @@ export function EmptyState({
   return (
     // Container query, not a viewport breakpoint: empty states sit in narrow dashboard
     // columns too, where a row layout would squeeze the text to one word per line.
-    <div className="@container rounded-2xl border-2 border-dashed border-line">
+    // A dashed placeholder well, not a card (the detector reads any bordered box in a panel as one).
+    <div data-impeccable-ignore="nested-cards" className="@container rounded-2xl border-2 border-dashed border-line">
       <div className="flex flex-col items-start gap-4 px-5 py-8 md:px-6 @lg:flex-row @lg:items-center @lg:gap-5">
         <span
           className="grid size-12 shrink-0 place-items-center rounded-full bg-surface-2 text-accent-text [&>svg]:size-6"
@@ -60,7 +64,7 @@ export function EmptyState({
           {icon}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">{title}</p>
+          <Title className="font-semibold">{title}</Title>
           <p className="mt-1 max-w-[60ch] text-sm leading-relaxed text-muted">{body}</p>
           {children}
         </div>

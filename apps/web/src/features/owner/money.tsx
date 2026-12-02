@@ -82,6 +82,7 @@ function MoneyBody({ data }: { data: PlatformMoney }) {
 
       <section className="box rounded-3xl p-5 md:p-6">
         <TimeChart
+          headingLevel="h2"
           title={t.daily}
           kind="bar"
           x={data.daily.map((d) => d.day)}

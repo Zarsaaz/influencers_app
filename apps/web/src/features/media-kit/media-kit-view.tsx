@@ -57,7 +57,7 @@ export function MediaKitView({
           </div>
           <Link
             href="/creator/profile"
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5 sm:self-center"
+            className="tap-target relative inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5 sm:self-center"
           >
             <PencilLine className="size-4" aria-hidden /> {t.ownEdit}
           </Link>

@@ -2,11 +2,13 @@
 
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createElement, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { createElement, useId, useRef, useState, type FormEvent } from "react";
 import { usePrefs } from "@/components/providers";
 import { Alert } from "@/components/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
 import { TextAreaField, TextField } from "@/components/ui/field";
+import { announce } from "@/components/ui/announce";
+import { useModalDialog } from "@/components/ui/use-modal-dialog";
 import { fmt } from "@/i18n/format";
 import { ApiError } from "@/lib/api/client";
 import { fieldErrors, problemMessage } from "@/lib/api/problem";
@@ -75,12 +77,7 @@ export function ActionDialog({
   // The API error the user has typed past (it no longer describes what is in the field).
   const [editedPast, setEditedPast] = useState<unknown>(null);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
+  useModalDialog(ref, open);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -293,12 +290,15 @@ export function QuickReply({ dealId, brandName, className }: { dealId: string; b
   const router = useRouter();
   const runner = useActionRunner(dealId, { name: brandName }, (action) => {
     if (action === "accept") router.push(`/creator/deals/${dealId}`);
+    // A declined offer leaves the list (and this component) at once: say so from outside it.
+    else announce(all.deal.done[action] ?? "");
   });
   const busy = runner.pendingAction !== null || runner.succeeded === "accept";
 
   return (
     <div className={cn("relative z-10", className)}>
-      <div className="flex flex-wrap justify-[inherit] gap-2">
+      {/* Every row has the same two buttons: the group name says whose offer they answer. */}
+      <div role="group" aria-label={fmt(all.dealList.replyTo, { name: brandName })} className="flex flex-wrap justify-[inherit] gap-2">
         <ActionButton
           action="accept"
           size="sm"

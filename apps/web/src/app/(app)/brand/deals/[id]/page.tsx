@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DealRoom } from "@/features/deals/deal-room";
-import { fetchDeal, fetchOptions } from "@/lib/api/server";
+import { fetchDeal, fetchDealMessages, fetchOptions } from "@/lib/api/server";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -17,5 +17,7 @@ export default async function BrandDealPage({ params }: Props) {
   if (result.status === "not-found") notFound();
   if (result.status === "unavailable") throw new Error(`GET /deals/${id} failed (${result.httpStatus})`);
   if (result.deal.viewer_role !== "brand") notFound();
-  return <DealRoom initialDeal={result.deal} initialOptions={options} />;
+  // An open chat paints with the page (no skeleton); the client then polls for newer messages.
+  const messages = result.deal.chat.open ? await fetchDealMessages(id) : null;
+  return <DealRoom initialDeal={result.deal} initialOptions={options} initialMessages={messages} />;
 }

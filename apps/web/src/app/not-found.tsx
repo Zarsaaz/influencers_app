@@ -10,7 +10,7 @@ export default function NotFound() {
   const all = useCopy();
   const t = all.notFound;
   return (
-    <main id="main" className="grid min-h-dvh place-items-center px-4 py-16">
+    <main id="main" tabIndex={-1} className="outline-none grid min-h-dvh place-items-center px-4 py-16">
       <div className="box mx-auto w-full max-w-lg rounded-3xl p-6 text-center md:p-8">
         <Link href="/" aria-label={all.auth.home} className="inline-block text-2xl">
           <Logo />

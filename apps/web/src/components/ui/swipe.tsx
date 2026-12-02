@@ -48,6 +48,8 @@ export function SwipeCard({
   return (
     <motion.article
       aria-hidden={!isTop}
+      // Cards are a stack on purpose: the ones behind are covered (and hidden from assistive tech).
+      data-impeccable-ignore="text-occlusion"
       className={cn(
         "absolute inset-0 overflow-hidden rounded-[30px] border-2 border-ink bg-surface",
         "shadow-[8px_8px_0_0_var(--pop-shadow)]",

@@ -118,6 +118,9 @@
     accent-color: var(--volt);
     caret-color: var(--focus);
     scrollbar-color: var(--line) var(--bg);
+    /* Focused or anchored elements never land under the sticky top bar or the phone tab bar. */
+    scroll-padding-top: 6rem;
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
   }
   [data-theme="light"] {
     accent-color: var(--grape);
@@ -171,6 +174,19 @@
 }
 [data-theme="light"] .box {
   --box-hover-shadow: var(--ink);
+}
+
+/*
+ * Touch target: grows the hit area of a small control (icon button, pill, chip) to at least 44px
+ * each way with an invisible ::after, without changing how it looks. The element must be
+ * positioned (add `relative` unless it already is absolute/fixed/sticky).
+ */
+@utility tap-target {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - 2.75rem) / 2));
+  }
 }
 
 /* Outlined display numerals (step numbers) */

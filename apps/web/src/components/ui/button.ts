@@ -21,7 +21,8 @@ const sizes: Record<ButtonSize, string> = {
 /** Shared button classes so links and buttons look identical. */
 export function buttonClasses(variant: ButtonVariant = "volt", size: ButtonSize = "md", className?: string) {
   return cn(
-    "relative inline-flex select-none items-center justify-center gap-2 rounded-full border-2 font-display font-bold tracking-tight",
+    // `tap-target` keeps the small (40px) size at a 44px hit area on touch screens.
+    "tap-target relative inline-flex select-none items-center justify-center gap-2 rounded-full border-2 font-display font-bold tracking-tight",
     "shadow-[4px_4px_0_0_var(--btn-shadow)] transition-[transform,box-shadow] duration-150 ease-out",
     "hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_0_var(--btn-shadow)]",
     "active:translate-x-[3px] active:translate-y-[3px] active:shadow-[1px_1px_0_0_var(--btn-shadow)]",

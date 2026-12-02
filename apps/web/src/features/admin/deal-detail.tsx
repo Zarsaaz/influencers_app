@@ -15,7 +15,7 @@ import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
 import { ApiError } from "@/lib/api/client";
 import { fieldErrors } from "@/lib/api/problem";
-import type { AdminDealDetail, DealStatus } from "@/lib/api/types";
+import type { AdminDealDetail, DisputeOutcome } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatCount, formatKarachiDate } from "@/lib/numbers";
 import { useAdminDeal, useResolveDispute } from "./api";
@@ -25,7 +25,7 @@ import { ReportItem } from "./reports";
 import { LIMITS, adminProblem, textError } from "./user-actions";
 
 /** How an admin closes a dispute (`POST /admin/deals/{id}/resolve` `status`). */
-type Outcome = Extract<DealStatus, "completed" | "cancelled">;
+type Outcome = DisputeOutcome;
 const OUTCOMES: Outcome[] = ["completed", "cancelled"];
 
 function BackLink() {
@@ -33,7 +33,7 @@ function BackLink() {
   return (
     <Link
       href="/admin/deals"
-      className="mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
+      className="tap-target relative mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
     >
       <ArrowLeft className="size-4" aria-hidden /> {t.back}
     </Link>
@@ -49,8 +49,9 @@ export function AdminDealView({ id }: { id: string }) {
   const valid = isUuid(id);
   const query = useAdminDeal(id, valid);
   const notFound = !valid || (query.error instanceof ApiError && (query.error.status === 404 || query.error.status === 422));
-  const c = usePrefs().t.admin.common;
-  const t = usePrefs().t.admin.deal;
+  const { t: all } = usePrefs();
+  const c = all.admin.common;
+  const t = all.admin.deal;
 
   if (notFound) {
     return (
@@ -59,6 +60,7 @@ export function AdminDealView({ id }: { id: string }) {
         <Panel>
           <EmptyState
             icon={<SearchX />}
+            titleAs="h1"
             title={c.notFoundTitle}
             body={c.notFoundBody}
             action={
@@ -75,7 +77,11 @@ export function AdminDealView({ id }: { id: string }) {
     return (
       <>
         <BackLink />
-        <div className="box rounded-[32px] p-6">
+        <h1 className="sr-only">{all.admin.deals.title}</h1>
+        <div className="box rounded-[32px] p-6" aria-busy="true">
+          <p className="sr-only" role="status">
+            {all.common.loading}
+          </p>
           <SkeletonRows rows={4} />
         </div>
       </>
@@ -85,6 +91,7 @@ export function AdminDealView({ id }: { id: string }) {
     return (
       <>
         <BackLink />
+        <h1 className="sr-only">{all.admin.deals.title}</h1>
         <LoadError onRetry={() => query.refetch()} />
       </>
     );

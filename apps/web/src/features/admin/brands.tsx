@@ -129,7 +129,7 @@ function BrandsTable({ items, onDone }: { items: AdminUser[]; onDone: (message: 
                   <button
                     type="button"
                     onClick={() => setRemoving(b)}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-full border-2 border-line px-3 text-sm font-semibold text-muted transition-colors hover:border-danger hover:text-danger"
+                    className="tap-target relative inline-flex h-10 items-center gap-1.5 rounded-full border-2 border-line px-3 text-sm font-semibold text-muted transition-colors hover:border-danger hover:text-danger"
                   >
                     <BadgeX className="size-4" aria-hidden /> {t.unverify}
                   </button>
@@ -172,7 +172,7 @@ function QuickVerify({ brand, onDone }: { brand: AdminUser; onDone: (message: st
             { onSuccess: () => onDone(fmt(all.admin.user.done.verify ?? "", { name: brand.display })) },
           )
         }
-        className="inline-flex h-10 items-center gap-1.5 rounded-full border-2 border-ink bg-volt px-3 text-sm font-semibold text-ink transition-transform duration-150 hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-60"
+        className="tap-target relative inline-flex h-10 items-center gap-1.5 rounded-full border-2 border-ink bg-volt px-3 text-sm font-semibold text-ink transition-transform duration-150 hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-60"
       >
         {mutation.isPending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <BadgeCheck className="size-4" aria-hidden />}
         {all.admin.brands.verify}

@@ -108,6 +108,11 @@ export const campaignsEn = {
     emptyTitle: "No campaigns yet.",
     emptyBody: "Post your first campaign: describe the work, and creators in your niche apply with a pitch.",
     emptyBodyNoPass: "With a Brand Pass you can post your first campaign and let creators apply.",
+    statusLabel: "Campaign status",
+    statuses: { all: "All", open: "Open", closed: "Closed" },
+    emptyFiltered: { open: "No open campaigns.", closed: "No closed campaigns." },
+    emptyFilteredBody: "Campaigns with this status show up here.",
+    showAll: "Show all campaigns",
   },
   brandCampaign: {
     back: "Back to campaigns",
@@ -378,6 +383,11 @@ export const campaignsUr: CampaignsCopy = {
     emptyTitle: "Abhi koi campaign nahi.",
     emptyBody: "Apni pehli campaign post karo: kaam batao, aur aap ke niche ke creators pitch ke saath apply karenge.",
     emptyBodyNoPass: "Brand Pass ke saath apni pehli campaign post karo aur creators ko apply karne do.",
+    statusLabel: "Campaign ka status",
+    statuses: { all: "Sab", open: "Khuli", closed: "Band" },
+    emptyFiltered: { open: "Koi khuli campaign nahi.", closed: "Koi band campaign nahi." },
+    emptyFilteredBody: "Is status ki campaigns yahan nazar aati hain.",
+    showAll: "Sab campaigns dikhao",
   },
   brandCampaign: {
     back: "Campaigns par wapas",

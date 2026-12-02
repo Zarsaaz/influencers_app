@@ -16,10 +16,12 @@ export function VerifyBanner({ email }: { email: string }) {
     <div className="border-b-2 border-ink bg-chai text-ink">
       <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center md:px-8">
         <MailWarning className="hidden size-5 shrink-0 sm:block" aria-hidden />
-        <p className="flex-1 text-sm font-medium leading-relaxed">
-          {fmt(t.unverifiedBody, { email })}
-          {resend.isError && <span className="mt-1 block font-semibold">{problemMessage(resend.error, all)}</span>}
-        </p>
+        <div className="flex-1 text-sm font-medium leading-relaxed">
+          <p>{fmt(t.unverifiedBody, { email })}</p>
+          <p role="alert" className="empty:hidden">
+            {resend.isError && <span className="mt-1 block font-semibold">{problemMessage(resend.error, all)}</span>}
+          </p>
+        </div>
         <div aria-live="polite" className="shrink-0">
           {resend.isSuccess ? (
             <p className="text-sm font-semibold">{t.unverifiedSent}</p>
@@ -28,7 +30,7 @@ export function VerifyBanner({ email }: { email: string }) {
               type="button"
               onClick={() => resend.mutate()}
               disabled={resend.isPending}
-              className="h-10 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5 disabled:opacity-70"
+              className="tap-target relative h-10 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5 disabled:opacity-70"
             >
               {resend.isPending ? t.unverifiedSending : t.unverifiedResend}
             </button>

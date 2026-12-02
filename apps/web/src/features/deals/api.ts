@@ -188,12 +188,13 @@ function lastConfirmedId(messages: ChatMessage[] | undefined): string | undefine
 }
 
 /**
- * The deal's chat. The first fetch reads every message (following `has_more`); after that it polls
+ * The deal's chat. The first fetch reads every message (following `has_more`), unless the server
+ * render already did (`initial`); after that it polls
  * every 4s with `after=<last id>` and appends. TanStack pauses the interval while the tab is hidden,
  * `enabled` keeps it off while the chat is closed, and `poll` stops it once the chat is read-only. New messages merge into the cache as it is
  * when they arrive, so an optimistic message sent meanwhile is never dropped.
  */
-export function useMessages(dealId: string, enabled: boolean, poll: boolean) {
+export function useMessages(dealId: string, enabled: boolean, poll: boolean, initial?: Message[] | null) {
   const queryClient = useQueryClient();
   const key = dealKeys.messages(dealId);
   return useQuery({
@@ -215,6 +216,8 @@ export function useMessages(dealId: string, enabled: boolean, poll: boolean) {
       }
       return mergeMessages(queryClient.getQueryData<ChatMessage[]>(key) ?? [], fetched);
     },
+    // Seeded from the server render; the first poll then only asks for anything newer.
+    initialData: initial ?? undefined,
     enabled,
     refetchInterval: enabled && poll ? CHAT_POLL_MS : false,
     refetchIntervalInBackground: false,

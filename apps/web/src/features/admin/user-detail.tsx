@@ -56,7 +56,7 @@ function BackLink() {
   return (
     <Link
       href="/admin/users"
-      className="mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
+      className="tap-target relative mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
     >
       <ArrowLeft className="size-4" aria-hidden /> {t.back}
     </Link>
@@ -69,6 +69,7 @@ function BackLink() {
  * (suspend or unsuspend; for brands the badge and Sparks). Every action refetches on success.
  */
 export function AdminUserView({ id }: { id: string }) {
+  const { t: all } = usePrefs();
   const valid = isUuid(id);
   const query = useAdminUser(id, valid);
   const notFound = !valid || (query.error instanceof ApiError && (query.error.status === 404 || query.error.status === 422));
@@ -78,7 +79,11 @@ export function AdminUserView({ id }: { id: string }) {
     return (
       <>
         <BackLink />
-        <div className="box rounded-[32px] p-6">
+        <h1 className="sr-only">{all.admin.users.title}</h1>
+        <div className="box rounded-[32px] p-6" aria-busy="true">
+          <p className="sr-only" role="status">
+            {all.common.loading}
+          </p>
           <SkeletonRows rows={4} />
         </div>
       </>
@@ -88,6 +93,7 @@ export function AdminUserView({ id }: { id: string }) {
     return (
       <>
         <BackLink />
+        <h1 className="sr-only">{all.admin.users.title}</h1>
         <LoadError onRetry={() => query.refetch()} />
       </>
     );
@@ -104,6 +110,7 @@ function UserNotFound() {
       <Panel>
         <EmptyState
           icon={<SearchX />}
+          titleAs="h1"
           title={c.notFoundTitle}
           body={c.notFoundBody}
           action={
@@ -183,7 +190,7 @@ function UserDetail({ detail }: { detail: AdminUserDetail }) {
                     {detail.creator_profile?.onboarded_at && !suspended && (
                       <Link
                         href={`/c/${u.username}`}
-                        className="inline-flex min-h-8 items-center gap-1 font-semibold text-accent-text underline-offset-4 hover:underline"
+                        className="tap-target relative inline-flex min-h-8 items-center gap-1 font-semibold text-accent-text underline-offset-4 hover:underline"
                       >
                         {t.publicKit} <ExternalLink className="size-3.5" aria-hidden />
                       </Link>
@@ -298,6 +305,14 @@ function UserDetail({ detail }: { detail: AdminUserDetail }) {
                 ))}
               </ul>
             )}
+            {u.role !== "admin" && (
+              <Link
+                href={`/admin/orders?user=${u.id}`}
+                className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
+              >
+                {t.ordersLink} <ArrowRight className="size-3.5" aria-hidden />
+              </Link>
+            )}
           </Panel>
           <Panel title={t.auditTitle}>
             {detail.recent_audit.length === 0 ? (
@@ -322,7 +337,7 @@ function UserDetail({ detail }: { detail: AdminUserDetail }) {
             )}
             <Link
               href={`/admin/audit?target=${u.id}`}
-              className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
+              className="tap-target relative mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
             >
               {t.auditLink} <ArrowRight className="size-3.5" aria-hidden />
             </Link>
@@ -453,7 +468,7 @@ function DealsPanel({ detail }: { detail: AdminUserDetail }) {
         ))}
       </dl>
       {d.total > 0 && (
-        <Link href={base} className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-accent-text underline-offset-4 hover:underline">
+        <Link href={base} className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent-text underline-offset-4 hover:underline">
           {t.dealsLink} <ArrowRight className="size-3.5" aria-hidden />
         </Link>
       )}

@@ -16,7 +16,7 @@ function BackLink({ href, label }: { href: string; label: string }) {
   return (
     <Link
       href={href}
-      className="mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
+      className="tap-target relative mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
     >
       <ArrowLeft className="size-4" aria-hidden /> {label}
     </Link>
@@ -64,6 +64,7 @@ export function CampaignNotFound({ side }: { side: "brand" | "creator" }) {
       <Panel>
         <EmptyState
           icon={<SearchX />}
+          titleAs="h1"
           title={t.title}
           body={side === "brand" ? t.bodyBrand : t.bodyCreator}
           action={

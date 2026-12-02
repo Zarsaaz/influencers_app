@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { EmptyState, PageHeader } from "@/components/app/page-parts";
 import { usePrefs } from "@/components/providers";
 import { fmt } from "@/i18n/format";
-import type { AuditEntry, AuditQuery } from "@/lib/api/types";
+import type { AuditEntry, AuditQuery, JsonValue } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatSigned } from "@/lib/numbers";
 import { useAdminAudit, useAdminUser } from "./api";
@@ -31,13 +31,13 @@ const META_ORDER = ["delta", "balance", "from", "status", "reason", "note", "rol
 export function AuditDetails({ entry }: { entry: AuditEntry }) {
   const { t: all } = usePrefs();
   const t = all.admin.audit;
-  const meta = (entry.meta ?? {}) as Record<string, unknown>;
+  const meta = entry.meta ?? {};
   const keys = Object.keys(meta)
     .filter((k) => META_ORDER.includes(k) && meta[k] !== null && meta[k] !== "")
     .sort((a, b) => META_ORDER.indexOf(a) - META_ORDER.indexOf(b));
   if (!keys.length) return <span className="text-muted">{all.admin.common.dash}</span>;
 
-  const value = (key: string, raw: unknown): ReactNode => {
+  const value = (key: string, raw: JsonValue | undefined): ReactNode => {
     if (key === "delta" && typeof raw === "number") return <span className="font-mono font-semibold">{formatSigned(raw)}</span>;
     if (key === "balance" && typeof raw === "number") return <span className="font-mono">{raw}</span>;
     if ((key === "status" || key === "from") && typeof raw === "string") {
@@ -152,7 +152,7 @@ export function AdminAuditView() {
                               onClick={() => set({ actor: e.actor?.id ?? null }, "push")}
                               aria-label={fmt(t.onlyActor, { name: e.actor.display })}
                               title={fmt(t.onlyActor, { name: e.actor.display })}
-                              className="-my-1 grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+                              className="tap-target relative -my-1 grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg"
                             >
                               <Filter className="size-3.5" aria-hidden />
                             </button>
@@ -193,7 +193,7 @@ function UserChip({ id, template, onClear }: { id: string; template: string; onC
       <Link href={userHref(id)} className="underline-offset-4 hover:underline">
         {fmt(template, { name })}
       </Link>
-      <button type="button" onClick={onClear} aria-label={t.clearFilter} className="grid size-9 place-items-center rounded-full transition-colors hover:bg-ink/10">
+      <button type="button" onClick={onClear} aria-label={t.clearFilter} className="tap-target relative grid size-9 place-items-center rounded-full transition-colors hover:bg-ink/10">
         <X className="size-4" aria-hidden />
       </button>
     </span>

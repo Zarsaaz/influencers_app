@@ -131,6 +131,8 @@ export function BuyPanel({
   return (
     <section
       aria-labelledby="buy-title"
+      // The price shows at the choice, in the total and on the pay button on purpose: a payment confirms its amount.
+      data-impeccable-ignore="repeated-container-text"
       className={cn("box @container scroll-mt-24 rounded-3xl p-5 md:p-6", className)}
     >
       <h2 id="buy-title" className="font-display text-lg font-bold tracking-tight">

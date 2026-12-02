@@ -19,6 +19,7 @@ import type {
   DealPage,
   DiscoverQuery,
   Me,
+  Message,
   MyApplications,
   NotificationPage,
   Options,
@@ -235,6 +236,33 @@ export const fetchDeal = cache(async (id: string): Promise<DealResult> => {
     return { status: "unavailable", httpStatus: 0 };
   }
 });
+
+/**
+ * The deal's chat so far (every page, like the client's first fetch), so the deal room paints its
+ * messages with the page instead of a skeleton. Null on any failure: the client then fetches them.
+ */
+export async function fetchDealMessages(id: string): Promise<Message[] | null> {
+  if (!UUID.test(id)) return null;
+  try {
+    const items: Message[] = [];
+    let after: string | undefined;
+    for (let round = 0; round < 20; round++) {
+      const { data } = await serverApi.GET("/api/v1/deals/{id}/messages", {
+        params: { path: { id }, query: after ? { after, limit: 100 } : { limit: 100 } },
+        headers: await sessionHeaders(),
+        cache: "no-store",
+      });
+      if (!data) return null;
+      items.push(...data.items);
+      const last = data.items[data.items.length - 1];
+      if (!data.has_more || !last) break;
+      after = last.id;
+    }
+    return items;
+  } catch {
+    return null;
+  }
+}
 
 /** `GET /notifications` (first page, everything) for the signed-in user. Null on any failure. */
 export async function fetchNotificationsPage(perPage: number): Promise<NotificationPage | null> {

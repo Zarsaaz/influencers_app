@@ -13,6 +13,7 @@ import { TextAreaField } from "@/components/ui/field";
 import { Sticker } from "@/components/ui/sticker";
 import { useOptions } from "@/features/creator/api";
 import { Avatar } from "@/features/creator/avatar";
+import { brandHref } from "@/features/trust/links";
 import { PaysOnTimeShort, RatingInline } from "@/features/trust/rating";
 import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
@@ -53,7 +54,7 @@ export function CreatorCampaignView({
     <div className="max-w-6xl">
       <Link
         href="/creator/campaigns"
-        className="mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
+        className="tap-target relative mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
       >
         <ArrowLeft className="size-4" aria-hidden /> {t.back}
       </Link>
@@ -62,7 +63,7 @@ export function CreatorCampaignView({
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <span className="flex min-w-0 items-center gap-1">
             <Link
-              href={`/creator/brands/${campaign.brand.id}`}
+              href={brandHref(campaign.brand.id, `/creator/campaigns/${campaign.id}`)}
               className="truncate font-semibold underline-offset-4 hover:underline"
             >
               {campaign.brand.brand_name}
@@ -333,8 +334,8 @@ function BrandPanel({ campaign }: { campaign: Campaign }) {
       </div>
       <PaysOnTimeShort pot={b.pays_on_time} className="mt-3" />
       <Link
-        href={`/creator/brands/${b.id}`}
-        className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-full text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
+        href={brandHref(b.id, `/creator/campaigns/${campaign.id}`)}
+        className="mt-4 inline-flex h-11 items-center gap-1.5 rounded-full text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
       >
         {fmt(t.brandLink, { name: b.brand_name })} <ArrowRight className="size-4" aria-hidden />
       </Link>

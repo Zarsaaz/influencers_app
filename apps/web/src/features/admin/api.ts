@@ -22,7 +22,7 @@ export const adminKeys = {
   users: (query: AdminUserQuery) => ["admin", "users", query] as const,
   user: (id: string) => ["admin", "user", id] as const,
   reports: (status: ReportStatus, page: number) => ["admin", "reports", status, page] as const,
-  orders: (status: OrderStatus | "", page: number) => ["admin", "orders", status, page] as const,
+  orders: (status: OrderStatus | "", page: number, userId: string) => ["admin", "orders", status, page, userId] as const,
   deals: (query: AdminDealQuery) => ["admin", "deals", query] as const,
   deal: (id: string) => ["admin", "deal", id] as const,
   audit: (query: AuditQuery) => ["admin", "audit", query] as const,
@@ -69,14 +69,16 @@ export function useAdminReports(status: ReportStatus, page: number) {
   });
 }
 
-/** `GET /admin/orders?status&page`, newest first; an empty status lists every order. */
-export function useAdminOrders(status: OrderStatus | "", page: number) {
+/** `GET /admin/orders?status&user_id&page`, newest first; an empty status lists every order, an empty user everyone's. */
+export function useAdminOrders(status: OrderStatus | "", page: number, userId = "") {
   return useQuery({
-    queryKey: adminKeys.orders(status, page),
+    queryKey: adminKeys.orders(status, page, userId),
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/admin/orders", {
-          params: { query: { ...(status ? { status } : {}), page, per_page: ADMIN_PER_PAGE } },
+          params: {
+            query: { ...(status ? { status } : {}), ...(userId ? { user_id: userId } : {}), page, per_page: ADMIN_PER_PAGE },
+          },
         }),
       ),
     placeholderData: keepPreviousData,

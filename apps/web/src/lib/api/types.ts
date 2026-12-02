@@ -170,8 +170,12 @@ export type SparksAdjusted = JsonBody<paths["/api/v1/admin/users/{id}/sparks"]["
 export type AdminReportPage = JsonBody<paths["/api/v1/admin/reports"]["get"]["responses"][200]>;
 export type AdminReport = AdminReportPage["items"][number];
 export type ReportStatus = AdminReport["status"];
-/** `POST /api/v1/admin/reports/{id}/resolve` body. */
-export type ReportResolution = JsonBody<paths["/api/v1/admin/reports/{id}/resolve"]["post"]["requestBody"]>;
+/** How an admin closes a report. */
+export type ReportOutcome = "resolved" | "dismissed";
+/** `POST /api/v1/admin/reports/{id}/resolve` body (the schema types `status` as any string; the API accepts these two). */
+export type ReportResolution = Omit<JsonBody<paths["/api/v1/admin/reports/{id}/resolve"]["post"]["requestBody"]>, "status"> & {
+  status: ReportOutcome;
+};
 /** `GET /api/v1/admin/orders`: one `Page<AdminOrder>`, newest first. */
 export type AdminOrderPage = JsonBody<paths["/api/v1/admin/orders"]["get"]["responses"][200]>;
 export type AdminOrder = AdminOrderPage["items"][number];
@@ -181,11 +185,21 @@ export type AdminDeal = AdminDealPage["items"][number];
 export type AdminDealQuery = NonNullable<paths["/api/v1/admin/deals"]["get"]["parameters"]["query"]>;
 /** `GET /api/v1/admin/deals/{id}`: the deal as its brand sees it (no actions), its reports and chat size. */
 export type AdminDealDetail = JsonBody<paths["/api/v1/admin/deals/{id}"]["get"]["responses"][200]>;
-/** `POST /api/v1/admin/deals/{id}/resolve` body: close a disputed deal. */
-export type DisputeResolution = JsonBody<paths["/api/v1/admin/deals/{id}/resolve"]["post"]["requestBody"]>;
+/** How an admin closes a disputed deal. */
+export type DisputeOutcome = Extract<DealStatus, "completed" | "cancelled">;
+/** `POST /api/v1/admin/deals/{id}/resolve` body: close a disputed deal (`status` narrowed as for reports). */
+export type DisputeResolution = Omit<JsonBody<paths["/api/v1/admin/deals/{id}/resolve"]["post"]["requestBody"]>, "status"> & {
+  status: DisputeOutcome;
+};
 /** `GET /api/v1/admin/audit`: one `Page<AuditEntry>`, newest first. */
 export type AuditPage = JsonBody<paths["/api/v1/admin/audit"]["get"]["responses"][200]>;
-export type AuditEntry = AuditPage["items"][number];
+/** A JSON value, for the API's free-form fields. */
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+/**
+ * One audit log entry. `meta` is free-form JSON (reason, note, delta, …); the generated schema says
+ * `Record<string, never>`, which reads as "nothing", so it is retyped here.
+ */
+export type AuditEntry = Omit<AuditPage["items"][number], "meta"> & { meta: { [key: string]: JsonValue } | null };
 export type AuditQuery = NonNullable<paths["/api/v1/admin/audit"]["get"]["parameters"]["query"]>;
 
 /** Owner console (SPEC §17), `/api/v1/platform/*`: owner session only. */

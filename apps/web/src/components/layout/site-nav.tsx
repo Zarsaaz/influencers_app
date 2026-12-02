@@ -17,6 +17,8 @@ export function SiteNav({ home = null, anchorBase = "" }: { home?: string | null
   const { scrollY, scrollYProgress } = useScroll();
   const progress = useSpring(scrollYProgress, { stiffness: 160, damping: 30 });
   const [hidden, setHidden] = useState(false);
+  // Never hide while a link or control in it has keyboard focus (focus must stay visible).
+  const [focusWithin, setFocusWithin] = useState(false);
 
   // Hide on scroll down, reveal on scroll up
   useMotionValueEvent(scrollY, "change", (y) => {
@@ -39,15 +41,19 @@ export function SiteNav({ home = null, anchorBase = "" }: { home?: string | null
         style={{ scaleX: progress }}
       />
       <motion.header
-        animate={{ y: hidden ? -110 : 0 }}
+        animate={{ y: hidden && !focusWithin ? -110 : 0 }}
         transition={{ type: "spring", stiffness: 300, damping: 32 }}
+        onFocus={() => setFocusWithin(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusWithin(false);
+        }}
         className="fixed inset-x-0 top-3 z-50 px-3 md:top-5"
       >
         <nav
-          aria-label="Main"
+          aria-label={t.nav.main}
           className="mx-auto flex h-14 max-w-6xl items-center gap-2 rounded-full border-[length:var(--box-border)] border-line bg-surface pl-5 pr-2 shadow-[var(--box-shadow-rest)] md:h-16 md:pl-6"
         >
-          <Link href="/" className="mr-auto text-2xl md:text-[28px]" aria-label="DealPakki home">
+          <Link href="/" className="mr-auto text-2xl md:text-[28px]" aria-label={t.nav.home}>
             <Logo />
           </Link>
 

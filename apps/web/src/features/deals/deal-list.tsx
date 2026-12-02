@@ -12,12 +12,13 @@ import { useOptions } from "@/features/creator/api";
 import { Avatar } from "@/features/creator/avatar";
 import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
+import { brandHref } from "@/features/trust/links";
 import { PaysOnTimeShort, RatingInline } from "@/features/trust/rating";
 import type { DealCounts, DealPage, DealSide, DealSummary, Options } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatDay } from "@/lib/numbers";
 import { useDealCounts, useDeals } from "./api";
-import { DEAL_GROUP_IDS, DEALS_PER_PAGE, type DealGroup } from "./groups";
+import { DEAL_GROUP_IDS, DEALS_PER_PAGE, groupOf, type DealGroup } from "./groups";
 import { Countdown } from "./countdown";
 import { QuickReply } from "./deal-actions";
 import { DealStatusChip, deliverablesText, PayAmount } from "./labels";
@@ -44,7 +45,7 @@ function otherParty(deal: DealSummary) {
         src: null,
         verified: deal.brand.verified,
         rating: deal.brand.rating,
-        href: `/creator/brands/${deal.brand.id}`,
+        href: brandHref(deal.brand.id, `/creator/offers?tab=${groupOf(deal.status)}`),
       };
 }
 
@@ -335,7 +336,7 @@ function Tabs({
           tabIndex={group === id ? 0 : -1}
           onClick={() => onGroup(id)}
           className={cn(
-            "inline-flex h-9 items-center gap-2 rounded-full border-2 px-3.5 text-sm font-semibold transition-colors duration-150 sm:px-4",
+            "tap-target relative inline-flex h-9 items-center gap-2 rounded-full border-2 px-3.5 text-sm font-semibold transition-colors duration-150 sm:px-4",
             group === id ? "border-ink bg-volt text-ink" : "border-transparent text-muted hover:text-fg",
           )}
         >
@@ -486,7 +487,7 @@ export function SeeAllLink({ href }: { href: string }) {
   return (
     <Link
       href={href}
-      className="inline-flex h-10 items-center gap-1.5 rounded-full px-1 text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
+      className="tap-target relative inline-flex h-10 items-center gap-1.5 rounded-full px-1 text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
     >
       {t.seeAll} <ArrowRight className="size-4" aria-hidden />
     </Link>

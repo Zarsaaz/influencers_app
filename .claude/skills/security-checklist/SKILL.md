@@ -49,7 +49,7 @@ Walk through every section that applies to the change. For each item, either con
 
 - Browser talks to the API only via same-origin `/api/*` rewrite → cookies stay first-party.
 - State-changing API routes check `Origin` matches `APP_BASE_URL` (CSRF defence on top of SameSite).
-- Security headers are set in `next.config.ts`. TODO before auth ships: nonce-based CSP via `proxy.ts`.
+- Security headers are set in `next.config.ts`. A nonce-based CSP is set per request in `proxy.ts` (keep `form-action` in sync with the payment hosts).
 - Never put secrets in `NEXT_PUBLIC_*` variables.
 
 ## 7. Secrets & config

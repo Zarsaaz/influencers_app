@@ -46,7 +46,7 @@ export default async function MediaKitPage({ params }: Props) {
   return (
     <>
       <SiteNav home={me ? roleHome(me.user.role) : null} anchorBase="/" />
-      <main id="main">
+      <main id="main" tabIndex={-1} className="outline-none">
         <MediaKitView creator={result.creator} viewer={viewerOf(me, result.creator.username)} options={options} />
       </main>
       <SiteFooter />

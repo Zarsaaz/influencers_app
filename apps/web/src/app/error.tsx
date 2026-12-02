@@ -9,7 +9,7 @@ export default function RootError({ error, retry }: { error: unknown; retry: () 
     console.error(error);
   }, [error]);
   return (
-    <main id="main" className="grid min-h-dvh place-items-center px-4 py-16">
+    <main id="main" tabIndex={-1} className="outline-none grid min-h-dvh place-items-center px-4 py-16">
       <ErrorState retry={retry} />
     </main>
   );

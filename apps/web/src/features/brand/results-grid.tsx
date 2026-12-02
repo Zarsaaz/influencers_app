@@ -110,9 +110,9 @@ export function ResultsGrid({
     body = (
       <>
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2" aria-live="polite">
-          <p className="font-semibold">
+          <h2 className="font-semibold">
             {data.total === 1 ? t.resultsOne : fmt(t.results, { n: data.total.toLocaleString("en-PK") })}
-          </p>
+          </h2>
           {stale ? (
             <p className="text-sm text-muted">{t.updating}</p>
           ) : (
@@ -192,7 +192,7 @@ function Pagination({
     e.preventDefault();
     onPage(n);
   };
-  const edge = "inline-flex h-10 items-center gap-1 rounded-full border-2 px-3 text-sm font-semibold transition-colors";
+  const edge = "tap-target relative inline-flex h-10 items-center gap-1 rounded-full border-2 px-3 text-sm font-semibold transition-colors";
 
   return (
     <nav aria-label={t.pages} className="mt-8 flex items-center justify-between gap-3 @xl:justify-center">
@@ -201,7 +201,8 @@ function Pagination({
           <ChevronLeft className="size-4" aria-hidden /> {t.prev}
         </a>
       ) : (
-        <span aria-hidden className={cn(edge, "border-transparent text-muted opacity-50")}>
+        // Disabled stand-in (hidden from assistive tech): dimmed on purpose, exempt from contrast.
+        <span aria-hidden data-impeccable-ignore="low-contrast" className={cn(edge, "border-transparent text-muted opacity-50")}>
           <ChevronLeft className="size-4" /> {t.prev}
         </span>
       )}
@@ -221,7 +222,7 @@ function Pagination({
                 aria-label={fmt(t.page, { n })}
                 aria-current={n === page ? "page" : undefined}
                 className={cn(
-                  "grid size-10 place-items-center rounded-full border-2 font-mono text-sm font-semibold transition-colors",
+                  "tap-target relative grid size-10 place-items-center rounded-full border-2 font-mono text-sm font-semibold transition-colors",
                   n === page ? "border-ink bg-volt text-ink" : "border-line hover:border-fg",
                 )}
               >
@@ -237,7 +238,7 @@ function Pagination({
           {t.next} <ChevronRight className="size-4" aria-hidden />
         </a>
       ) : (
-        <span aria-hidden className={cn(edge, "border-transparent text-muted opacity-50")}>
+        <span aria-hidden data-impeccable-ignore="low-contrast" className={cn(edge, "border-transparent text-muted opacity-50")}>
           {t.next} <ChevronRight className="size-4" />
         </span>
       )}

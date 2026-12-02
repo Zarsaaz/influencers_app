@@ -237,7 +237,7 @@ export function BrandDeck({
         <Link
           href={BUY_SPARKS_HREF}
           aria-label={fmt(all.shell.sparksLabel, { n: me.wallet.sparks })}
-          className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-volt px-3 py-1 font-mono text-xs font-bold text-ink shadow-[2px_2px_0_0_var(--pop-shadow)] transition-transform hover:-translate-y-0.5"
+          className="tap-target relative inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-volt px-3 py-1 font-mono text-xs font-bold text-ink shadow-[2px_2px_0_0_var(--pop-shadow)] transition-transform hover:-translate-y-0.5"
         >
           <Zap className="size-3.5 fill-ink" aria-hidden />
           {me.wallet.sparks.toLocaleString("en-PK")} <span className="font-sans">{t.sparks}</span>
@@ -248,7 +248,7 @@ export function BrandDeck({
         ref={deckRef}
         role="group"
         tabIndex={-1}
-        aria-roledescription="card stack"
+        aria-roledescription={all.nav.cardStack}
         aria-label={t.deckLabel}
         aria-describedby="deck-keys"
         className="relative h-[470px] rounded-[30px] outline-offset-8 sm:h-[520px]"

@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useMe } from "@/components/app/me-context";
 import { PageHeader, Panel } from "@/components/app/page-parts";
 import { usePrefs } from "@/components/providers";
@@ -168,19 +168,37 @@ function Segmented<T extends Theme | Lang>({ name, options }: { name: "theme" | 
   const value = name === "theme" ? prefs.theme : prefs.lang;
   const set = (v: T) => (name === "theme" ? prefs.setTheme(v as Theme) : prefs.setLang(v as Lang));
   const label = name === "theme" ? prefs.t.pages.settings.themeLabel : prefs.t.pages.settings.languageLabel;
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // A radio group is one tab stop; arrow keys move and select (WAI-ARIA radio group).
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const i = Math.max(0, options.findIndex((o) => o.id === value));
+    const step = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
+    const next = e.key === "Home" ? 0 : e.key === "End" ? options.length - 1 : (i + step + options.length) % options.length;
+    const option = options[next];
+    if (!option) return;
+    set(option.id);
+    refs.current[next]?.focus();
+  }
 
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-full bg-surface-2 p-1">
-      {options.map((o) => (
+    <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="flex rounded-full bg-surface-2 p-1">
+      {options.map((o, i) => (
         <button
           key={o.id}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
           type="button"
           role="radio"
           aria-checked={value === o.id}
+          tabIndex={value === o.id ? 0 : -1}
           onClick={() => set(o.id)}
           data-impeccable-ignore="low-contrast"
           className={cn(
-            "relative z-10 h-9 rounded-full px-4 text-sm font-semibold transition-colors",
+            "tap-target relative z-10 h-9 rounded-full px-4 text-sm font-semibold transition-colors",
             value === o.id ? "text-ink" : "text-muted hover:text-fg",
           )}
         >

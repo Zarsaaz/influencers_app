@@ -12,7 +12,7 @@ export default function CreatorNotFound() {
   return (
     <>
       <SiteNav anchorBase="/" />
-      <main id="main" className="grid min-h-dvh place-items-center px-4 pb-16 pt-28">
+      <main id="main" tabIndex={-1} className="outline-none grid min-h-dvh place-items-center px-4 pb-16 pt-28">
         <div className="box mx-auto w-full max-w-lg rounded-3xl p-6 text-center md:p-8">
           <span className="mx-auto grid size-14 place-items-center rounded-full bg-surface-2 text-accent-text" aria-hidden>
             <SearchX className="size-7" />

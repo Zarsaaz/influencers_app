@@ -275,7 +275,8 @@ function Preview({ values, options }: { values: Values; options: Options | undef
 
   return (
     <Panel title={t.previewTitle}>
-      <div className="rounded-2xl border-2 border-line bg-bg p-4">
+      {/* The preview of the card creators see: a card on purpose. */}
+      <div data-impeccable-ignore="nested-cards" className="rounded-2xl border-2 border-line bg-bg p-4">
         <div className="flex items-start gap-3">
           <Avatar src={null} name={name} className="size-12 text-xl" />
           <div className="min-w-0 flex-1">

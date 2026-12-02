@@ -41,6 +41,12 @@ const PAIRS = [
   { label: "Muted text · light well (stats)", fg: "#57516a", bg: "#ece4d3" },
   { label: "Accent text · light", fg: "#5a3df0", bg: "#f5f0e6" },
   { label: "Error text · light", fg: "#a8420a", bg: "#fffcf5" },
+  // Admin deals table: a disputed row is pink at 15% (25% on hover) over the surface. Muted and
+  // error text are the tightest pairs on it.
+  { label: "Muted text · disputed row · dark", fg: "#aaa3ba", bg: "#381e36" },
+  { label: "Muted text · disputed row hover · dark", fg: "#aaa3ba", bg: "#502547" },
+  { label: "Muted text · disputed row · light", fg: "#57516a", bg: "#ffe4ee" },
+  { label: "Error text · disputed row hover · light", fg: "#a8420a", bg: "#ffd4ea" },
 ];
 
 const BUTTONS: ButtonVariant[] = ["volt", "pink", "outline", "ghost"];
@@ -48,7 +54,7 @@ const STICKERS: StickerColor[] = ["volt", "pink", "lilac", "chai", "cream"];
 
 export default function DesignPage() {
   return (
-    <main id="main" className="mx-auto max-w-7xl px-4 pb-32 pt-10 md:px-8">
+    <main id="main" tabIndex={-1} className="outline-none mx-auto max-w-7xl px-4 pb-32 pt-10 md:px-8">
       <header className="flex items-center justify-between">
         <Link href="/" className={buttonClasses("outline", "sm")}>
           <ArrowLeft className="size-4" /> Home
@@ -59,7 +65,11 @@ export default function DesignPage() {
       </header>
 
       <section className="mt-16">
-        <h1 className="font-display text-[clamp(3rem,8vw,6rem)] font-extrabold leading-[0.9] tracking-[-0.04em]">
+        {/* One serif italic accent word in a Bricolage headline is the system's rule, not a serif display face. */}
+        <h1
+          data-impeccable-ignore="italic-serif-display"
+          className="font-display text-[clamp(3rem,8vw,6rem)] font-extrabold leading-[0.9] tracking-[-0.04em]"
+        >
           Loud. Real. <span className="font-serif font-normal italic text-accent-text">Desi</span> Gen Z.
         </h1>
         <p className="mt-6 max-w-2xl text-lg text-muted">

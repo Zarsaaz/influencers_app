@@ -102,7 +102,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
 
-      <main id="main" className="mx-auto max-w-7xl px-4 pb-16 pt-6 md:px-8 md:pt-8">
+      <main id="main" tabIndex={-1} className="outline-none mx-auto max-w-7xl px-4 pb-16 pt-6 md:px-8 md:pt-8">
         {children}
         <div className="mt-10 flex justify-center sm:hidden">
           <LangSwitch pillId="lang-pill-owner-foot" />
@@ -131,7 +131,7 @@ function SignOutButton() {
       onClick={() => signout.mutate()}
       disabled={pending}
       aria-label={t.signOut}
-      className="inline-flex h-10 items-center gap-2 rounded-full border-2 border-line px-3 text-sm font-semibold transition-colors hover:border-fg disabled:opacity-60"
+      className="tap-target relative inline-flex h-10 items-center gap-2 rounded-full border-2 border-line px-3 text-sm font-semibold transition-colors hover:border-fg disabled:opacity-60"
     >
       {pending ? (
         <LoaderCircle className="size-4 animate-spin" aria-hidden />

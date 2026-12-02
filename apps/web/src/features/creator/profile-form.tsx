@@ -127,7 +127,12 @@ export function ProfileForm({ mode, initialOptions }: { mode: "onboarding" | "ed
   }
 
   function focusFirstInvalid() {
-    requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus());
+    requestAnimationFrame(() => {
+      // The first invalid control, or the first input inside an invalid group (chips, the switch row).
+      const el = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      const target = el?.matches("input, select, textarea, button") ? el : el?.querySelector<HTMLElement>("input, select, textarea, button");
+      target?.focus();
+    });
   }
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -303,12 +308,8 @@ export function ProfileForm({ mode, initialOptions }: { mode: "onboarding" | "ed
               clearError("paid_only");
             }}
             name="paid_only"
+            error={errors.paid_only}
           />
-          {errors.paid_only && (
-            <p role="alert" className="mt-1.5 text-sm font-medium text-danger">
-              {errors.paid_only}
-            </p>
-          )}
         </div>
       </Panel>
 
@@ -370,8 +371,11 @@ function ChipGroup({
   const id = useId();
   const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-err` : null].filter(Boolean).join(" ") || undefined;
   return (
-    <fieldset aria-describedby={describedBy}>
-      <legend className="mb-1 text-sm font-semibold">{legend}</legend>
+    // A radio group (not a plain fieldset) so it can carry `aria-invalid`; the legend still names it.
+    <fieldset role="radiogroup" aria-labelledby={`${id}-legend`} aria-describedby={describedBy} aria-invalid={error ? true : undefined}>
+      <legend id={`${id}-legend`} className="mb-1 text-sm font-semibold">
+        {legend}
+      </legend>
       {hint && (
         <p id={`${id}-hint`} className="mb-3 text-sm text-muted">
           {hint}
@@ -389,7 +393,7 @@ function ChipGroup({
             <label
               key={o.value}
               className={cn(
-                "group inline-flex h-10 cursor-pointer select-none items-center gap-1.5 rounded-full border-2 px-4 text-sm font-semibold transition-colors duration-150",
+                "tap-target group relative inline-flex h-10 cursor-pointer select-none items-center gap-1.5 rounded-full border-2 px-4 text-sm font-semibold transition-colors duration-150",
                 "has-[:checked]:border-ink has-[:checked]:bg-volt has-[:checked]:text-ink",
                 "has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus)]",
                 error ? "border-danger" : "border-line hover:border-fg",
@@ -401,7 +405,6 @@ function ChipGroup({
                 value={o.value}
                 checked={value === o.value}
                 onChange={() => onChange(o.value)}
-                data-invalid={error ? "true" : undefined}
                 className="sr-only"
               />
               <Check className="hidden size-4 group-has-[:checked]:block" strokeWidth={3} aria-hidden />

@@ -13,6 +13,7 @@ import {
   Flag,
   Handshake,
   MapPin,
+  Megaphone,
   PackageCheck,
   PencilLine,
   ReceiptText,
@@ -32,12 +33,13 @@ import { Avatar } from "@/features/creator/avatar";
 import { instagramUrl } from "@/features/creator/instagram-card";
 import { keyLabel } from "@/features/creator/labels";
 import { ReportButton } from "@/features/reports/report-dialog";
+import { brandHref } from "@/features/trust/links";
 import { RatingInline } from "@/features/trust/rating";
 import { ReviewsPanel } from "@/features/trust/review-panel";
 import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
 import { problemMessage } from "@/lib/api/problem";
-import type { Deal, DealSide, Options } from "@/lib/api/types";
+import type { Deal, DealSide, Message, Options } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatPkr } from "@/lib/money";
 import { karachiToday } from "@/lib/dates";
@@ -66,11 +68,6 @@ function otherName(deal: Deal): string {
   return deal.viewer_role === "brand" ? deal.creator.display_name : deal.brand.brand_name;
 }
 
-/** The creator-side page about a brand (track record, reviews). */
-export function brandHref(id: string): string {
-  return `/creator/brands/${id}`;
-}
-
 /** Barter deals talk about a product where paid deals talk about money. */
 function statusKey(deal: Pick<Deal, "status" | "compensation">): string[] {
   return deal.compensation === "barter" ? [`${deal.status}.barter`, deal.status] : [deal.status];
@@ -86,7 +83,7 @@ function BackLink({ side, deal }: { side: DealSide; deal?: Deal }) {
   return (
     <Link
       href={listHref(side, deal)}
-      className="mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
+      className="tap-target relative mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
     >
       <ArrowLeft className="size-4" aria-hidden /> {side === "brand" ? t.backBrand : t.backCreator}
     </Link>
@@ -98,7 +95,16 @@ function BackLink({ side, deal }: { side: DealSide; deal?: Deal }) {
  * other party, the next moves (`allowed_actions` only), the offer's details, its timeline and the
  * chat. Seeded with the server-rendered deal; open deals refresh every 15s while visible.
  */
-export function DealRoom({ initialDeal, initialOptions }: { initialDeal: Deal; initialOptions: Options | null }) {
+export function DealRoom({
+  initialDeal,
+  initialOptions,
+  initialMessages = null,
+}: {
+  initialDeal: Deal;
+  initialOptions: Options | null;
+  /** The chat so far, rendered on the server (null: the chat fetches it). */
+  initialMessages?: Message[] | null;
+}) {
   const query = useDeal(initialDeal.id, initialDeal);
   const deal = query.data ?? initialDeal;
   const options = useOptions(initialOptions);
@@ -121,6 +127,7 @@ export function DealRoom({ initialDeal, initialOptions }: { initialDeal: Deal; i
         </div>
         <DealChat
           deal={deal}
+          initialMessages={initialMessages}
           className={cn(
             liveChat ? "order-3" : "order-6",
             deal.chat.open && "xl:h-[calc(100dvh-8rem)] xl:max-h-[48rem]",
@@ -153,6 +160,15 @@ function Header({ deal, className }: { deal: Deal; className?: string }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <DealStatusChip status={deal.status} revision={revision} />
         {deal.status === "offered" && <Countdown expiresAt={deal.expires_at} />}
+        {deal.campaign_id && (
+          <Link
+            href={`/${deal.viewer_role}/campaigns/${deal.campaign_id}`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full text-sm font-semibold text-muted underline-offset-4 transition-colors hover:text-fg hover:underline"
+          >
+            <Megaphone className="size-4" aria-hidden />
+            {deal.viewer_role === "brand" ? t.campaignLink : t.campaignLinkCreator}
+          </Link>
+        )}
       </div>
       <h1 className="mt-3 font-display text-3xl font-extrabold leading-[1.05] tracking-[-0.04em] [overflow-wrap:anywhere] md:text-4xl">
         {deal.title}
@@ -211,7 +227,12 @@ function StateBanner({ deal }: { deal: Deal }) {
   }
 
   return (
-    <div role="status" className={cn("mt-4 flex max-w-3xl gap-3 rounded-2xl border-2 border-ink p-4 text-ink", tone)}>
+    // A solid state banner inside the header, not a nested card.
+    <div
+      role="status"
+      data-impeccable-ignore="nested-cards"
+      className={cn("mt-4 flex max-w-3xl gap-3 rounded-2xl border-2 border-ink p-4 text-ink", tone)}
+    >
       <span className="grid size-9 shrink-0 place-items-center rounded-full border-2 border-ink bg-cream [&>svg]:size-[18px]" aria-hidden>
         {icon}
       </span>
@@ -279,7 +300,7 @@ function BrandParty({ deal }: { deal: Deal }) {
           </p>
         )}
         <Link
-          href={brandHref(b.id)}
+          href={brandHref(b.id, `/creator/deals/${deal.id}`)}
           className="mt-1 inline-block py-1.5 text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
         >
           {fmt(t.aboutBrand, { name: b.brand_name })}
@@ -369,7 +390,9 @@ function ActionBar({ deal }: { deal: Deal }) {
           </Alert>
         )}
         {/* The chip, status line and timeline already show the result; announce it for screen readers. */}
-        {runner.succeeded && all.deal.done[runner.succeeded] && <p className="sr-only">{all.deal.done[runner.succeeded]}</p>}
+        <p className="sr-only" role="status">
+          {runner.succeeded ? (all.deal.done[runner.succeeded] ?? "") : ""}
+        </p>
       </div>
       {runner.dialogNode}
     </div>
@@ -478,9 +501,9 @@ export function Details({ deal, options, className }: { deal: Deal; options: Opt
 
       <section className="mt-6">
         <h3 className="text-sm font-semibold text-muted">{t.deliverables}</h3>
-        <ul className="mt-2 divide-y divide-line rounded-2xl border-2 border-line">
+        <ul className="mt-2 divide-y-2 divide-line border-y-2 border-line">
           {deal.deliverables.map((d, i) => (
-            <li key={`${d.kind}-${i}`} className="flex flex-col gap-0.5 px-4 py-3 sm:flex-row sm:items-baseline sm:gap-3">
+            <li key={`${d.kind}-${i}`} className="flex flex-col gap-0.5 py-3 sm:flex-row sm:items-baseline sm:gap-3">
               <span className="shrink-0 font-semibold">
                 <span className="font-mono">{d.count}</span> × {keyLabel(d.kind, options?.deliverable_kinds, lang) ?? d.kind}
               </span>
@@ -552,6 +575,7 @@ export function DealNotFound({ side }: { side: DealSide }) {
       <Panel>
         <EmptyState
           icon={<SearchX />}
+          titleAs="h1"
           title={t.notFoundTitle}
           body={t.notFoundBody}
           action={

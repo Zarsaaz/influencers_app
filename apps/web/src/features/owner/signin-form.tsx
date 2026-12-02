@@ -71,7 +71,7 @@ export function OwnerSigninForm({ expired }: { expired: boolean }) {
           <ThemeToggle />
         </div>
       </header>
-      <main id="main" className="flex flex-1 justify-center px-4 pb-16 pt-4 md:items-center md:pb-24 md:pt-0">
+      <main id="main" tabIndex={-1} className="outline-none flex flex-1 justify-center px-4 pb-16 pt-4 md:items-center md:pb-24 md:pt-0">
         <div className="w-full max-w-md">
           <section className="box p-6 md:p-8">
             <span className="inline-flex h-8 items-center gap-1.5 rounded-full border-2 border-ink bg-lilac px-3 text-xs font-bold text-ink">

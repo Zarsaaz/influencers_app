@@ -22,7 +22,7 @@ export function Pager({
   const from = (page - 1) * perPage + 1;
   const to = Math.min(total, page * perPage);
   const edge =
-    "inline-flex h-10 items-center gap-1 rounded-full border-2 border-line px-3 text-sm font-semibold transition-colors hover:border-fg disabled:pointer-events-none disabled:border-transparent disabled:text-muted disabled:opacity-50";
+    "tap-target relative inline-flex h-10 items-center gap-1 rounded-full border-2 border-line px-3 text-sm font-semibold transition-colors hover:border-fg disabled:pointer-events-none disabled:border-transparent disabled:text-muted disabled:opacity-50";
   const num = (n: number) => <span className="font-mono">{n}</span>;
 
   return (

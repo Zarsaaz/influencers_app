@@ -114,7 +114,7 @@ function Tabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
           tabIndex={tab === id ? 0 : -1}
           onClick={() => onTab(id)}
           className={cn(
-            "inline-flex h-9 items-center rounded-full border-2 px-4 text-sm font-semibold transition-colors duration-150",
+            "tap-target relative inline-flex h-9 items-center rounded-full border-2 px-4 text-sm font-semibold transition-colors duration-150",
             tab === id ? "border-ink bg-volt text-ink" : "border-transparent text-muted hover:text-fg",
           )}
         >
@@ -353,7 +353,7 @@ function Pager({
   const from = (page - 1) * perPage + 1;
   const to = Math.min(total, page * perPage);
   const edge =
-    "inline-flex h-10 items-center gap-1 rounded-full border-2 border-line px-3 text-sm font-semibold transition-colors hover:border-fg disabled:pointer-events-none disabled:border-transparent disabled:text-muted disabled:opacity-50";
+    "tap-target relative inline-flex h-10 items-center gap-1 rounded-full border-2 border-line px-3 text-sm font-semibold transition-colors hover:border-fg disabled:pointer-events-none disabled:border-transparent disabled:text-muted disabled:opacity-50";
   const num = (n: number) => <span className="font-mono">{n}</span>;
 
   return (

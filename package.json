@@ -16,7 +16,8 @@
     "build:web": "pnpm --filter web build",
     "lint": "pnpm --filter web lint",
     "typecheck": "pnpm --filter web typecheck",
-    "gen:api": "pnpm --filter web gen:api"
+    "gen:api": "pnpm --filter web gen:api",
+    "test:unit": "pnpm --filter web test:unit"
   },
   "devDependencies": {
     "concurrently": "10.0.7"

@@ -23,7 +23,13 @@ const en = {
     getStarted: "Get started",
     dashboard: "Dashboard",
     theme: "Toggle light / dark",
+    themeToLight: "Switch to light theme",
+    themeToDark: "Switch to dark theme",
     lang: "Language",
+    main: "Main",
+    home: "DealPakki home",
+    skip: "Skip to content",
+    cardStack: "card stack",
   },
   hero: {
     line1: [{ text: "Small" }, { text: "following," }] as Word[],
@@ -37,6 +43,7 @@ const en = {
     micro: "Free for creators · Brands from PKR 499",
   },
   stickers: { real: "Real followers", onTime: "Pays on time" },
+  marquee: { label: "Niches and cities", pause: "Pause the moving bands" },
   deck: {
     label: "Swipe right to send an offer",
     demo: "Demo profiles",
@@ -134,6 +141,7 @@ const en = {
     privacy: "Privacy",
     terms: "Terms",
     design: "Design system",
+    navLabel: "Footer",
   },
   ...appEn,
 };
@@ -150,7 +158,13 @@ const ur: Copy = {
     getStarted: "Shuru karo",
     dashboard: "Dashboard",
     theme: "Light / dark badlo",
+    themeToLight: "Light theme par jao",
+    themeToDark: "Dark theme par jao",
     lang: "Zubaan",
+    main: "Main",
+    home: "DealPakki home",
+    skip: "Content par jao",
+    cardStack: "cards ka dher",
   },
   hero: {
     line1: [{ text: "Followers" }, { text: "chhote," }],
@@ -164,6 +178,7 @@ const ur: Copy = {
     micro: "Creators ke liye free · Brands PKR 499 se shuru",
   },
   stickers: { real: "Asli followers", onTime: "Waqt par payment" },
+  marquee: { label: "Niches aur shehar", pause: "Chalti patti roko" },
   deck: {
     label: "Right swipe karo, offer bhejo",
     demo: "Demo profiles",
@@ -261,6 +276,7 @@ const ur: Copy = {
     privacy: "Privacy",
     terms: "Terms",
     design: "Design system",
+    navLabel: "Footer",
   },
   ...appUr,
 };

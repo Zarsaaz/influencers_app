@@ -88,7 +88,7 @@ export function VerifyEmailView({
   return (
     <div role="status" className="box flex flex-col items-center gap-4 p-10 text-center">
       <LoaderCircle className="size-8 animate-spin text-accent-text" aria-hidden />
-      <p className="font-semibold">{t.verifying}</p>
+      <h1 className="font-semibold">{t.verifying}</h1>
     </div>
   );
 }

@@ -9,40 +9,70 @@ import type { AdminOrder } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatPkr } from "@/lib/money";
 import { useAdminOrders, useAdminStats } from "./api";
-import { AdminTable, FilterTabs, PagedBody, ShortId, UserCell, When, pageOf, pick, td, th, useUrlParams } from "./parts";
+import {
+  AdminTable,
+  FilterTabs,
+  PagedBody,
+  ShortId,
+  UserCell,
+  UserFilterChip,
+  When,
+  isUuid,
+  pageOf,
+  pick,
+  td,
+  th,
+  useUrlParams,
+} from "./parts";
 
 const TABS = ["all", "paid", "pending", "failed", "cancelled"] as const;
 type Tab = (typeof TABS)[number];
 
-/** /admin/orders (SPEC §9 `GET /admin/orders`): every purchase, newest first, by status. */
+/**
+ * /admin/orders (SPEC §9 `GET /admin/orders`): every purchase, newest first, by status, or one buyer's
+ * (`?user=`, from their admin page).
+ */
 export function AdminOrdersView() {
   const { t: all } = usePrefs();
   const t = all.admin.orders;
   const { get, set } = useUrlParams();
   const tab = pick(get("status"), TABS, "all");
+  const userId = isUuid(get("user")) ? get("user") : "";
   const page = pageOf(get("page"));
-  const orders = useAdminOrders(tab === "all" ? "" : tab, page);
+  const orders = useAdminOrders(tab === "all" ? "" : tab, page, userId);
   const stats = useAdminStats();
 
   return (
     <>
       <PageHeader title={t.title} sub={t.sub} />
       <section className="box @container rounded-3xl p-5 md:p-6">
-        <FilterTabs<Tab>
-          label={t.tabsLabel}
-          value={tab}
-          onChange={(v) => set({ status: v === "all" ? null : v }, "push")}
-          options={TABS.map((v) => ({
-            value: v,
-            label: v === "all" ? all.admin.common.all : (all.billing.statuses[v] ?? v),
-            count: v === "pending" ? (stats.data?.orders.pending ?? null) : null,
-          }))}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <FilterTabs<Tab>
+            label={t.tabsLabel}
+            value={tab}
+            onChange={(v) => set({ status: v === "all" ? null : v }, "push")}
+            options={TABS.map((v) => ({
+              value: v,
+              label: v === "all" ? all.admin.common.all : (all.billing.statuses[v] ?? v),
+              // The pending count is platform-wide, so it only shows without a user filter.
+              count: v === "pending" && !userId ? (stats.data?.orders.pending ?? null) : null,
+            }))}
+          />
+          {userId && (
+            <UserFilterChip id={userId} label={t.userFilter} clearLabel={t.userFilterClear} onClear={() => set({ user: null }, "push")} />
+          )}
+        </div>
         <div className="mt-4">
           <PagedBody
             query={orders}
             onPage={(p) => set({ page: p }, "push")}
-            empty={<EmptyState icon={<ReceiptText />} title={t.emptyTitle} body={t.emptyBody} />}
+            empty={
+              <EmptyState
+                icon={<ReceiptText />}
+                title={userId ? t.emptyUserTitle : t.emptyTitle}
+                body={userId ? t.emptyUserBody : t.emptyBody}
+              />
+            }
           >
             {(data) => <OrdersTable items={data.items} />}
           </PagedBody>

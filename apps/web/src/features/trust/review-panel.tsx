@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle, Star } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Panel } from "@/components/app/page-parts";
 import { usePrefs } from "@/components/providers";
 import { Alert } from "@/components/ui/alert";
@@ -40,8 +40,15 @@ export function StarInput({
   const word = shown ? t.starWords[shown - 1] : null;
 
   return (
-    <fieldset aria-describedby={error ? errorId : undefined}>
-      <legend className="mb-1.5 text-sm font-semibold">{t.starsLabel}</legend>
+    <fieldset
+      role="radiogroup"
+      aria-labelledby={`${name}-legend`}
+      aria-describedby={error ? errorId : undefined}
+      aria-invalid={error ? true : undefined}
+    >
+      <legend id={`${name}-legend`} className="mb-1.5 text-sm font-semibold">
+        {t.starsLabel}
+      </legend>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div className="-ml-1.5 flex" onMouseLeave={() => setHover(0)}>
           {[1, 2, 3, 4, 5].map((n) => (
@@ -188,20 +195,26 @@ function ReviewItem({ review, heading }: { review: Review; heading: string }) {
 export function ReviewsPanel({ deal, className }: { deal: Deal; className?: string }) {
   const t = usePrefs().t.review;
   const [justPosted, setJustPosted] = useState(false);
+  const postedRef = useRef<HTMLDivElement>(null);
   const name = otherName(deal);
+  const mine = deal.reviews.find((r) => r.reviewer_role === deal.viewer_role);
+  const showPosted = justPosted && Boolean(mine);
+  // The form (and its focused submit button) is gone once the review lands: focus the confirmation.
+  useEffect(() => {
+    if (showPosted) postedRef.current?.focus();
+  }, [showPosted]);
   if (deal.status !== "completed" && deal.reviews.length === 0) return null;
 
-  const mine = deal.reviews.find((r) => r.reviewer_role === deal.viewer_role);
   const theirs = deal.reviews.find((r) => r.reviewer_role !== deal.viewer_role);
 
   return (
     <Panel title={t.title} className={className}>
       <div className="space-y-5">
         {deal.can_review && <ReviewForm deal={deal} onPosted={() => setJustPosted(true)} />}
-        {justPosted && mine && (
-          <Alert tone="success" className="max-w-xl">
-            {t.posted}
-          </Alert>
+        {showPosted && (
+          <div ref={postedRef} tabIndex={-1} className="max-w-xl outline-none">
+            <Alert tone="success">{t.posted}</Alert>
+          </div>
         )}
         {(mine || theirs) && (
           <ul className="space-y-3">

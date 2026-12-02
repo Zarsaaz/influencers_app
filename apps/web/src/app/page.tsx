@@ -16,7 +16,7 @@ export default async function Home() {
   return (
     <>
       <SiteNav home={me ? roleHome(me.user.role) : null} />
-      <main id="main">
+      <main id="main" tabIndex={-1} className="outline-none">
         <Hero />
         <Marquee />
         <TrustGrid />

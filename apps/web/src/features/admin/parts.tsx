@@ -34,7 +34,7 @@ import { fmt } from "@/i18n/format";
 import type { ReportStatus, UserRef } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatKarachiDate, formatKarachiTime } from "@/lib/numbers";
-import { ADMIN_PER_PAGE } from "./api";
+import { ADMIN_PER_PAGE, useAdminUser } from "./api";
 
 /* ------------------------------------------------------------------ URL state */
 
@@ -117,7 +117,7 @@ function Toast({ message, onDismiss }: { message: string | null; onDismiss: () =
               type="button"
               onClick={onDismiss}
               aria-label={t.close}
-              className="-my-1 grid size-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/10"
+              className="tap-target relative -my-1 grid size-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/10"
             >
               <X className="size-4" aria-hidden />
             </button>
@@ -199,7 +199,7 @@ export function SearchBox({
             onCommit("");
           }}
           aria-label={t.clear}
-          className="grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+          className="tap-target relative grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg"
         >
           <X className="size-4" aria-hidden />
         </button>
@@ -243,52 +243,37 @@ export function FilterSelect({
   );
 }
 
-/** Segmented filter (status tabs). Buttons with `aria-pressed`; scrolls sideways inside itself on phones. */
-export function FilterTabs<T extends string>({
+export { FilterTabs } from "@/components/app/filter-tabs";
+
+/**
+ * "Deals of Chai Co. ×": a one-user filter (`?user=`), named from their (usually cached) admin record.
+ * `label` is a template with `{name}`.
+ */
+export function UserFilterChip({
+  id,
   label,
-  value,
-  options,
-  onChange,
-  className,
+  clearLabel,
+  onClear,
 }: {
+  id: string;
   label: string;
-  value: T;
-  options: { value: T; label: string; count?: number | null; alert?: boolean }[];
-  onChange: (value: T) => void;
-  className?: string;
+  clearLabel: string;
+  onClear: () => void;
 }) {
+  const user = useAdminUser(id);
+  const name = user.data?.user.display ?? id.slice(0, 8);
   return (
-    <div className={cn("max-w-full overflow-x-auto [scrollbar-width:none]", className)}>
-      <div role="group" aria-label={label} className="inline-flex rounded-full border-2 border-line bg-surface p-1">
-        {options.map((o) => {
-          const active = o.value === value;
-          return (
-            <button
-              key={o.value}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onChange(o.value)}
-              className={cn(
-                "inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border-2 px-3 text-sm font-semibold transition-colors duration-150 sm:px-4",
-                active ? "border-ink bg-volt text-ink" : "border-transparent text-muted hover:text-fg",
-              )}
-            >
-              {o.label}
-              {typeof o.count === "number" && (
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 font-mono text-xs tabular-nums",
-                    active ? "bg-ink/10" : o.alert && o.count > 0 ? "bg-pink text-ink" : "bg-surface-2",
-                  )}
-                >
-                  {o.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <span className="inline-flex h-11 items-center gap-1 rounded-full border-2 border-ink bg-lilac pl-4 pr-1 text-sm font-semibold text-ink">
+      {fmt(label, { name })}
+      <button
+        type="button"
+        onClick={onClear}
+        aria-label={clearLabel}
+        className="tap-target relative grid size-9 place-items-center rounded-full transition-colors hover:bg-ink/10"
+      >
+        <X className="size-4" aria-hidden />
+      </button>
+    </span>
   );
 }
 
@@ -352,13 +337,41 @@ export function PagedBody<P extends { total: number; page: number; per_page: num
   onPage: (page: number) => void;
   children: (page: P) => ReactNode;
 }) {
-  const t = usePrefs().t.admin.common;
-  if (query.isPending) return <SkeletonRows />;
-  if (query.isError || !query.data) return <LoadError onRetry={() => query.refetch()} />;
+  const { t: all } = usePrefs();
+  const t = all.admin.common;
   const page = query.data;
-  if (page.total === 0) return <>{empty}</>;
+  // One polite line that outlives the state changes, so a filter or page change is announced.
+  const from = page && page.total > 0 ? (page.page - 1) * (page.per_page || ADMIN_PER_PAGE) + 1 : 0;
+  const to = page ? Math.min(page.total, from + (page.per_page || ADMIN_PER_PAGE) - 1) : 0;
+  const status = (
+    <p className="sr-only" role="status">
+      {query.isPending || query.isPlaceholderData
+        ? all.common.loading
+        : page && page.total > 0
+          ? fmt(t.range, { from, to, total: page.total })
+          : ""}
+    </p>
+  );
+  if (query.isPending) {
+    return (
+      <>
+        {status}
+        <SkeletonRows />
+      </>
+    );
+  }
+  if (query.isError || !page) return <LoadError onRetry={() => query.refetch()} />;
+  if (page.total === 0) {
+    return (
+      <>
+        {status}
+        {empty}
+      </>
+    );
+  }
   return (
     <>
+      {status}
       <div
         aria-busy={query.isPlaceholderData}
         className={cn("transition-opacity duration-150", query.isPlaceholderData && "opacity-60")}
@@ -445,10 +458,13 @@ export function ShortId({ id, className }: { id: string; className?: string }) {
         }}
         aria-label={copied ? t.copied : fmt(t.copyId, { id: id.slice(0, 8) })}
         title={copied ? t.copied : undefined}
-        className="grid size-7 place-items-center rounded-full transition-colors hover:bg-surface-2 hover:text-fg"
+        className="tap-target relative grid size-7 place-items-center rounded-full transition-colors hover:bg-surface-2 hover:text-fg"
       >
         {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
       </button>
+      <span className="sr-only" role="status">
+        {copied ? t.copied : ""}
+      </span>
     </span>
   );
 }

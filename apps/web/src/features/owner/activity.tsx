@@ -118,7 +118,7 @@ function ActivityRow({ item }: { item: ActivityItem }) {
           {link && (
             <Link
               href={link}
-              className="inline-flex min-h-6 items-center gap-0.5 font-semibold text-accent-text underline-offset-4 hover:underline"
+              className="tap-target relative inline-flex min-h-6 items-center gap-0.5 font-semibold text-accent-text underline-offset-4 hover:underline"
             >
               {t.open} <ArrowUpRight className="size-3.5" aria-hidden />
             </Link>

@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { ApiError, api, unwrap } from "@/lib/api/client";
 import type { BillingSummary, CheckoutRequest, Order, Pass, PassKind, Product } from "@/lib/api/types";
-import type { BillingRole } from "./links";
+import { allowedCheckoutUrl, type BillingRole } from "./links";
 
 export const billingKeys = {
   summary: ["billing", "summary"] as const,
@@ -135,14 +135,9 @@ export function perSparkPaisa(product: Product): number | null {
   return Math.round(product.price_paisa / product.sparks / 100) * 100;
 }
 
-/** Checkout URLs come from our API; still, only ever follow http(s). */
+/** Checkout URLs come from our API; still, only follow the mock page or JazzCash (see `allowedCheckoutUrl`). */
 export function safeCheckoutUrl(url: string): string | null {
-  try {
-    const parsed = new URL(url, window.location.origin);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
-  } catch {
-    return null;
-  }
+  return allowedCheckoutUrl(url, window.location.origin);
 }
 
 export function isFinal(order: Order | undefined): boolean {

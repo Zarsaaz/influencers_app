@@ -4,6 +4,7 @@ import { Megaphone, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useMe } from "@/components/app/me-context";
+import { FilterTabs } from "@/components/app/filter-tabs";
 import { EmptyState, PageHeader } from "@/components/app/page-parts";
 import { Pager } from "@/components/app/pager";
 import { usePrefs } from "@/components/providers";
@@ -16,7 +17,7 @@ import { DealSkeleton } from "@/features/deals/deal-list";
 import type { ApplicantCounts, Campaign, CampaignPage, Options } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { useCampaigns } from "./api";
-import { BRAND_CAMPAIGNS_PER_PAGE } from "./filters";
+import { BRAND_CAMPAIGN_STATUSES, BRAND_CAMPAIGNS_PER_PAGE, brandCampaignsQuery, type BrandCampaignStatus } from "./filters";
 import { ApplyBy, CampaignPay, CampaignStatusChip, campaignHref, campaignPlace, useDeliverablesLine } from "./labels";
 
 /**
@@ -26,10 +27,12 @@ import { ApplyBy, CampaignPay, CampaignStatusChip, campaignHref, campaignPlace, 
 export function BrandCampaignsView({
   initialData,
   initialPage,
+  initialStatus = "all",
   initialOptions,
 }: {
   initialData: CampaignPage | null;
   initialPage: number;
+  initialStatus?: BrandCampaignStatus;
   initialOptions: Options | null;
 }) {
   const me = useMe();
@@ -38,21 +41,35 @@ export function BrandCampaignsView({
   const options = useOptions(initialOptions);
   const hasPass = Boolean(activeBrandPass(me));
   const [page, setPage] = useState(initialPage);
-  const [seeded] = useState(initialPage);
-  const query = { page, per_page: BRAND_CAMPAIGNS_PER_PAGE };
-  const campaigns = useCampaigns(query, page === seeded ? initialData : null);
+  const [status, setStatus] = useState(initialStatus);
+  const [seeded] = useState({ page: initialPage, status: initialStatus });
+  const query = brandCampaignsQuery(page, status);
+  const campaigns = useCampaigns(query, page === seeded.page && status === seeded.status ? initialData : null);
   const panelRef = useRef<HTMLElement>(null);
   const data = campaigns.data;
 
-  function selectPage(next: number) {
-    setPage(next);
+  /** Page and status live in the URL (shareable, survives a reload) without a server round trip. */
+  function writeUrl(next: { page: number; status: BrandCampaignStatus }) {
     const params = new URLSearchParams(window.location.search);
-    if (next > 1) params.set("page", String(next));
+    if (next.page > 1) params.set("page", String(next.page));
     else params.delete("page");
+    if (next.status !== "all") params.set("status", next.status);
+    else params.delete("status");
     const qs = params.toString();
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+  }
+
+  function selectPage(next: number) {
+    setPage(next);
+    writeUrl({ page: next, status });
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     panelRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }
+
+  function selectStatus(next: BrandCampaignStatus) {
+    setStatus(next);
+    setPage(1);
+    writeUrl({ page: 1, status: next });
   }
 
   const newCta = (
@@ -77,6 +94,13 @@ export function BrandCampaignsView({
       )}
 
       <section ref={panelRef} aria-label={t.title} className="box @container scroll-mt-24 rounded-3xl p-4 md:p-6">
+        <FilterTabs<BrandCampaignStatus>
+          label={t.statusLabel}
+          value={status}
+          onChange={selectStatus}
+          options={BRAND_CAMPAIGN_STATUSES.map((v) => ({ value: v, label: t.statuses[v] }))}
+          className="mb-4"
+        />
         {campaigns.isPending ? (
           <DealSkeleton />
         ) : campaigns.isError || !data ? (
@@ -85,6 +109,17 @@ export function BrandCampaignsView({
             action={
               <button type="button" onClick={() => campaigns.refetch()} className={buttonClasses("outline", "sm")}>
                 <RefreshCw className="size-4" aria-hidden /> {all.common.retry}
+              </button>
+            }
+          />
+        ) : data.items.length === 0 && status !== "all" ? (
+          <EmptyState
+            icon={<Megaphone />}
+            title={t.emptyFiltered[status]}
+            body={t.emptyFilteredBody}
+            action={
+              <button type="button" onClick={() => selectStatus("all")} className={buttonClasses("outline", "sm")}>
+                {t.showAll}
               </button>
             }
           />

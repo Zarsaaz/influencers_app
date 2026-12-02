@@ -7,7 +7,7 @@ import { usePrefs } from "@/components/providers";
 import { buttonClasses } from "@/components/ui/button";
 import { fmt } from "@/i18n/format";
 import { problemMessage } from "@/lib/api/problem";
-import type { Deal } from "@/lib/api/types";
+import type { Deal, Message } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { karachiToday, addDays } from "@/lib/dates";
 import { formatDay, formatKarachiTime } from "@/lib/numbers";
@@ -35,7 +35,16 @@ function dayOf(iso: string): string {
  * optimistic and rolls back on error; the list follows new messages unless the reader has scrolled
  * up, in which case a "New messages" button appears instead.
  */
-export function DealChat({ deal, className }: { deal: Deal; className?: string }) {
+export function DealChat({
+  deal,
+  initialMessages = null,
+  className,
+}: {
+  deal: Deal;
+  /** Server-rendered messages, so the first paint shows the conversation instead of a skeleton. */
+  initialMessages?: Message[] | null;
+  className?: string;
+}) {
   const { t: all } = usePrefs();
   const t = all.chat;
   const { open, read_only: readOnly } = deal.chat;
@@ -49,7 +58,7 @@ export function DealChat({ deal, className }: { deal: Deal; className?: string }
         {open && readOnly && <Lock className="size-4 text-muted" aria-hidden />}
       </div>
       {open ? (
-        <OpenChat deal={deal} readOnly={readOnly} />
+        <OpenChat deal={deal} readOnly={readOnly} initialMessages={initialMessages} />
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
           <span className="grid size-12 place-items-center rounded-full bg-surface-2 text-accent-text" aria-hidden>
@@ -68,11 +77,19 @@ export function DealChat({ deal, className }: { deal: Deal; className?: string }
   );
 }
 
-function OpenChat({ deal, readOnly }: { deal: Deal; readOnly: boolean }) {
+function OpenChat({
+  deal,
+  readOnly,
+  initialMessages,
+}: {
+  deal: Deal;
+  readOnly: boolean;
+  initialMessages: Message[] | null;
+}) {
   const me = useMe();
   const { t: all } = usePrefs();
   const t = all.chat;
-  const messages = useMessages(deal.id, true, !readOnly);
+  const messages = useMessages(deal.id, true, !readOnly, initialMessages);
   const send = useSendMessage(deal.id, { sender_id: me.user.id, sender_role: deal.viewer_role });
   const listRef = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
@@ -155,7 +172,9 @@ function OpenChat({ deal, readOnly }: { deal: Deal; readOnly: boolean }) {
           onScroll={onScroll}
           role="log"
           aria-label={t.log}
-          className="h-full max-h-[28rem] min-h-64 overflow-y-auto overscroll-contain px-4 py-4 md:px-5 xl:max-h-none"
+          // Focusable, so keyboard users can scroll the history (Safari doesn't focus scroll areas itself).
+          tabIndex={0}
+          className="h-full max-h-[28rem] min-h-64 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:outline-offset-[-3px] md:px-5 xl:max-h-none"
         >
           {messages.isPending ? (
             <ChatSkeleton />
@@ -195,7 +214,7 @@ function OpenChat({ deal, readOnly }: { deal: Deal; readOnly: boolean }) {
           <button
             type="button"
             onClick={() => scrollToBottom(true)}
-            className="absolute bottom-3 left-1/2 inline-flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full border-2 border-ink bg-volt px-3.5 text-sm font-semibold text-ink shadow-[3px_3px_0_0_var(--pop-shadow)]"
+            className="tap-target absolute bottom-3 left-1/2 inline-flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full border-2 border-ink bg-volt px-3.5 text-sm font-semibold text-ink shadow-[3px_3px_0_0_var(--pop-shadow)]"
           >
             <ArrowDown className="size-4" aria-hidden /> {t.newMessages}
           </button>
@@ -265,6 +284,8 @@ function Bubble({ message, mine, grouped }: { message: ChatMessage; mine: boolea
     <li className={cn("flex", mine ? "justify-end" : "justify-start", !grouped && "pt-1.5")}>
       <div className={cn("flex max-w-[85%] flex-col", mine ? "items-end" : "items-start")}>
         <p
+          // A chat bubble, not a card.
+          data-impeccable-ignore="nested-cards"
           className={cn(
             "whitespace-pre-wrap break-words rounded-2xl border-2 px-3.5 py-2 text-[15px] leading-relaxed",
             mine ? "rounded-br-md border-ink bg-volt text-ink" : "rounded-bl-md border-line bg-surface-2 text-fg",

@@ -77,10 +77,13 @@ function MediaKitLink({ url }: { url: string }) {
       <p className="-mt-2 text-sm leading-relaxed text-muted">{t.mediaKitBody}</p>
       <p className="mt-4 break-all rounded-2xl bg-surface-2 px-4 py-3 font-mono text-sm">{display}</p>
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" onClick={copy} className={buttonClasses("volt", "sm")} aria-live="polite">
+        <button type="button" onClick={copy} className={buttonClasses("volt", "sm")}>
           {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
           {copied ? t.copied : t.copyLink}
         </button>
+        <span className="sr-only" role="status">
+          {copied ? t.copied : ""}
+        </span>
       </div>
     </Panel>
   );

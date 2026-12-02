@@ -9,7 +9,8 @@
     "lint": "eslint . && pnpm lint:copy",
     "typecheck": "tsc --noEmit",
     "lint:copy": "node scripts/check-copy.mjs",
-    "gen:api": "openapi-typescript \"${OPENAPI_URL:-http://localhost:8080/api/docs/openapi.json}\" -o src/lib/api/schema.d.ts"
+    "gen:api": "openapi-typescript \"${OPENAPI_URL:-http://localhost:8080/api/docs/openapi.json}\" -o src/lib/api/schema.d.ts",
+    "test:unit": "node --experimental-strip-types --test src/lib/auth/routes.test.ts src/features/billing/links.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "5.3.0",

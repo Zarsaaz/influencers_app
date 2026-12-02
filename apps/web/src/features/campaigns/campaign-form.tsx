@@ -215,7 +215,11 @@ export function CampaignForm({
 
   function focusFirstInvalid() {
     requestAnimationFrame(() => {
-      const el = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      const invalid = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      // A radio group carries the invalid state itself: focus its checked (or first) radio.
+      const el = invalid?.matches("input, select, textarea, button")
+        ? invalid
+        : (invalid?.querySelector<HTMLElement>("input:checked") ?? invalid?.querySelector<HTMLElement>("input, select, textarea, button"));
       if (!el) return;
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       (el.closest("label") ?? el).scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });

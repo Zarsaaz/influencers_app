@@ -238,7 +238,7 @@ function Tabs({
               tabIndex={tab === id ? 0 : -1}
               onClick={() => onTab(id)}
               className={cn(
-                "inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border-2 px-3.5 text-sm font-semibold transition-colors duration-150",
+                "tap-target relative inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border-2 px-3.5 text-sm font-semibold transition-colors duration-150",
                 tab === id ? "border-ink bg-volt text-ink" : "border-transparent text-muted hover:text-fg",
               )}
             >

@@ -3,34 +3,53 @@
 import { Check, Zap } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useCopy } from "@/components/providers";
 import { buttonClasses } from "@/components/ui/button";
+import { rovingKeyDown } from "@/components/ui/roving-keys";
 import { RollingNumber } from "@/components/ui/motion";
 import { Sticker } from "@/components/ui/sticker";
 import { cn } from "@/lib/cn";
 import { SectionHeading } from "./section-heading";
 
 type Role = "brand" | "creator";
+const ROLES: readonly Role[] = ["brand", "creator"];
 
 export function Pricing() {
   const t = useCopy().pricing;
   const [audience, setAudience] = useState<Role>("brand");
   const plans = audience === "brand" ? t.brandPlans : t.creatorPlans;
+  const tabs = useRef<Partial<Record<Role, HTMLButtonElement | null>>>({});
 
   return (
     <section id="sparks" aria-labelledby="sparks-title" className="relative scroll-mt-28 py-20 md:py-28">
       <div className="mx-auto max-w-7xl px-4 md:px-8">
         <div className="flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
           <SectionHeading id="sparks-title" title={t.title} sub={t.sub} />
-          <div role="tablist" aria-label={t.kicker} className="flex shrink-0 rounded-full border-2 border-line bg-surface p-1.5">
-            {(["brand", "creator"] as const).map((id) => (
+          <div
+            role="tablist"
+            aria-label={t.kicker}
+            onKeyDown={(e) => {
+              const next = rovingKeyDown(e, ROLES, audience, setAudience);
+              if (next) tabs.current[next]?.focus();
+            }}
+            className="flex shrink-0 rounded-full border-2 border-line bg-surface p-1.5"
+          >
+            {ROLES.map((id) => (
               <button
                 key={id}
+                ref={(el) => {
+                  tabs.current[id] = el;
+                }}
+                id={`price-tab-${id}`}
                 role="tab"
                 type="button"
                 aria-selected={audience === id}
+                aria-controls="price-plans"
+                tabIndex={audience === id ? 0 : -1}
                 onClick={() => setAudience(id)}
+                // Ink text sits on the pink pill (a child layer the detector can't see), not on the surface.
+                data-impeccable-ignore="low-contrast"
                 className={cn(
                   "relative z-10 h-11 rounded-full px-6 font-display font-bold transition-colors",
                   audience === id ? "text-ink" : "text-muted hover:text-fg",
@@ -49,7 +68,13 @@ export function Pricing() {
           </div>
         </div>
 
-        <motion.div layout className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <motion.div
+          layout
+          id="price-plans"
+          role="tabpanel"
+          aria-labelledby={`price-tab-${audience}`}
+          className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-3"
+        >
           <AnimatePresence mode="popLayout" initial={false}>
             {plans.map((p, i) => {
               const hot = Boolean(p.highlight);

@@ -81,7 +81,7 @@ export function AccountMenu({ me }: { me: Me }) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
-        className="grid size-10 place-items-center rounded-full border-2 border-ink bg-pink font-display text-base font-bold uppercase text-ink transition-transform duration-150 hover:-translate-y-0.5"
+        className="tap-target relative grid size-10 place-items-center rounded-full border-2 border-ink bg-pink font-display text-base font-bold uppercase text-ink transition-transform duration-150 hover:-translate-y-0.5"
       >
         <span aria-hidden>{initial(name)}</span>
       </button>

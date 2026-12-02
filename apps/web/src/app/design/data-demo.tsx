@@ -67,7 +67,7 @@ export function DataDemo() {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
       <div className="space-y-6">
         <div className="box rounded-3xl p-5 md:p-6">
-          <StatsTrend snapshots={SNAPSHOTS} />
+          <StatsTrend snapshots={SNAPSHOTS} headingLevel="h3" />
         </div>
         <div className="box @container rounded-3xl p-5 md:p-6">
           <MediaGrid media={MEDIA} />

@@ -57,7 +57,7 @@ function Frame({ children }: { children: ReactNode }) {
 
         {unverified && <VerifyBanner email={me.user.email ?? ""} />}
 
-        <main id="main" className="mx-auto max-w-6xl px-4 pb-28 pt-8 md:px-8 lg:pb-16">
+        <main id="main" tabIndex={-1} className="outline-none mx-auto max-w-6xl px-4 pb-28 pt-8 md:px-8 lg:pb-16">
           {children}
         </main>
       </div>

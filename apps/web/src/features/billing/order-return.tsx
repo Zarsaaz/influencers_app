@@ -184,7 +184,7 @@ export function OrderReturn({
 }
 
 const inkButton =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-full border-2 border-ink bg-ink px-4 font-display text-sm font-bold tracking-tight text-cream transition-transform duration-150 hover:-translate-y-0.5";
+  "tap-target relative inline-flex h-10 items-center justify-center gap-2 rounded-full border-2 border-ink bg-ink px-4 font-display text-sm font-bold tracking-tight text-cream transition-transform duration-150 hover:-translate-y-0.5";
 
 function Paid({
   order,

@@ -18,16 +18,19 @@ import { cn } from "@/lib/cn";
 import { formatCount, formatKarachiDate } from "@/lib/numbers";
 import { safeExternalHref } from "@/lib/safe-url";
 import { useBrand } from "./api";
+import type { BrandBackKind } from "./links";
 import { STAR_ON, StarRow, formatStars, useRatingSummary } from "./rating";
 
-function BackLink() {
+const BACK_LABEL = { offers: "back", deal: "backDeal", campaign: "backCampaign", campaigns: "backCampaigns" } as const;
+
+function BackLink({ back }: { back: { href: string; kind: BrandBackKind } }) {
   const t = usePrefs().t.brandPage;
   return (
     <Link
-      href="/creator/offers"
-      className="mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
+      href={back.href}
+      className="mb-5 inline-flex h-11 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
     >
-      <ArrowLeft className="size-4" aria-hidden /> {t.back}
+      <ArrowLeft className="size-4" aria-hidden /> {t[BACK_LABEL[back.kind]]}
     </Link>
   );
 }
@@ -51,7 +54,15 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint: R
  * /creator/brands/[id]: what a creator weighs before saying yes. Who the brand is, its pays-on-time
  * record (SPEC §4, "New" under 2 paid deals), its rating, completed deals and the newest reviews.
  */
-export function BrandPage({ initialBrand, initialOptions }: { initialBrand: PublicBrand; initialOptions: Options | null }) {
+export function BrandPage({
+  initialBrand,
+  initialOptions,
+  back = { href: "/creator/offers", kind: "offers" },
+}: {
+  initialBrand: PublicBrand;
+  initialOptions: Options | null;
+  back?: { href: string; kind: BrandBackKind };
+}) {
   const { t: all, lang } = usePrefs();
   const t = all.brandPage;
   const query = useBrand(initialBrand.id, initialBrand);
@@ -66,7 +77,7 @@ export function BrandPage({ initialBrand, initialOptions }: { initialBrand: Publ
 
   return (
     <div className="max-w-4xl">
-      <BackLink />
+      <BackLink back={back} />
 
       <header className="box @container rounded-[32px] p-6 md:p-8">
         <div className="flex flex-col gap-5 @xl:flex-row @xl:items-start">
@@ -97,7 +108,7 @@ export function BrandPage({ initialBrand, initialOptions }: { initialBrand: Publ
                   href={websiteHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-10 items-center gap-1 underline-offset-4 hover:text-fg hover:underline"
+                  className="tap-target relative inline-flex min-h-10 items-center gap-1 underline-offset-4 hover:text-fg hover:underline"
                 >
                   <Globe className="size-4" aria-hidden /> {siteLabel(b.website)}
                 </a>
@@ -107,7 +118,7 @@ export function BrandPage({ initialBrand, initialOptions }: { initialBrand: Publ
                   href={instagramUrl(b.instagram_handle)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-10 items-center gap-1 underline-offset-4 hover:text-fg hover:underline"
+                  className="tap-target relative inline-flex min-h-10 items-center gap-1 underline-offset-4 hover:text-fg hover:underline"
                 >
                   <AtSign className="size-4" aria-hidden /> {b.instagram_handle}
                 </a>
@@ -204,10 +215,11 @@ export function BrandNotFound() {
   const t = usePrefs().t.brandPage;
   return (
     <>
-      <BackLink />
+      <BackLink back={{ href: "/creator/offers", kind: "offers" }} />
       <Panel>
         <EmptyState
           icon={<SearchX />}
+          titleAs="h1"
           title={t.notFoundTitle}
           body={t.notFoundBody}
           action={

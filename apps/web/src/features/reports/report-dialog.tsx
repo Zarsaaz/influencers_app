@@ -1,11 +1,12 @@
 "use client";
 
 import { CircleCheck, LoaderCircle, ShieldAlert } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { usePrefs } from "@/components/providers";
 import { Alert } from "@/components/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
 import { TextAreaField } from "@/components/ui/field";
+import { useModalDialog } from "@/components/ui/use-modal-dialog";
 import { fmt } from "@/i18n/format";
 import { hasCode, fieldErrors, problemMessage } from "@/lib/api/problem";
 import type { ReportReason } from "@/lib/api/types";
@@ -48,7 +49,7 @@ export function ReportButton({
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         className={cn(
-          "inline-flex min-h-10 items-center gap-1.5 rounded-full text-sm font-semibold text-muted underline-offset-4 transition-colors hover:text-danger hover:underline",
+          "tap-target relative inline-flex min-h-10 items-center gap-1.5 rounded-full text-sm font-semibold text-muted underline-offset-4 transition-colors hover:text-danger hover:underline",
           className,
         )}
       >
@@ -77,10 +78,7 @@ function ReportDialog({ target, onClose }: { target: ReportTarget & { userId: st
   const pending = mutation.isPending;
   const vars = { name: target.name };
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useModalDialog(ref);
 
   function close() {
     if (!pending) onClose();

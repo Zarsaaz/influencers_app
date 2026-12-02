@@ -29,20 +29,34 @@ export function isProtectedPath(pathname: string): boolean {
   return PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
+const SAME_SITE = "http://same.site";
+
+/** A same-site absolute path: one leading slash, no backslash, whitespace or control characters. */
+function isPlainPath(path: string): boolean {
+  if (!path.startsWith("/") || path.startsWith("//")) return false;
+  // Backslashes act as slashes in browsers ("/\\evil.com"); control characters and whitespace can
+  // smuggle a different URL past naive checks.
+  return !/[\u0000-\u001f\u007f\s\\]/.test(path);
+}
+
 /**
- * Accepts `next` only when it is a same-site relative path ("/brand/deals?x=1").
- * Rejects absolute URLs, protocol-relative ("//evil.com"), backslash tricks and the auth pages themselves.
+ * Accepts `next` only when it is a same-site relative path ("/brand/deals?x=1"), else null (callers
+ * then fall back to the role home).
+ * Rejects absolute URLs, protocol-relative ("//evil.com"), backslash tricks, control characters, the
+ * auth pages themselves, and paths that only become protocol-relative once normalized
+ * ("/.//evil.com" resolves to "//evil.com").
  */
 export function safeNext(next: unknown): string | null {
   if (typeof next !== "string" || next.length === 0 || next.length > 512) return null;
-  if (!next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
-  // Control characters or whitespace can smuggle a different URL past naive checks.
-  if (/[\u0000-\u001f\u007f\s\\]/.test(next)) return null;
+  if (!isPlainPath(next)) return null;
   try {
-    const url = new URL(next, "http://same.site");
-    if (url.origin !== "http://same.site") return null;
+    const url = new URL(next, SAME_SITE);
+    if (url.origin !== SAME_SITE) return null;
     if (url.pathname === "/signin" || url.pathname === "/signup") return null;
-    return `${url.pathname}${url.search}${url.hash}`;
+    const result = `${url.pathname}${url.search}${url.hash}`;
+    // Check the normalized form again: dot segments can collapse into "//host".
+    if (!isPlainPath(result) || new URL(result, SAME_SITE).origin !== SAME_SITE) return null;
+    return result;
   } catch {
     return null;
   }

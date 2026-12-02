@@ -66,7 +66,7 @@ export function CreatorDashboard({
             <div className="mb-5 flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:justify-between">
               <div>
                 <h2 className="font-display text-lg font-bold tracking-tight">{t.statsTitle}</h2>
-                <p className="mt-1 text-sm text-muted">{synced}</p>
+                <p className="mt-1 min-h-5 text-sm text-muted">{synced}</p>
               </div>
               <RefreshButton align="end" />
             </div>

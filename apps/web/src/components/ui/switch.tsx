@@ -13,6 +13,7 @@ export function Switch({
   checked,
   onChange,
   name,
+  error,
   className,
 }: {
   label: string;
@@ -20,16 +21,20 @@ export function Switch({
   checked: boolean;
   onChange: (checked: boolean) => void;
   name?: string;
+  /** Inline error under the row, linked to the switch (and focusable via `aria-invalid`). */
+  error?: string;
   className?: string;
 }) {
   const id = useId();
+  const describedBy = [description ? `${id}-desc` : null, error ? `${id}-err` : null].filter(Boolean).join(" ") || undefined;
   return (
+    <div className={className}>
     <label
       htmlFor={id}
       className={cn(
         "flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-2xl border-2 border-line bg-bg px-4 py-3",
         "has-[:focus-visible]:border-fg has-[:focus-visible]:shadow-[3px_3px_0_0_var(--focus)]",
-        className,
+        error && "border-danger",
       )}
     >
       <span className="min-w-0">
@@ -47,7 +52,8 @@ export function Switch({
         role="switch"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        aria-describedby={description ? `${id}-desc` : undefined}
+        aria-describedby={describedBy}
+        aria-invalid={error ? true : undefined}
         className="peer sr-only"
       />
       <span
@@ -65,5 +71,11 @@ export function Switch({
         />
       </span>
     </label>
+      {error && (
+        <p id={`${id}-err`} className="mt-1.5 text-sm font-medium text-danger">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

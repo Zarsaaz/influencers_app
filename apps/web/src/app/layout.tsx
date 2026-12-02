@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { PageViewBeacon } from "@/components/analytics/page-view-beacon";
+import { SkipLink } from "@/components/layout/skip-link";
 import { Providers } from "@/components/providers";
 import { cn } from "@/lib/cn";
 import { display, mono, sans, serif } from "@/lib/fonts";
@@ -37,14 +38,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       data-scroll-behavior="smooth"
       className={cn(display.variable, serif.variable, sans.variable, mono.variable)}
     >
-      <body>
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-volt focus:px-4 focus:py-2 focus:text-ink"
-        >
-          Skip to content
-        </a>
+      {/* Geist (body face) and the cream light theme are pinned by the design-system skill, not defaults. */}
+      <body data-impeccable-ignore="overused-font, cream-palette">
         <Providers initialLang={lang} initialTheme={theme}>
+          <SkipLink />
           {children}
         </Providers>
         {/* One page-view beacon per navigation (never on /owner); renders nothing. */}

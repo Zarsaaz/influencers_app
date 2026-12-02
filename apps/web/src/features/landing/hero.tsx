@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, BadgeCheck, Clock } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePrefs } from "@/components/providers";
@@ -20,7 +20,12 @@ export function Hero() {
     <section className="relative pb-14 pt-28 md:pb-20 md:pt-36">
       <div className="mx-auto grid max-w-7xl items-center gap-16 px-4 md:px-8 lg:grid-cols-[1.2fr_0.8fr] lg:gap-10">
         <div>
-          <h1 className="font-display text-[clamp(3rem,7vw,6rem)] font-extrabold leading-[0.9] tracking-[-0.04em]">
+          {/* One Instrument Serif italic accent word inside a Bricolage headline is the design system's rule
+              (design-system skill, Type), not an all-serif italic display headline. */}
+          <h1
+            data-impeccable-ignore="italic-serif-display"
+            className="font-display text-[clamp(3rem,7vw,6rem)] font-extrabold leading-[0.9] tracking-[-0.04em]"
+          >
             <Line words={h.line1} />
             <Line words={h.line2} />
           </h1>
@@ -71,16 +76,30 @@ function Line({ words }: { words: Word[] }) {
   );
 }
 
-/** Solid pink pill whose word flips every ~2s; the pill width springs to fit. */
+/**
+ * Solid pink pill whose word flips every ~2s; the pill width springs to fit. It only rotates while on
+ * screen, pauses under the pointer, and stays on the first word for reduced motion.
+ */
 function RotatingChip({ words }: { words: string[] }) {
   const [i, setI] = useState(0);
+  const ref = useRef<HTMLSpanElement>(null);
+  const inView = useInView(ref);
+  const reduce = useReducedMotion();
+  const [paused, setPaused] = useState(false);
+  const running = inView && !reduce && !paused;
   useEffect(() => {
+    if (!running) return;
     const id = setInterval(() => setI((v) => (v + 1) % words.length), 2200);
     return () => clearInterval(id);
-  }, [words.length]);
+  }, [running, words.length]);
 
   return (
     <motion.span
+      ref={ref}
+      onPointerEnter={() => setPaused(true)}
+      onPointerLeave={() => setPaused(false)}
+      // The word is centred in a fixed-height pill and slides through it; the scan catches it mid-slide.
+      data-impeccable-ignore="cramped-padding"
       layout
       transition={{ layout: { type: "spring", stiffness: 320, damping: 32 } }}
       className="relative inline-flex h-[1.5em] items-center overflow-hidden rounded-full border-2 border-ink bg-pink px-4 text-ink shadow-[3px_3px_0_0_var(--pop-shadow)]"

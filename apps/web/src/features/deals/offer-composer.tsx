@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Banknote, LoaderCircle, MailWarning, SearchX, Se
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { meQueryKey, useMe } from "@/components/app/me-context";
 import { EmptyState, PageHeader, Panel } from "@/components/app/page-parts";
 import { usePrefs } from "@/components/providers";
@@ -260,7 +260,11 @@ export function OfferComposer({
 
   function focusFirstInvalid() {
     requestAnimationFrame(() => {
-      const el = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      const invalid = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      // A radio group carries the invalid state itself: focus its checked (or first) radio.
+      const el = invalid?.matches("input, select, textarea, button")
+        ? invalid
+        : (invalid?.querySelector<HTMLElement>("input:checked") ?? invalid?.querySelector<HTMLElement>("input, select, textarea, button"));
       if (!el) return;
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       // A radio is visually hidden: scroll its card into view instead.
@@ -318,7 +322,7 @@ export function OfferComposer({
     <div className="mx-auto max-w-3xl">
       <Link
         href={source ? `/brand/campaigns/${source.campaignId}` : creatorHref(creator.username)}
-        className="mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
+        className="tap-target relative mb-5 inline-flex h-10 items-center gap-2 rounded-full pr-3 text-sm font-semibold text-muted transition-colors hover:text-fg"
       >
         <ArrowLeft className="size-4" aria-hidden /> {source ? all.convert.back : t.back}
       </Link>
@@ -588,6 +592,7 @@ function AmountField({
   onChange: (value: string) => void;
 }) {
   const t = usePrefs().t.offer;
+  const hintId = useId();
   const parsed = parseRupees(value);
   const current = parsed.ok && parsed.rupees !== null ? rupeesToPaisa(parsed.rupees) : null;
   const showUse = suggestion !== null && suggestion !== current && suggestion <= rupeesToPaisa(MAX_RATE_RUPEES);
@@ -599,7 +604,7 @@ function AmountField({
           <button
             type="button"
             onClick={() => onChange(rupeesOf(suggestion))}
-            className="font-semibold text-accent-text underline underline-offset-4"
+            className="tap-target relative font-semibold text-accent-text underline underline-offset-4"
           >
             {fmtNode(t.amountUse, { amount: <span className="font-mono">{formatPkr(suggestion)}</span> })}
           </button>
@@ -620,9 +625,14 @@ function AmountField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         error={error}
+        aria-describedby={error ? undefined : hintId}
         className="max-w-sm [&_input]:font-mono"
       />
-      {!error && <div className="mt-1.5 text-sm text-muted">{hint}</div>}
+      {!error && (
+        <div id={hintId} className="mt-1.5 text-sm text-muted">
+          {hint}
+        </div>
+      )}
     </div>
   );
 }
@@ -645,7 +655,7 @@ export function UnverifiedAlert({ email, className, title }: { email: string; cl
             type="button"
             onClick={() => resend.mutate()}
             disabled={resend.isPending}
-            className="inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5 disabled:opacity-70"
+            className="tap-target relative inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5 disabled:opacity-70"
           >
             <MailWarning className="size-4" aria-hidden /> {resend.isPending ? t.resending : t.resend}
           </button>
@@ -670,7 +680,7 @@ function NoSparksAlert() {
           href={BUY_SPARKS_HREF}
           target="_blank"
           rel="noopener"
-          className="inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5"
+          className="tap-target relative inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5"
         >
           <Zap className="size-4 fill-cream" aria-hidden /> {t.buySparks}
           <span className="sr-only"> {t.newTab}</span>
@@ -692,7 +702,7 @@ function DuplicateAlert({ name, duplicate }: { name: string; duplicate: { id: st
       action={
         <Link
           href={href}
-          className="inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5"
+          className="tap-target relative inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5"
         >
           {duplicate?.id ? t.duplicateOpen : t.duplicateList} <ArrowRight className="size-4" aria-hidden />
         </Link>
@@ -713,7 +723,7 @@ function ApplicationGoneAlert({ campaignId, notFound }: { campaignId: string; no
       action={
         <Link
           href={`/brand/campaigns/${campaignId}`}
-          className="inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5"
+          className="tap-target relative inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-ink px-4 text-sm font-semibold text-cream transition-transform duration-150 hover:-translate-y-0.5"
         >
           {t.back} <ArrowRight className="size-4" aria-hidden />
         </Link>

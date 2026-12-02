@@ -165,7 +165,7 @@ function ModeToggle({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => 
         <label
           key={value}
           className={cn(
-            "inline-flex h-10 cursor-pointer select-none items-center gap-2 rounded-full border-2 border-transparent px-4 text-sm font-semibold transition-colors duration-150",
+            "tap-target relative inline-flex h-10 cursor-pointer select-none items-center gap-2 rounded-full border-2 border-transparent px-4 text-sm font-semibold transition-colors duration-150",
             "has-[:checked]:border-ink has-[:checked]:bg-volt has-[:checked]:text-ink",
             "has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus)]",
             mode !== value && "text-muted hover:text-fg",

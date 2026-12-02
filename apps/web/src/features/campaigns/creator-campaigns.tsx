@@ -15,6 +15,7 @@ import { Sticker } from "@/components/ui/sticker";
 import { useOptions } from "@/features/creator/api";
 import { optionLabel } from "@/features/creator/labels";
 import { DealSkeleton } from "@/features/deals/deal-list";
+import { brandHref } from "@/features/trust/links";
 import { PaysOnTimeShort, RatingInline } from "@/features/trust/rating";
 import { fmtNode } from "@/i18n/format-node";
 import type { Campaign, CampaignPage, MyApplication, MyApplications, Options } from "@/lib/api/types";
@@ -109,6 +110,8 @@ export function CreatorCampaignsView({
       <CreatorTabs tab={tab} onTab={selectTab} mineTotal={quotaQuery.data?.total ?? 0} />
 
       <div id="campaigns-panel" role="tabpanel" aria-labelledby={`campaigns-tab-${tab}`} className="mt-4">
+        {/* The tab names the panel visually; the outline needs the level too (cards are h3). */}
+        <h2 className="sr-only">{t.tabs[tab]}</h2>
         {tab === "browse" ? (
           <Browse filters={filters} onFilters={onFilters} options={options.data} initial={initialCampaigns} />
         ) : (
@@ -156,7 +159,7 @@ function CreatorTabs({ tab, onTab, mineTotal }: { tab: CreatorTab; onTab: (tab: 
           tabIndex={tab === id ? 0 : -1}
           onClick={() => onTab(id)}
           className={cn(
-            "inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border-2 px-3.5 text-sm font-semibold transition-colors duration-150 sm:px-4",
+            "tap-target relative inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border-2 px-3.5 text-sm font-semibold transition-colors duration-150 sm:px-4",
             tab === id ? "border-ink bg-volt text-ink" : "border-transparent text-muted hover:text-fg",
           )}
         >
@@ -377,7 +380,7 @@ function BrandLine({ brand, className }: { brand: Campaign["brand"] | MyApplicat
   return (
     <span className={cn("flex min-w-0 items-center gap-1", className)}>
       <Link
-        href={`/creator/brands/${brand.id}`}
+        href={brandHref(brand.id, "/creator/campaigns")}
         className="relative z-10 truncate font-semibold underline-offset-4 hover:underline"
       >
         {brand.brand_name}

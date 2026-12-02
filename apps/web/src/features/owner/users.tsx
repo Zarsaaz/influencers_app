@@ -65,6 +65,7 @@ function UsersBody({ data }: { data: UsersData }) {
     <div className="flex flex-col gap-6">
       <section className="box rounded-3xl p-5 md:p-6">
         <TimeChart
+          headingLevel="h2"
           title={t.signups}
           summary={<p className="font-mono text-2xl font-semibold">{fmt(t.signupsTotal, { n: formatCount(data.totals.total) })}</p>}
           kind="bar"

@@ -87,6 +87,20 @@ export function parseApplicantTab(value: string | null | undefined): Application
 
 /** The brand's campaign list per page. */
 export const BRAND_CAMPAIGNS_PER_PAGE = 20;
+
+/** The brand's campaign list filter (`GET /campaigns?status=`, brands only); "all" sends no status. */
+export const BRAND_CAMPAIGN_STATUSES = ["all", "open", "closed"] as const;
+export type BrandCampaignStatus = (typeof BRAND_CAMPAIGN_STATUSES)[number];
+
+export function parseBrandCampaignStatus(raw: string | null | undefined): BrandCampaignStatus {
+  const v = raw?.trim().toLowerCase() ?? "";
+  return (BRAND_CAMPAIGN_STATUSES as readonly string[]).includes(v) ? (v as BrandCampaignStatus) : "all";
+}
+
+/** The list query for one page of the brand's campaigns. */
+export function brandCampaignsQuery(page: number, status: BrandCampaignStatus): CampaignListQuery {
+  return status === "all" ? { page, per_page: BRAND_CAMPAIGNS_PER_PAGE } : { page, per_page: BRAND_CAMPAIGNS_PER_PAGE, status };
+}
 /** Applications per brand-side tab page. */
 export const APPLICATIONS_PER_PAGE = 20;
 /** The creator's applications per page (page 1 also carries the quota). */

@@ -73,6 +73,7 @@ const M = { top: 10, right: 12, bottom: 24, left: 48 };
  */
 export function TimeChart({
   title,
+  headingLevel: Heading = "h3",
   summary,
   x,
   series,
@@ -87,6 +88,8 @@ export function TimeChart({
   className,
 }: {
   title: string;
+  /** "h2" when the chart is a section's only heading, "h3" under a section title. */
+  headingLevel?: "h2" | "h3";
   /** One line under the title, usually the headline number for the range. */
   summary?: ReactNode;
   /** The time keys, oldest first (ISO dates or hours). */
@@ -170,9 +173,9 @@ export function TimeChart({
     <figure className={cn("min-w-0", className)}>
       <figcaption className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h3 id={titleId} className="text-sm font-semibold">
+          <Heading id={titleId} className="text-sm font-semibold">
             {title}
-          </h3>
+          </Heading>
           {summary && <div className="mt-1">{summary}</div>}
         </div>
         {series.length > 1 && (
@@ -361,7 +364,7 @@ export function TimeChart({
 
       {n > 0 && (
         <details className="mt-2 text-sm" onToggle={(e) => setTableOpen(e.currentTarget.open)}>
-          <summary className="inline-flex min-h-10 cursor-pointer items-center rounded-full text-xs font-semibold text-muted hover:text-fg">
+          <summary className="tap-target relative inline-flex min-h-10 cursor-pointer items-center rounded-full text-xs font-semibold text-muted hover:text-fg">
             {t.showTable}
           </summary>
           {tableOpen && (

@@ -54,7 +54,8 @@ function compact(n: number) {
 }
 
 export function SwipeDeck() {
-  const t = useCopy().deck;
+  const all = useCopy();
+  const t = all.deck;
   const nextUid = useRef(CREATORS.length);
   const [cards, setCards] = useState<Card[]>(() => CREATORS.map((creator, uid) => ({ uid, creator })));
   const [exitDir, setExitDir] = useState<SwipeDir>(1);
@@ -95,7 +96,7 @@ export function SwipeDeck() {
 
       <div
         role="group"
-        aria-roledescription="card stack"
+        aria-roledescription={all.nav.cardStack}
         aria-label={t.label}
         tabIndex={0}
         onKeyDown={onKey}
