@@ -10,6 +10,7 @@ import { Avatar } from "@/features/creator/avatar";
 import { instagramUrl } from "@/features/creator/instagram-card";
 import { keyLabel } from "@/features/creator/labels";
 import { RealnessCard } from "@/features/creator/realness-card";
+import { RatingInline } from "@/features/trust/rating";
 import type { Options, PublicCreator } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { signinUrl } from "@/lib/auth/routes";
@@ -81,6 +82,11 @@ export function MediaKitView({
             >
               @{creator.username} <ExternalLink className="size-3.5" aria-hidden />
             </a>
+            {(creator.rating.count > 0 || viewer === "brand" || viewer === "own") && (
+              <div className="mt-2">
+                <RatingInline rating={creator.rating} showNone long size="md" />
+              </div>
+            )}
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
               {niche && (
                 <Sticker color="cream" rotate={-3}>

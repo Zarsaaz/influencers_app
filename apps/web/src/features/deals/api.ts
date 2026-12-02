@@ -2,8 +2,9 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { meQueryKey } from "@/components/app/me-context";
+import { earningsKey } from "@/features/creator/api";
 import { ApiError, api, unwrap } from "@/lib/api/client";
-import type { Deal, DealAction, DealPage, DealStatus, DealSummary, Message, OfferInput } from "@/lib/api/types";
+import type { Deal, DealAction, DealCounts, DealPage, DealStatus, DealSummary, Message, OfferInput } from "@/lib/api/types";
 import { DEAL_ACTIONS, type ActionBody } from "./actions";
 import { DEALS_PER_PAGE, groupStatusParam, type DealGroup } from "./groups";
 
@@ -13,7 +14,19 @@ export const dealKeys = {
   list: (group: DealGroup, page: number, perPage: number) => ["deals", "list", group, page, perPage] as const,
   detail: (id: string) => ["deals", "detail", id] as const,
   messages: (id: string) => ["deals", "messages", id] as const,
+  counts: ["deals", "counts"] as const,
 };
+
+/** `GET /deals/counts`: how many deals each list tab holds (refreshes with the lists). */
+export function useDealCounts(initial?: DealCounts | null) {
+  return useQuery({
+    queryKey: dealKeys.counts,
+    initialData: initial ?? undefined,
+    queryFn: () => unwrap(api.GET("/api/v1/deals/counts")),
+    refetchInterval: 60_000,
+    staleTime: 15_000,
+  });
+}
 
 /**
  * One page of the caller's deals in a status group (newest activity first). Pass `initial` only when
@@ -48,8 +61,10 @@ export function useDeal(id: string, initial?: Deal) {
     queryFn: () => unwrap(api.GET("/api/v1/deals/{id}", { params: { path: { id } } })),
     initialData: initial,
     refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      return status && TERMINAL.includes(status) ? false : 15_000;
+      const deal = query.state.data;
+      // A completed deal still waits for the other side's review; slower, and only until both are in.
+      if (deal?.status === "completed") return deal.reviews.length < 2 ? 60_000 : false;
+      return deal && TERMINAL.includes(deal.status) ? false : 15_000;
     },
   });
 }
@@ -67,6 +82,9 @@ function postAction(id: string, action: DealAction, body: ActionBody): Promise<D
 function afterDealChange(queryClient: QueryClient, deal: Deal | undefined, action: DealAction) {
   if (deal) queryClient.setQueryData(dealKeys.detail(deal.id), deal);
   void queryClient.invalidateQueries({ queryKey: dealKeys.lists });
+  void queryClient.invalidateQueries({ queryKey: dealKeys.counts });
+  // Approving, marking paid and confirming move money between "on the way" and "earned".
+  void queryClient.invalidateQueries({ queryKey: earningsKey });
   if (DEAL_ACTIONS[action]?.refunds) void queryClient.invalidateQueries({ queryKey: meQueryKey });
 }
 
@@ -83,6 +101,7 @@ export function useDealAction(id: string) {
       if (error instanceof ApiError && (error.code === "invalid_state" || error.status === 404)) {
         void queryClient.invalidateQueries({ queryKey: dealKeys.detail(id) });
         void queryClient.invalidateQueries({ queryKey: dealKeys.lists });
+        void queryClient.invalidateQueries({ queryKey: dealKeys.counts });
       }
     },
   });
@@ -97,6 +116,7 @@ export function useCreateOffer() {
       queryClient.setQueryData(dealKeys.detail(deal.id), deal);
       void queryClient.invalidateQueries({ queryKey: meQueryKey });
       void queryClient.invalidateQueries({ queryKey: dealKeys.lists });
+      void queryClient.invalidateQueries({ queryKey: dealKeys.counts });
     },
   });
 }

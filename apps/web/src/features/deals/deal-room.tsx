@@ -1,6 +1,25 @@
 "use client";
 
-import { ArrowLeft, AtSign, BadgeCheck, CalendarClock, CalendarDays, Clock, MapPin, SearchX, Send, Wallet } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  AtSign,
+  BadgeCheck,
+  Banknote,
+  CalendarCheck2,
+  CalendarClock,
+  CalendarDays,
+  Clock,
+  Flag,
+  Handshake,
+  MapPin,
+  PackageCheck,
+  PencilLine,
+  ReceiptText,
+  SearchX,
+  Send,
+  Wallet,
+} from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { EmptyState, Panel } from "@/components/app/page-parts";
@@ -12,20 +31,25 @@ import { useOptions } from "@/features/creator/api";
 import { Avatar } from "@/features/creator/avatar";
 import { instagramUrl } from "@/features/creator/instagram-card";
 import { keyLabel } from "@/features/creator/labels";
+import { RatingInline } from "@/features/trust/rating";
+import { ReviewsPanel } from "@/features/trust/review-panel";
 import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
 import { problemMessage } from "@/lib/api/problem";
 import type { Deal, DealSide, Options } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatPkr } from "@/lib/money";
+import { karachiToday } from "@/lib/dates";
 import { formatCompact, formatDay, formatKarachiDate, formatKarachiTime } from "@/lib/numbers";
-import { availableActions } from "./actions";
+import { useNow } from "@/lib/use-now";
+import { DEAL_ACTIONS, availableActions } from "./actions";
 import { useDeal } from "./api";
 import { DealChat } from "./chat";
 import { Countdown } from "./countdown";
-import { ActionButton, useActionRunner } from "./deal-actions";
+import { ActionButton, useActionRunner, type ActionContext } from "./deal-actions";
 import { groupOf } from "./groups";
 import { DealStatusChip, statusIcon } from "./labels";
+import { PostCard } from "./post-card";
 
 function listHref(side: DealSide, deal?: Pick<Deal, "status">): string {
   const base = side === "brand" ? "/brand/deals" : "/creator/offers";
@@ -39,6 +63,21 @@ function isLapsed(deal: Pick<Deal, "status" | "allowed_actions">): boolean {
 
 function otherName(deal: Deal): string {
   return deal.viewer_role === "brand" ? deal.creator.display_name : deal.brand.brand_name;
+}
+
+/** The creator-side page about a brand (track record, reviews). */
+export function brandHref(id: string): string {
+  return `/creator/brands/${id}`;
+}
+
+/** Barter deals talk about a product where paid deals talk about money. */
+function statusKey(deal: Pick<Deal, "status" | "compensation">): string[] {
+  return deal.compensation === "barter" ? [`${deal.status}.barter`, deal.status] : [deal.status];
+}
+
+/** A brand still owes the payment (or product) after the due date (Asia/Karachi). */
+function isOverdue(deal: Pick<Deal, "status" | "payment_due">, now: number | null): boolean {
+  return now !== null && deal.status === "approved" && karachiToday(now) > deal.payment_due;
 }
 
 function BackLink({ side, deal }: { side: DealSide; deal?: Deal }) {
@@ -62,24 +101,28 @@ export function DealRoom({ initialDeal, initialOptions }: { initialDeal: Deal; i
   const query = useDeal(initialDeal.id, initialDeal);
   const deal = query.data ?? initialDeal;
   const options = useOptions(initialOptions);
-  const chatOpen = deal.chat.open;
+  const liveChat = deal.chat.open && !deal.chat.read_only;
 
   return (
     <>
       <BackLink side={deal.viewer_role} deal={deal} />
 
-      {/* Phones: header, then the chat once it is open (else the details first), then the timeline.
-          Wide screens: everything about the deal on the left, the chat pinned on the right. */}
+      {/* Phones: header, reviews (once completed), the submitted post, then a live chat before the
+          details; a closed or read-only chat goes last. Wide screens: everything about the deal on the
+          left, the chat pinned on the right. */}
       <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_25rem] xl:items-start">
         <div className="contents xl:flex xl:flex-col xl:gap-6">
           <Header deal={deal} className="order-first xl:order-none" />
-          <Details deal={deal} options={options.data} className={cn(chatOpen ? "order-2" : "order-1", "xl:order-none")} />
-          <Timeline deal={deal} className="order-3 xl:order-none" />
+          <ReviewsPanel deal={deal} className="order-1 xl:order-none" />
+          <PostCard deal={deal} className="order-2 xl:order-none" />
+          <Details deal={deal} options={options.data} className="order-4 xl:order-none" />
+          <Timeline deal={deal} className="order-5 xl:order-none" />
         </div>
         <DealChat
           deal={deal}
           className={cn(
-            chatOpen ? "order-1 xl:h-[calc(100dvh-8rem)] xl:max-h-[48rem]" : "order-2",
+            liveChat ? "order-3" : "order-6",
+            deal.chat.open && "xl:h-[calc(100dvh-8rem)] xl:max-h-[48rem]",
             "xl:sticky xl:top-24 xl:order-none",
           )}
         />
@@ -92,10 +135,17 @@ function Header({ deal, className }: { deal: Deal; className?: string }) {
   const { t: all } = usePrefs();
   const t = all.room;
   const name = otherName(deal);
-  // Past `expires_at` the API allows nothing more; the expiry job closes it within a minute.
-  const statusLine = isLapsed(deal) ? t.lapsed[deal.viewer_role] : t.status[deal.viewer_role][deal.status];
-  const reason = deal.status === "declined" ? deal.decline_reason : deal.status === "cancelled" ? deal.cancel_reason : deal.status === "disputed" ? deal.dispute_reason : null;
   const revision = deal.status === "accepted" && Boolean(deal.revision_note);
+  // Disputed, completed and a requested revision get a banner that says it all.
+  const banner = revision || deal.status === "disputed" || deal.status === "completed";
+  const statuses = t.status[deal.viewer_role];
+  // Past `expires_at` the API allows nothing more; the expiry job closes it within a minute.
+  const statusLine = banner
+    ? null
+    : isLapsed(deal)
+      ? t.lapsed[deal.viewer_role]
+      : statusKey(deal).map((k) => statuses[k]).find(Boolean);
+  const reason = deal.status === "declined" ? deal.decline_reason : deal.status === "cancelled" ? deal.cancel_reason : null;
 
   return (
     <header className={cn("box @container rounded-[32px] p-5 md:p-7", className)}>
@@ -108,9 +158,7 @@ function Header({ deal, className }: { deal: Deal; className?: string }) {
       </h1>
       {statusLine && <p className="mt-2 max-w-[65ch] leading-relaxed text-muted">{fmt(statusLine, { name })}</p>}
       {reason && <p className="mt-1 max-w-[65ch] text-sm leading-relaxed">{fmt(t.reason, { reason })}</p>}
-      {revision && deal.revision_note && (
-        <p className="mt-1 max-w-[65ch] text-sm leading-relaxed">{fmt(t.revisionNote, { note: deal.revision_note })}</p>
-      )}
+      {banner && <StateBanner deal={deal} />}
 
       <div className="mt-6 flex flex-col gap-5 border-t-[length:var(--box-border)] border-line pt-5 @3xl:flex-row @3xl:items-center @3xl:justify-between">
         {deal.viewer_role === "creator" ? <BrandParty deal={deal} /> : <CreatorParty deal={deal} />}
@@ -120,7 +168,61 @@ function Header({ deal, className }: { deal: Deal; className?: string }) {
   );
 }
 
-/** The brand, as the creator sees it: name, verified badge and pays-on-time record. */
+/**
+ * The state that needs explaining, as a solid banner (ink on a bright fill): what the brand asked to
+ * change, what happens to a disputed deal, or a calm "deal complete".
+ */
+function StateBanner({ deal }: { deal: Deal }) {
+  const t = usePrefs().t.room;
+  const name = otherName(deal);
+  const side = deal.viewer_role;
+
+  let tone: string;
+  let icon: ReactNode;
+  let title: string;
+  let body: ReactNode;
+  if (deal.status === "disputed") {
+    tone = "bg-pink";
+    icon = <Flag />;
+    title = t.disputedTitle;
+    body = (
+      <>
+        <p>{t.disputedBody}</p>
+        <p className="mt-1 font-semibold">{t.disputedChat}</p>
+      </>
+    );
+  } else if (deal.status === "completed") {
+    tone = "bg-volt";
+    icon = <Handshake />;
+    title = t.completedTitle;
+    body = <p>{fmt(t.completedBody[side], { name, what: t.completedWhat[deal.compensation] ?? "" })}</p>;
+  } else {
+    tone = "bg-chai";
+    icon = <PencilLine />;
+    title = t.revisionTitle;
+    body = (
+      <>
+        <p className="font-semibold">{side === "brand" ? t.revisionByYou : fmt(t.revisionBy, { name })}</p>
+        <p className="mt-1 whitespace-pre-line [overflow-wrap:anywhere]">{deal.revision_note}</p>
+        <p className="mt-2">{fmt(t.revisionNext[side], { name })}</p>
+      </>
+    );
+  }
+
+  return (
+    <div role="status" className={cn("mt-4 flex max-w-3xl gap-3 rounded-2xl border-2 border-ink p-4 text-ink", tone)}>
+      <span className="grid size-9 shrink-0 place-items-center rounded-full border-2 border-ink bg-cream [&>svg]:size-[18px]" aria-hidden>
+        {icon}
+      </span>
+      <div className="min-w-0 text-sm leading-relaxed">
+        <p className="font-display text-base font-bold leading-tight tracking-tight">{title}</p>
+        <div className="mt-1">{body}</div>
+      </div>
+    </div>
+  );
+}
+
+/** The brand, as the creator sees it: name (linked to its track record), verified badge, pays-on-time and rating. */
 function BrandParty({ deal }: { deal: Deal }) {
   const { t: all, lang } = usePrefs();
   const t = all.room;
@@ -143,6 +245,7 @@ function BrandParty({ deal }: { deal: Deal }) {
             </span>
           )}
         </p>
+        <RatingInline rating={b.rating} showNone long className="mt-1" />
         <p className="mt-1 text-sm">
           <span className="font-semibold">{t.paysOnTime}: </span>
           {pot.label === "new" || pot.score === null ? (
@@ -174,12 +277,19 @@ function BrandParty({ deal }: { deal: Deal }) {
             )}
           </p>
         )}
+        <Link
+          href={brandHref(b.id)}
+          className="mt-1 inline-block py-1.5 text-sm font-semibold text-accent-text underline-offset-4 hover:underline"
+        >
+          {fmt(t.aboutBrand, { name: b.brand_name })}
+          <ArrowUpRight className="ml-1 inline size-3.5 align-[-2px]" aria-hidden />
+        </Link>
       </div>
     </div>
   );
 }
 
-/** The creator, as the brand sees it: avatar, @username, followers and Real-ness. */
+/** The creator, as the brand sees it: avatar, @username, followers, Real-ness and rating. */
 function CreatorParty({ deal }: { deal: Deal }) {
   const { t: all } = usePrefs();
   const t = all.room;
@@ -209,6 +319,7 @@ function CreatorParty({ deal }: { deal: Deal }) {
             {t.realness} <span className="font-mono">{c.realness}</span> <BandChip band={band} />
           </p>
         )}
+        <RatingInline rating={c.rating} showNone long className="mt-1" />
       </div>
     </div>
   );
@@ -218,7 +329,7 @@ function CreatorParty({ deal }: { deal: Deal }) {
 function ActionBar({ deal }: { deal: Deal }) {
   const { t: all } = usePrefs();
   const actions = availableActions(deal);
-  const runner = useActionRunner(deal.id, otherName(deal));
+  const runner = useActionRunner(deal.id, actionContext(deal, all.deal));
   if (!actions.length && !runner.invalidState && !runner.succeeded) return null;
   const busy = runner.pendingAction !== null;
 
@@ -230,6 +341,8 @@ function ActionBar({ deal }: { deal: Deal }) {
             <ActionButton
               key={action}
               action={action}
+              deal={deal}
+              size={DEAL_ACTIONS[action]?.tone === "quiet" ? "sm" : "md"}
               pending={runner.pendingAction === action}
               disabled={busy}
               onClick={() => runner.start(action)}
@@ -256,6 +369,17 @@ function ActionBar({ deal }: { deal: Deal }) {
   );
 }
 
+/** What the action dialogs may mention: the other party, the pay and the payment due date. */
+function actionContext(deal: Deal, t: { product: string; plusProduct: string }): ActionContext {
+  const amount =
+    deal.amount_paisa === null
+      ? t.product
+      : deal.compensation === "paid_plus_product"
+        ? `${formatPkr(deal.amount_paisa)} ${t.plusProduct}`
+        : formatPkr(deal.amount_paisa);
+  return { name: otherName(deal), amount, due: formatDay(deal.payment_due, true), deal };
+}
+
 function Fact({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 items-start gap-3 rounded-2xl bg-surface-2 px-4 py-3">
@@ -274,6 +398,9 @@ function Details({ deal, options, className }: { deal: Deal; options: Options | 
   const { t: all, lang } = usePrefs();
   const t = all.room;
   const compensation = all.deal.compensation[deal.compensation] ?? deal.compensation;
+  const barter = deal.compensation === "barter";
+  const now = useNow(60_000);
+  const overdue = isOverdue(deal, now);
 
   return (
     <Panel title={t.detailsTitle} className={cn("@container", className)}>
@@ -294,6 +421,11 @@ function Details({ deal, options, className }: { deal: Deal; options: Options | 
         </Fact>
         <Fact icon={<CalendarClock />} label={t.paymentDue}>
           <span className="font-mono">{formatDay(deal.payment_due, true)}</span>
+          {overdue && (
+            <span className="ml-2 inline-flex h-6 items-center rounded-full border-2 border-ink bg-pink px-2 align-middle text-xs font-semibold text-ink">
+              {t.overdue}
+            </span>
+          )}
         </Fact>
         {deal.status === "offered" ? (
           <Fact icon={<Clock />} label={t.replyBy}>
@@ -306,7 +438,36 @@ function Details({ deal, options, className }: { deal: Deal; options: Options | 
             <span className="font-mono">{formatKarachiDate(deal.created_at)}</span>
           </Fact>
         )}
+        {deal.paid_marked_at && (
+          <Fact icon={barter ? <PackageCheck /> : <Banknote />} label={barter ? t.markedDelivered : t.markedPaid}>
+            <span className="font-mono">{formatKarachiDate(deal.paid_marked_at)}</span>
+          </Fact>
+        )}
+        {deal.payment_reference && (
+          <Fact icon={<ReceiptText />} label={barter ? t.deliveryRef : t.paymentRef}>
+            <span className="font-mono [overflow-wrap:anywhere]">{deal.payment_reference}</span>
+          </Fact>
+        )}
+        {deal.status === "completed" && deal.completed_at && (
+          <Fact icon={<CalendarCheck2 />} label={t.completedOn}>
+            <span className="font-mono">{formatKarachiDate(deal.completed_at)}</span>
+          </Fact>
+        )}
       </dl>
+
+      {deal.dispute_reason && (
+        <section className="mt-6 rounded-2xl border-2 border-line p-4">
+          <h3 className="flex items-center gap-2 font-semibold">
+            <Flag className="size-4 text-danger" aria-hidden /> {t.disputeTitle}
+          </h3>
+          {deal.disputed_at && (
+            <p className="mt-0.5 text-sm text-muted">
+              {fmtNode(t.disputeOn, { date: <span className="font-mono">{formatKarachiDate(deal.disputed_at)}</span> })}
+            </p>
+          )}
+          <p className="mt-2 max-w-[65ch] whitespace-pre-line leading-relaxed [overflow-wrap:anywhere]">{deal.dispute_reason}</p>
+        </section>
+      )}
 
       <section className="mt-6">
         <h3 className="text-sm font-semibold text-muted">{t.deliverables}</h3>

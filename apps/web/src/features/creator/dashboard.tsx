@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ArrowUpRight, Banknote, Handshake, Inbox, RefreshCw } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Handshake, Inbox, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { displayName, useMe } from "@/components/app/me-context";
@@ -13,6 +13,7 @@ import { fmt } from "@/i18n/format";
 import type { DealPage } from "@/lib/api/types";
 import { formatCount, formatPercent } from "@/lib/numbers";
 import { useCreatorStats } from "./api";
+import { EarningsPanel } from "./earnings-panel";
 import { VerifyEmailNote } from "./email-panel";
 import { useLastSynced } from "./instagram-card";
 import { RealnessCard } from "./realness-card";
@@ -21,7 +22,7 @@ import { StatsTrend } from "./stats-trend";
 
 /**
  * /creator (SPEC §12): Real-ness, the stats trend, the offers inbox (Accept / Decline inline), active
- * deals and the place earnings will land (C6). On phones the order is Real-ness, stats, offers, deals, earnings.
+ * deals and earnings (C6). On phones the order is Real-ness, stats, offers, deals, earnings.
  */
 export function CreatorDashboard({
   initialOffers,
@@ -123,9 +124,7 @@ export function CreatorDashboard({
             breakdown={stats.data?.realness_breakdown ?? null}
             loading={stats.isPending}
           />
-          <Panel title={t.earningsTitle} className="order-5 xl:order-none">
-            <EmptyState icon={<Banknote />} title={t.earningsEmptyTitle} body={t.earningsEmptyBody} />
-          </Panel>
+          <EarningsPanel className="order-5 xl:order-none" />
         </div>
       </div>
     </>

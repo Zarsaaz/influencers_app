@@ -16,6 +16,7 @@ import { BUY_SPARKS_HREF } from "@/features/billing/links";
 import { Avatar } from "@/features/creator/avatar";
 import { keyLabel, reasonText } from "@/features/creator/labels";
 import { ToneIcon } from "@/features/creator/realness-card";
+import { RatingInline } from "@/features/trust/rating";
 import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
 import { hasCode } from "@/lib/api/problem";
@@ -378,6 +379,7 @@ function DeckCard({
                 <span className="truncate">{city}</span>
               </>
             )}
+            <RatingInline rating={creator.rating} className="ml-1 shrink-0 text-fg" />
           </p>
         </div>
 

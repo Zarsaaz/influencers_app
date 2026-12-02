@@ -1,7 +1,10 @@
 "use client";
 
 import {
+  AlarmClock,
+  BadgeCheck,
   Ban,
+  Banknote,
   BellRing,
   CalendarClock,
   Check,
@@ -9,11 +12,16 @@ import {
   CircleCheck,
   CircleX,
   Clock,
+  Flag,
+  Handshake,
   Inbox,
   LoaderCircle,
   MessageSquare,
+  PencilLine,
   ReceiptText,
   RefreshCw,
+  Send,
+  Star,
   Undo2,
   type LucideIcon,
 } from "lucide-react";
@@ -29,10 +37,10 @@ import type { Notification, NotificationPage } from "@/lib/api/types";
 import { roleHome, safeNext } from "@/lib/auth/routes";
 import { cn } from "@/lib/cn";
 import { formatKarachiDate, formatRelative } from "@/lib/numbers";
-import type { Lang } from "@/lib/site";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useNow } from "@/lib/use-now";
 import { NOTIFICATIONS_PER_PAGE, useMarkRead, useNotifications, useUnreadCount, type NotificationFilter } from "./api";
+import { notificationText } from "./localize";
 
 const KIND_ICON: Record<string, LucideIcon> = {
   offer_received: Inbox,
@@ -44,15 +52,17 @@ const KIND_ICON: Record<string, LucideIcon> = {
   new_message: MessageSquare,
   order_paid: ReceiptText,
   pass_expiring: CalendarClock,
+  deliverable_submitted: Send,
+  revision_requested: PencilLine,
+  deliverable_approved: BadgeCheck,
+  payment_marked: Banknote,
+  payment_late: AlarmClock,
+  payment_reminder_sent: BellRing,
+  deal_completed: Handshake,
+  review_received: Star,
+  deal_disputed: Flag,
 };
 
-/**
- * Heading for a notification: the API writes English titles with names in them ("New offer from
- * Noor Threads"), so English keeps them; Roman Urdu uses our label for known kinds, else the API's.
- */
-function heading(n: Notification, lang: Lang, kinds: Record<string, string>): string {
-  return lang === "en" ? n.title : (kinds[n.kind] ?? n.title);
-}
 
 const FILTERS: NotificationFilter[] = ["all", "unread"];
 
@@ -195,7 +205,7 @@ export function NotificationsView({ initialPage }: { initialPage: NotificationPa
                 <Row
                   key={n.id}
                   n={n}
-                  heading={heading(n, lang, t.kinds)}
+                  text={notificationText(n, lang, me.user.role, all)}
                   when={now === null ? formatKarachiDate(n.created_at) : formatRelative(n.created_at, all.relative, now)}
                   onRead={() => mark.mutate({ ids: [n.id] })}
                 />
@@ -217,7 +227,17 @@ export function NotificationsView({ initialPage }: { initialPage: NotificationPa
   );
 }
 
-function Row({ n, heading, when, onRead }: { n: Notification; heading: string; when: string; onRead: () => void }) {
+function Row({
+  n,
+  text: { title: heading, body },
+  when,
+  onRead,
+}: {
+  n: Notification;
+  text: { title: string; body: string };
+  when: string;
+  onRead: () => void;
+}) {
   const t = usePrefs().t.notif;
   const unread = !n.read_at;
   const Icon = KIND_ICON[n.kind] ?? BellRing;
@@ -226,7 +246,7 @@ function Row({ n, heading, when, onRead }: { n: Notification; heading: string; w
   const text = (
     <>
       <span className={cn("block leading-snug", unread ? "font-bold" : "font-semibold text-muted")}>{heading}</span>
-      {n.body && <span className="mt-0.5 block text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{n.body}</span>}
+      {body && <span className="mt-0.5 block text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">{body}</span>}
       <span className="mt-1 block font-mono text-xs text-muted">{when}</span>
     </>
   );

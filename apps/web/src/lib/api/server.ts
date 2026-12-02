@@ -9,12 +9,14 @@ import type {
   BillingSummary,
   CreatorPage,
   Deal,
+  DealCounts,
   DealListQuery,
   DealPage,
   DiscoverQuery,
   Me,
   NotificationPage,
   Options,
+  PublicBrand,
   PublicCreator,
   Role,
 } from "./types";
@@ -186,6 +188,16 @@ export async function fetchDealsPage(query: DealListQuery): Promise<DealPage | n
   }
 }
 
+/** `GET /deals/counts` (tab badges) for the signed-in user. Null on any failure: the client query retries. */
+export async function fetchDealCounts(): Promise<DealCounts | null> {
+  try {
+    const { data } = await serverApi.GET("/api/v1/deals/counts", { headers: await sessionHeaders(), cache: "no-store" });
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export type DealResult =
   | { status: "ok"; deal: Deal }
   /** Unknown id, or not one of the caller's deals (the API answers 404 to non-participants). */
@@ -224,3 +236,26 @@ export async function fetchNotificationsPage(perPage: number): Promise<Notificat
     return null;
   }
 }
+
+export type BrandResult =
+  | { status: "ok"; brand: PublicBrand }
+  /** Unknown id, not a brand, or a suspended or deleted brand. */
+  | { status: "not-found" }
+  | { status: "unavailable"; httpStatus: number };
+
+/** `GET /brands/{id}` with the viewer's cookie, deduped per request (metadata and page share it). */
+export const fetchBrand = cache(async (id: string): Promise<BrandResult> => {
+  if (!UUID.test(id)) return { status: "not-found" };
+  try {
+    const { data, response } = await serverApi.GET("/api/v1/brands/{id}", {
+      params: { path: { id } },
+      headers: await sessionHeaders(),
+      cache: "no-store",
+    });
+    if (response.status === 404 || response.status === 400 || response.status === 422) return { status: "not-found" };
+    if (!response.ok || !data) return { status: "unavailable", httpStatus: response.status };
+    return { status: "ok", brand: data };
+  } catch {
+    return { status: "unavailable", httpStatus: 0 };
+  }
+});

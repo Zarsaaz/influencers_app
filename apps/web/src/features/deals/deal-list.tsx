@@ -12,10 +12,11 @@ import { useOptions } from "@/features/creator/api";
 import { Avatar } from "@/features/creator/avatar";
 import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
-import type { DealPage, DealSide, DealSummary, Options } from "@/lib/api/types";
+import { PaysOnTimeShort, RatingInline } from "@/features/trust/rating";
+import type { DealCounts, DealPage, DealSide, DealSummary, Options } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatDay } from "@/lib/numbers";
-import { useDeals } from "./api";
+import { useDealCounts, useDeals } from "./api";
 import { DEAL_GROUP_IDS, DEALS_PER_PAGE, type DealGroup } from "./groups";
 import { Countdown } from "./countdown";
 import { QuickReply } from "./deal-actions";
@@ -26,7 +27,7 @@ export function dealHref(deal: { id: string; viewer_role: DealSide }): string {
   return `/${deal.viewer_role}/deals/${deal.id}`;
 }
 
-/** The other side of a summary, as the viewer sees it. */
+/** The other side of a summary, as the viewer sees it. A brand links to its track record for creators. */
 function otherParty(deal: DealSummary) {
   return deal.viewer_role === "brand"
     ? {
@@ -34,8 +35,33 @@ function otherParty(deal: DealSummary) {
         handle: deal.creator.username ? `@${deal.creator.username}` : null,
         src: deal.creator.profile_picture_url,
         verified: false,
+        rating: deal.creator.rating,
+        href: null,
       }
-    : { name: deal.brand.brand_name, handle: null, src: null, verified: deal.brand.verified };
+    : {
+        name: deal.brand.brand_name,
+        handle: null,
+        src: null,
+        verified: deal.brand.verified,
+        rating: deal.brand.rating,
+        href: `/creator/brands/${deal.brand.id}`,
+      };
+}
+
+/** The other party's name: a link to the brand's page on the creator's side (above a stretched card link). */
+function PartyName({ deal, className }: { deal: DealSummary; className?: string }) {
+  const t = usePrefs().t.dealList;
+  const p = otherParty(deal);
+  if (!p.href) return <span className={cn("truncate", className)}>{p.name}</span>;
+  return (
+    <Link
+      href={p.href}
+      aria-label={fmt(t.aboutBrand, { name: p.name })}
+      className={cn("relative z-10 truncate underline-offset-4 hover:text-fg hover:underline", className)}
+    >
+      {p.name}
+    </Link>
+  );
 }
 
 /** A creator's open offer that can still be answered from a list. */
@@ -65,10 +91,14 @@ function Party({ deal, size = "md" }: { deal: DealSummary; size?: "sm" | "md" })
       <Avatar src={p.src} name={p.name} className={size === "sm" ? "size-9 text-sm" : "size-11 text-lg"} />
       <div className="min-w-0">
         <p className="flex min-w-0 items-center gap-1 text-sm font-semibold">
-          <span className="truncate">{p.name}</span>
+          <PartyName deal={deal} />
           {p.verified && <VerifiedMark />}
         </p>
         {p.handle && <p className="truncate text-xs text-muted">{p.handle}</p>}
+        <RatingInline rating={p.rating} size="xs" />
+        {deal.viewer_role === "creator" && deal.status === "offered" && (
+          <PaysOnTimeShort pot={deal.brand.pays_on_time} className="text-xs" />
+        )}
       </div>
     </div>
   );
@@ -98,10 +128,11 @@ export function DealCard({ deal, options }: { deal: DealSummary; options: Option
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <p className="flex min-w-0 items-center gap-1 text-sm text-muted">
-              <span className="truncate">{p.name}</span>
+              <PartyName deal={deal} />
               {p.verified && <VerifiedMark />}
+              <RatingInline rating={p.rating} size="xs" className="ml-1 text-fg" />
             </p>
-            <DealStatusChip status={deal.status} className="shrink-0" />
+            <DealStatusChip status={deal.status} revision={deal.revision_requested} className="shrink-0" />
           </div>
           <Link
             href={dealHref(deal)}
@@ -122,6 +153,7 @@ export function DealCard({ deal, options }: { deal: DealSummary; options: Option
           {fmtNode(t.postBy, { date: <span className="font-mono">{shortDate(deal.deadline)}</span> })}
         </span>
         {offered && <Countdown expiresAt={deal.expires_at} />}
+        {offered && deal.viewer_role === "creator" && <PaysOnTimeShort pot={deal.brand.pays_on_time} />}
       </div>
 
       {canReply && (
@@ -194,7 +226,7 @@ function DealTable({ items, options, side }: { items: DealSummary[]; options: Op
               <td className={cn(td, "whitespace-nowrap pl-6 font-mono")}>{shortDate(deal.deadline)}</td>
               <td className={td}>
                 <div className="flex flex-col items-start gap-1">
-                  <DealStatusChip status={deal.status} />
+                  <DealStatusChip status={deal.status} revision={deal.revision_requested} />
                   {offered && <Countdown expiresAt={deal.expires_at} className="text-xs" />}
                 </div>
               </td>
@@ -258,7 +290,15 @@ function EmptyGroup({ side, group }: { side: DealSide; group: DealGroup }) {
   return <EmptyState icon={GROUP_ICON[group]} title={copy.title} body={copy.body} action={action} />;
 }
 
-function Tabs({ group, onGroup }: { group: DealGroup; onGroup: (group: DealGroup) => void }) {
+function Tabs({
+  group,
+  onGroup,
+  counts,
+}: {
+  group: DealGroup;
+  onGroup: (group: DealGroup) => void;
+  counts: DealCounts | undefined;
+}) {
   const t = usePrefs().t.dealList;
   const refs = useRef<Partial<Record<DealGroup, HTMLButtonElement | null>>>({});
 
@@ -295,11 +335,21 @@ function Tabs({ group, onGroup }: { group: DealGroup; onGroup: (group: DealGroup
           tabIndex={group === id ? 0 : -1}
           onClick={() => onGroup(id)}
           className={cn(
-            "inline-flex h-9 items-center rounded-full border-2 px-4 text-sm font-semibold transition-colors duration-150",
+            "inline-flex h-9 items-center gap-2 rounded-full border-2 px-3.5 text-sm font-semibold transition-colors duration-150 sm:px-4",
             group === id ? "border-ink bg-volt text-ink" : "border-transparent text-muted hover:text-fg",
           )}
         >
           {t.tabs[id]}
+          {counts && counts[id] > 0 && (
+            <span
+              className={cn(
+                "grid h-5 min-w-5 place-items-center rounded-full px-1.5 font-mono text-[11px] font-bold",
+                group === id ? "bg-ink text-volt" : "bg-surface-2 text-fg",
+              )}
+            >
+              {counts[id] > 99 ? "99+" : counts[id]}
+            </span>
+          )}
         </button>
       ))}
     </div>
@@ -317,12 +367,14 @@ export function DealList({
   initialPage,
   initialData,
   initialOptions,
+  initialCounts,
 }: {
   side: DealSide;
   initialGroup: DealGroup;
   initialPage: number;
   initialData: DealPage | null;
   initialOptions: Options | null;
+  initialCounts?: DealCounts | null;
 }) {
   const { t: all } = usePrefs();
   const t = all.dealList;
@@ -331,6 +383,7 @@ export function DealList({
   const [seeded] = useState({ group: initialGroup, page: initialPage });
   const deals = useDeals(group, page, DEALS_PER_PAGE, group === seeded.group && page === seeded.page ? initialData : null);
   const options = useOptions(initialOptions);
+  const counts = useDealCounts(initialCounts);
   const panelRef = useRef<HTMLDivElement>(null);
 
   function syncUrl(nextGroup: DealGroup, nextPage: number) {
@@ -378,7 +431,7 @@ export function DealList({
       />
 
       <div ref={panelRef} className="scroll-mt-24">
-        <Tabs group={group} onGroup={selectGroup} />
+        <Tabs group={group} onGroup={selectGroup} counts={counts.data} />
       </div>
 
       <section

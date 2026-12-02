@@ -44,6 +44,8 @@ export const appEn = {
     invalid_state: "This deal changed in the meantime. Refresh to see its latest status.",
     duplicate_open_offer: "You already have an open offer with this creator.",
     creator_paid_only: "This creator only takes paid offers.",
+    already_reviewed: "You already reviewed this deal.",
+    post_not_verified: "We couldn't find this post on your connected Instagram. Make sure it's public, then try again.",
   } as Record<string, string> & { generic: string },
   field: {
     required: "This field is required.",
@@ -272,6 +274,8 @@ export const appUr: AppCopy = {
     invalid_state: "Is dauran deal badal gayi. Naya status dekhne ke liye refresh karo.",
     duplicate_open_offer: "Is creator ko aap ka ek offer pehle se khula hai.",
     creator_paid_only: "Yeh creator sirf paid offers lete hain.",
+    already_reviewed: "Aap is deal ka review pehle hi de chuke hain.",
+    post_not_verified: "Yeh post aap ke connected Instagram par nahi mili. Check karo ke post public hai, phir dobara koshish karo.",
   },
   field: {
     required: "Yeh field zaroori hai.",

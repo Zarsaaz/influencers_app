@@ -40,6 +40,13 @@ export function formatDay(isoDate: string, withYear = false): string {
   return withYear ? `${d} ${MONTHS_EN[m - 1]} ${y}` : `${d} ${MONTHS_EN[m - 1]}`;
 }
 
+/** "2026-12" (a calendar month) → "Dec", or "Dec 2026" with the year. */
+export function formatMonth(isoMonth: string, withYear = false): string {
+  const [y, m] = isoMonth.slice(0, 7).split("-").map(Number);
+  if (!y || !m || m < 1 || m > 12) return isoMonth;
+  return withYear ? `${MONTHS_EN[m - 1]} ${y}` : `${MONTHS_EN[m - 1]}`;
+}
+
 export type RelativeUnits = {
   justNow: string;
   minutes: string;

@@ -1,0 +1,65 @@
+import type { AppCopy } from "@/i18n/app";
+import { fmt } from "@/i18n/format";
+import type { Notification, Role } from "@/lib/api/types";
+import { formatPkr } from "@/lib/money";
+import { formatDay } from "@/lib/numbers";
+import type { Lang } from "@/lib/site";
+
+/** Every `{placeholder}` in `template` has a non-empty value. */
+function filled(template: string, vars: Record<string, string>): boolean {
+  for (const [, key] of template.matchAll(/\{(\w+)\}/g)) if (!key || !vars[key]) return false;
+  return true;
+}
+
+/**
+ * A notification's heading and body in the reader's language. English keeps the API's own text
+ * (names and amounts already in it). Roman Urdu renders from `kind` + `params` when the template's
+ * values are all there; otherwise the heading falls back to our label for the kind and the body to
+ * the API's English.
+ */
+export function notificationText(
+  n: Notification,
+  lang: Lang,
+  role: Role,
+  t: Pick<AppCopy, "notif" | "deal" | "billing">,
+): { title: string; body: string } {
+  if (lang === "en") return { title: n.title, body: n.body };
+  const fallback = { title: t.notif.kinds[n.kind] ?? n.title, body: n.body };
+  const p = n.params;
+  if (!p) return fallback;
+
+  const barter = p.compensation === "barter";
+  const keys = [
+    barter ? `${n.kind}.${role}.barter` : null,
+    `${n.kind}.${role}`,
+    barter ? `${n.kind}.barter` : null,
+    n.kind,
+  ].filter((k): k is string => k !== null);
+  const template = keys.map((k) => t.notif.text[k]).find(Boolean);
+  if (!template) return fallback;
+
+  const amount = typeof p.amount_paisa === "number" ? formatPkr(p.amount_paisa) : "";
+  const pay = barter
+    ? t.deal.product
+    : p.compensation === "paid_plus_product" && amount
+      ? `${amount} ${t.deal.plusProduct}`
+      : amount;
+  const vars: Record<string, string> = {
+    name: p.other_party ?? "",
+    title: p.deal_title ?? "",
+    amount,
+    pay,
+    date: p.date ? formatDay(p.date, true) : "",
+    days: typeof p.days_late === "number" ? String(p.days_late) : "",
+    rating: typeof p.rating === "number" ? String(p.rating) : "",
+    text: p.text ?? "",
+    reference: p.reference ?? "",
+    pass: p.product ? (t.billing.passNames[p.product] ?? p.product) : "",
+  };
+  if (!filled(template.title, vars) || !filled(template.body, vars)) return fallback;
+
+  let body = fmt(template.body, vars);
+  if (template.suffix && vars.text) body += fmt(template.suffix, vars);
+  if (n.kind === "payment_marked" && vars.reference && t.notif.referenceSuffix) body += fmt(t.notif.referenceSuffix, vars);
+  return { title: fmt(template.title, vars), body };
+}

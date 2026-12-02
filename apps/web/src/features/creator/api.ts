@@ -7,12 +7,22 @@ import type { CreatorProfileInput, Me, Options } from "@/lib/api/types";
 
 export const creatorStatsKey = ["creator-stats"] as const;
 export const optionsKey = ["options"] as const;
+export const earningsKey = ["earnings"] as const;
 
 /** `GET /me/creator-stats`: snapshots for the chart, the Real-ness breakdown and recent media. */
 export function useCreatorStats() {
   return useQuery({
     queryKey: creatorStatsKey,
     queryFn: () => unwrap(api.GET("/api/v1/me/creator-stats")),
+  });
+}
+
+/** `GET /me/earnings` (creators): totals in paisa and the last 6 months, for the dashboard. */
+export function useEarnings() {
+  return useQuery({
+    queryKey: earningsKey,
+    queryFn: () => unwrap(api.GET("/api/v1/me/earnings")),
+    staleTime: 60_000,
   });
 }
 

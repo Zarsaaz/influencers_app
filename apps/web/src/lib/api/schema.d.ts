@@ -286,6 +286,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/brands/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A brand's profile and track record (signed-in creators and brands).
+         * @description Pays-on-time score, rating, completed deals and the latest reviews. Suspended or
+         *     deleted brands, and ids that are not brands, are 404.
+         */
+        get: operations["get_brand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/creators": {
         parameters: {
             query?: never;
@@ -357,6 +378,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deals/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Deal counts per list tab (offers, active, closed) for the caller.
+         * @description Use the same groups with `GET /deals?status=…` to list each tab.
+         */
+        get: operations["deal_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deals/{id}": {
         parameters: {
             query?: never;
@@ -394,6 +435,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deals/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve the submitted post (brand). Payment (or the product, for barter) is now due
+         *     by `payment_due`; the creator is notified and emailed.
+         */
+        post: operations["approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deals/{id}/cancel": {
         parameters: {
             query?: never;
@@ -414,6 +475,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deals/{id}/confirm-payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the payment (or product) arrived (creator). The deal is completed: the chat
+         *     becomes read-only, both sides are notified and emailed, and reviews open.
+         */
+        post: operations["confirm_payment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deals/{id}/decline": {
         parameters: {
             query?: never;
@@ -428,6 +509,49 @@ export interface paths {
          *     the brand is notified and emailed.
          */
         post: operations["decline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/dispute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a dispute (either side, from `accepted`, `submitted`, `approved` or `paid`),
+         *     with a reason. The chat becomes read-only and an admin resolves the deal; the other
+         *     side is notified.
+         */
+        post: operations["dispute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/mark-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the deal as paid (brand), with an optional reference. For barter deals this
+         *     means "product delivered". The creator is notified and emailed, and confirms.
+         * @description Counts towards the brand's pays-on-time score (on time when marked by
+         *     `payment_due`, Asia/Karachi).
+         */
+        post: operations["mark_paid"];
         delete?: never;
         options?: never;
         head?: never;
@@ -461,6 +585,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deals/{id}/request-revision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for changes to the submitted post (brand), with a note.
+         * @description The deal goes back to `accepted` with `revision_note` set until the creator submits
+         *     again. The creator is notified and emailed.
+         */
+        post: operations["request_revision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review the other side of a completed deal (once per side).
+         * @description The review shows on the deal and on the reviewee's profile and rating. The reviewee
+         *     is notified and emailed.
+         */
+        post: operations["create_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deals/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit the deliverable (creator): the link to the Instagram post or reel.
+         * @description The post is verified on the creator's connected Instagram account (it must be one of
+         *     their recent posts) and its metrics are recorded. A new submission after a revision
+         *     request clears `revision_note`. The brand is notified and emailed.
+         */
+        post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deals/{id}/withdraw": {
         parameters: {
             query?: never;
@@ -472,6 +660,29 @@ export interface paths {
         put?: never;
         /** Withdraw an open offer (brand). The Spark is refunded; the creator is notified. */
         post: operations["withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dev/deals/{id}/backdate-payment-due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a deal's payment overdue (development and test only).
+         * @description Sets `payment_due` to yesterday (Asia/Karachi), and `deadline` too when it was
+         *     later, for a deal that is `accepted`, `submitted` or `approved`. Once approved, the
+         *     next `payment_reminders` run (or `POST /api/v1/dev/jobs/payment_reminders/run`)
+         *     reminds the brand. For the deal's brand or creator, or an admin.
+         */
+        post: operations["backdate_payment_due"];
         delete?: never;
         options?: never;
         head?: never;
@@ -533,7 +744,8 @@ export interface paths {
         /**
          * Run a background job now (development and test only).
          * @description Takes the job's advisory lock like the scheduler does (`ran: false` if another run
-         *     holds it). Jobs: `expire_offers`, `instagram_sync`, `pass_reminders`.
+         *     holds it). Jobs: `expire_offers`, `instagram_sync`, `pass_reminders`,
+         *     `payment_reminders`.
          */
         post: operations["run_job"];
         delete?: never;
@@ -653,6 +865,23 @@ export interface paths {
         };
         /** The creator's stats trend, Real-ness breakdown and recent posts. */
         get: operations["creator_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/earnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The creator's earnings: totals, pending payments and the last 6 months. */
+        get: operations["earnings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -957,6 +1186,18 @@ export interface components {
              */
             website?: string | null;
         };
+        /** @description A review a brand received (the reviewer is not shown). */
+        BrandReview: {
+            comment: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: int32
+             * @description 1-5 stars.
+             * @example 5
+             */
+            rating: number;
+        };
         BrandSignupRequest: {
             /**
              * @description 2-80 characters; whitespace is collapsed.
@@ -1088,6 +1329,8 @@ export interface components {
             paid_only: boolean;
             profile_picture_url: string | null;
             rates: components["schemas"]["CreatorRates"];
+            /** @description Stars from the brands they worked with. */
+            rating: components["schemas"]["Rating"];
             /**
              * Format: int32
              * @description Real-ness estimate 0-100 (never includes the Creator Pass boost).
@@ -1153,6 +1396,8 @@ export interface components {
             paid_only: boolean;
             profile_picture_url: string | null;
             rates: components["schemas"]["CreatorRates"] | null;
+            /** @description Stars from the brands they worked with. */
+            rating: components["schemas"]["Rating"];
             /**
              * Format: int32
              * @description Real-ness estimate 0-100; `null` until the first sync.
@@ -1244,6 +1489,11 @@ export interface components {
              * @description The campaign this offer came from, if any.
              */
             campaign_id: string | null;
+            /**
+             * @description The caller may review the other side now (`POST /deals/{id}/review`): the deal
+             *     is completed and they have not reviewed it yet.
+             */
+            can_review: boolean;
             cancel_reason: string | null;
             chat: components["schemas"]["ChatState"];
             /**
@@ -1268,6 +1518,11 @@ export interface components {
             dispute_reason: string | null;
             /**
              * Format: date-time
+             * @description When either side opened a dispute.
+             */
+            disputed_at: string | null;
+            /**
+             * Format: date-time
              * @description When an `offered` deal expires (72h after it was sent).
              */
             expires_at: string;
@@ -1282,13 +1537,18 @@ export interface components {
              */
             payment_due: string;
             payment_reference: string | null;
-            /** @description Post metrics recorded at verification. */
-            post_metrics: Record<string, never> | null;
-            /** @description The submitted post (from `submitted`). */
+            post_metrics: components["schemas"]["PostMetrics"] | null;
+            /**
+             * @description The submitted post (from `submitted`): the canonical
+             *     `https://www.instagram.com/p/{code}/` or `/reel/{code}/` permalink.
+             */
             post_url: string | null;
+            /** @description The post was found on the creator's connected Instagram account. */
             post_verified: boolean;
             /** @description For barter and paid + product. */
             product_details: string | null;
+            /** @description Both sides' reviews once written (after `completed`), oldest first. */
+            reviews: components["schemas"]["Review"][];
             /** @description Set while a revision is requested (status back to `accepted`). */
             revision_note: string | null;
             status: components["schemas"]["DealStatus"];
@@ -1320,8 +1580,28 @@ export interface components {
             /** @description Without the leading `@`. */
             instagram_handle: string | null;
             pays_on_time: components["schemas"]["PaysOnTime"];
+            /** @description Stars from the creators it worked with. */
+            rating: components["schemas"]["Rating"];
             /** @description Admin-verified badge. */
             verified: boolean;
+        };
+        /** @description How many of the caller's deals each list tab holds. */
+        DealCounts: {
+            /**
+             * Format: int64
+             * @description `accepted`, `submitted`, `approved`, `paid` and `disputed`.
+             */
+            active: number;
+            /**
+             * Format: int64
+             * @description `completed`, `declined`, `withdrawn`, `expired` and `cancelled`.
+             */
+            closed: number;
+            /**
+             * Format: int64
+             * @description `offered`.
+             */
+            offers: number;
         };
         /** @description The creator of a deal, as both sides see it. */
         DealCreator: {
@@ -1332,6 +1612,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             profile_picture_url: string | null;
+            /** @description Stars from the brands they worked with. */
+            rating: components["schemas"]["Rating"];
             /**
              * Format: int32
              * @description Real-ness estimate 0-100.
@@ -1383,6 +1665,11 @@ export interface components {
              * @example 2026-12-30
              */
             payment_due: string;
+            /**
+             * @description The brand asked for changes and the creator has not submitted again yet
+             *     (`accepted` with a `revision_note`).
+             */
+            revision_requested: boolean;
             status: components["schemas"]["DealStatus"];
             title: string;
             viewer_role: components["schemas"]["DealSide"];
@@ -1392,6 +1679,8 @@ export interface components {
             brand_name: string;
             /** Format: uuid */
             id: string;
+            pays_on_time: components["schemas"]["PaysOnTime"];
+            rating: components["schemas"]["Rating"];
             verified: boolean;
         };
         /** @description The creator in a deal list. */
@@ -1400,6 +1689,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             profile_picture_url: string | null;
+            rating: components["schemas"]["Rating"];
             username: string | null;
         };
         /** @description `{reason?}` (decline). */
@@ -1438,6 +1728,48 @@ export interface components {
             kind: components["schemas"]["DeliverableKind"];
             /** @description Up to 200 characters. */
             notes?: string | null;
+        };
+        /** @description `{reason}` (dispute). */
+        DisputeRequest: {
+            /**
+             * @description What went wrong, 1-1000 characters; line breaks are kept (shown to the other side
+             *     and to the admins).
+             * @example The post was deleted two days after it went up.
+             */
+            reason: string;
+        };
+        /**
+         * @description The creator's earnings for the dashboard. Money is integer paisa; barter products
+         *     are counted, not valued.
+         */
+        Earnings: {
+            /**
+             * Format: int64
+             * @description Completed barter deals.
+             */
+            barter_completed: number;
+            /**
+             * @description The last 6 months (Asia/Karachi, by completion date), oldest first; every month
+             *     is present (0 when nothing was earned).
+             */
+            by_month: components["schemas"]["MonthlyEarnings"][];
+            /**
+             * Format: int64
+             * @description Deals that reached `completed` (paid and barter).
+             */
+            completed_deals: number;
+            /**
+             * Format: int64
+             * @description Cash from completed `paid` and `paid_plus_product` deals.
+             * @example 4500000
+             */
+            earned_paisa: number;
+            /**
+             * Format: int64
+             * @description Cash of `approved` and `paid` deals not confirmed yet.
+             * @example 900000
+             */
+            pending_paisa: number;
         };
         /** @description One scored part of the total. */
         Factor: {
@@ -1552,6 +1884,15 @@ export interface components {
         LiveResponse: {
             status: components["schemas"]["CheckStatus"];
         };
+        /** @description `{reference?}` (mark-paid). */
+        MarkPaidRequest: {
+            /**
+             * @description Optional transfer reference (bank, JazzCash or Easypaisa transaction id; a
+             *     courier tracking number for barter), up to 200 characters on one line.
+             * @example JazzCash TXN 0123456789
+             */
+            reference?: string | null;
+        };
         /** @description Which notifications to mark read: `ids`, or `all: true`. */
         MarkReadRequest: {
             /** @description Mark every notification read. */
@@ -1624,6 +1965,17 @@ export interface components {
             /** @example 0.1.0 */
             version: string;
         };
+        /** @description Cash earned in one Asia/Karachi month. */
+        MonthlyEarnings: {
+            /**
+             * Format: int64
+             * @description Integer paisa.
+             * @example 2000000
+             */
+            earned_paisa: number;
+            /** @example 2026-12 */
+            month: string;
+        };
         /** @description The signed-in creator's own profile. Rates are integer paisa. */
         MyCreatorProfile: {
             bio: string | null;
@@ -1670,6 +2022,7 @@ export interface components {
              * @example /creator/deals/019ad3c2-7b1e-7c4d-9f00-5b2f0c1d2e3f
              */
             link: string | null;
+            params: components["schemas"]["NotificationParams"] | null;
             /**
              * Format: date-time
              * @description `null` while unread.
@@ -1680,6 +2033,55 @@ export interface components {
              * @example New offer from Noor Threads
              */
             title: string;
+        };
+        /**
+         * @description The values a notification's text was built from, so the web app can render it in
+         *     Roman Urdu (`title` and `body` stay the English fallback). Only the keys that apply
+         *     to the `kind` are present.
+         */
+        NotificationParams: {
+            /**
+             * Format: int64
+             * @description Integer paisa: the deal's cash amount, or a paid order's amount.
+             */
+            amount_paisa?: number | null;
+            compensation?: components["schemas"]["Compensation"] | null;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD` (Asia/Karachi): when an offer expires, payment is due or a pass
+             *     ends.
+             * @example 2026-12-30
+             */
+            date?: string | null;
+            /**
+             * Format: int64
+             * @description Days a payment is overdue.
+             */
+            days_late?: number | null;
+            /**
+             * @description The deal's title.
+             * @example Winter lawn launch
+             */
+            deal_title?: string | null;
+            /**
+             * @description The other party: the brand name (to creators) or the creator's name (to brands).
+             * @example Noor Threads
+             */
+            other_party?: string | null;
+            /** @description Product id (`spark_5`, `brand_pass`, …) of an order or pass. */
+            product?: string | null;
+            /**
+             * Format: int32
+             * @description Review stars (1-5).
+             */
+            rating?: number | null;
+            /** @description The payment reference given with `mark-paid`. */
+            reference?: string | null;
+            /**
+             * @description Free text from the other party: a decline, cancel or dispute reason, a revision
+             *     note, a message preview or a review comment.
+             */
+            text?: string | null;
         };
         /**
          * @description An offer to a creator. Every field is validated together (422 lists all problems,
@@ -1812,6 +2214,8 @@ export interface components {
                 paid_only: boolean;
                 profile_picture_url: string | null;
                 rates: components["schemas"]["CreatorRates"];
+                /** @description Stars from the brands they worked with. */
+                rating: components["schemas"]["Rating"];
                 /**
                  * Format: int32
                  * @description Real-ness estimate 0-100 (never includes the Creator Pass boost).
@@ -1875,6 +2279,11 @@ export interface components {
                  * @example 2026-12-30
                  */
                 payment_due: string;
+                /**
+                 * @description The brand asked for changes and the creator has not submitted again yet
+                 *     (`accepted` with a `revision_note`).
+                 */
+                revision_requested: boolean;
                 status: components["schemas"]["DealStatus"];
                 title: string;
                 viewer_role: components["schemas"]["DealSide"];
@@ -1958,6 +2367,7 @@ export interface components {
                  * @example /creator/deals/019ad3c2-7b1e-7c4d-9f00-5b2f0c1d2e3f
                  */
                 link: string | null;
+                params: components["schemas"]["NotificationParams"] | null;
                 /**
                  * Format: date-time
                  * @description `null` while unread.
@@ -2076,6 +2486,27 @@ export interface components {
         };
         /** @enum {string} */
         PaysOnTimeLabel: "new" | "score";
+        /** @description What post verification recorded when the creator submitted (`submit`). */
+        PostMetrics: {
+            /** Format: int64 */
+            comments: number;
+            /**
+             * Format: date-time
+             * @description When the numbers were read (they keep changing on Instagram).
+             */
+            fetched_at: string;
+            /** Format: int64 */
+            likes: number;
+            /**
+             * @description Instagram's media id.
+             * @example 17841400000000001
+             */
+            media_id: string;
+            media_type: components["schemas"]["IgMediaType"];
+            /** Format: date-time */
+            posted_at: string;
+            thumbnail_url: string | null;
+        };
         /**
          * @description RFC 9457 problem details.
          * @example {
@@ -2144,6 +2575,56 @@ export interface components {
          * @enum {string}
          */
         ProductKind: "sparks" | "pass";
+        /** @description A brand as signed-in creators and brands see it. */
+        PublicBrandProfile: {
+            about: string | null;
+            /** @example Noor Threads */
+            brand_name: string;
+            /**
+             * @description City key from `GET /options`.
+             * @example lahore
+             */
+            city: string | null;
+            /**
+             * Format: int64
+             * @description Deals that reached `completed`.
+             */
+            completed_deals: number;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Industry key from `GET /options`.
+             * @example fashion
+             */
+            industry: string | null;
+            /** @description Without the leading `@`. */
+            instagram_handle: string | null;
+            /** Format: date-time */
+            member_since: string;
+            pays_on_time: components["schemas"]["PaysOnTime"];
+            /** @description Stars from the creators it worked with. */
+            rating: components["schemas"]["Rating"];
+            /** @description Up to 5 newest reviews from creators. */
+            recent_reviews: components["schemas"]["BrandReview"][];
+            /** @description Admin-verified badge. */
+            verified: boolean;
+            /** @example https://noorthreads.pk */
+            website: string | null;
+        };
+        /** @description A party's rating from the reviews it received. */
+        Rating: {
+            /**
+             * Format: double
+             * @description Average stars, rounded to one decimal (e.g. `4.7`); `null` without reviews.
+             * @example 4.7
+             */
+            average: number | null;
+            /**
+             * Format: int32
+             * @description Reviews received.
+             */
+            count: number;
+        };
         ReadyChecks: {
             postgres: components["schemas"]["CheckStatus"];
             redis: components["schemas"]["CheckStatus"];
@@ -2206,6 +2687,45 @@ export interface components {
             /** @description The `token` query parameter from the emailed link. */
             token: string;
         };
+        /** @description A review on a completed deal. */
+        Review: {
+            /** @description Up to 500 characters; line breaks are kept. */
+            comment: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description 1-5 stars.
+             * @example 5
+             */
+            rating: number;
+            /** @description Who wrote it (the other side is the one reviewed). */
+            reviewer_role: components["schemas"]["DealSide"];
+        };
+        /** @description `{rating, comment?}`. */
+        ReviewRequest: {
+            /**
+             * @description Optional, up to 500 characters; line breaks are kept.
+             * @example Clear brief and paid on time. Would work with them again!
+             */
+            comment?: string | null;
+            /**
+             * Format: int64
+             * @description 1-5 stars.
+             * @example 5
+             */
+            rating: number;
+        };
+        /** @description `{note}` (request-revision). */
+        RevisionRequest: {
+            /**
+             * @description What to change, 1-1000 characters; line breaks are kept (shown to the creator).
+             * @example Please show the fabric label in the first 3 seconds.
+             */
+            note: string;
+        };
         SignInRequest: {
             /**
              * Format: email
@@ -2232,6 +2752,15 @@ export interface components {
              * @example 2026-12-02
              */
             taken_on: string;
+        };
+        /** @description `{post_url}` (submit). */
+        SubmitRequest: {
+            /**
+             * @description The Instagram post or reel permalink (`https://www.instagram.com/p/…` or
+             *     `/reel/…`; tracking parameters are dropped). Up to 500 characters.
+             * @example https://www.instagram.com/reel/C0deAbc123x/
+             */
+            post_url: string;
         };
         /** @description One step of the deal's history (from its timestamp columns), oldest first. */
         TimelineEvent: {
@@ -3167,6 +3696,65 @@ export interface operations {
             };
         };
     };
+    get_brand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Brand user id (`Deal.brand.id`) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The brand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBrandProfile"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No active brand with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_creators: {
         parameters: {
             query?: {
@@ -3504,6 +4092,53 @@ export interface operations {
             };
         };
     };
+    deal_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts per tab */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DealCounts"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_deal: {
         parameters: {
             query?: never;
@@ -3631,6 +4266,74 @@ export interface operations {
             };
         };
     };
+    approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The approved deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the deal is not `submitted`, or the caller is the creator */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     cancel: {
         parameters: {
             query?: never;
@@ -3730,6 +4433,74 @@ export interface operations {
             };
         };
     };
+    confirm_payment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The completed deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the deal is not `paid`, or the caller is the brand */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     decline: {
         parameters: {
             query?: never;
@@ -3810,6 +4581,204 @@ export interface operations {
                 };
             };
             /** @description `reason` too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    dispute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisputeRequest"];
+            };
+        };
+        responses: {
+            /** @description The disputed deal (with `dispute_reason` and `disputed_at`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the deal is not in progress (`accepted` to `paid`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `reason` missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mark_paid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkPaidRequest"];
+            };
+        };
+        responses: {
+            /** @description The paid deal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the deal is not `approved`, or the caller is the creator */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` (send `{}` without a reference) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `reference` too long or not one line */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4025,6 +4994,314 @@ export interface operations {
             };
         };
     };
+    request_revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description The deal, back to `accepted` with `revision_note` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the deal is not `submitted`, or the caller is the creator */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `note` missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Review saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state` (the deal is not `completed`) or `already_reviewed` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `rating` missing or not 1-5, or `comment` too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description The submitted deal (with `post_url`, `post_verified` and `post_metrics`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deal"];
+                };
+            };
+            /** @description Malformed JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (admins), `account_suspended` or `bad_origin` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the caller's deals */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the deal is not `accepted`, or the caller is the brand */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Body is not `application/json` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed` (`post_url` missing or not an Instagram post/reel link) or `post_not_verified` (not one of the creator's recent public posts) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many submissions (10 per 10 minutes per user) */
+            429: {
+                headers: {
+                    /** @description Seconds until the client may retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `provider_unavailable` (Instagram did not answer; nothing changed) or session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     withdraw: {
         parameters: {
             query?: never;
@@ -4084,6 +5361,54 @@ export interface operations {
             };
             /** @description Session store unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    backdate_payment_due: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment is now overdue */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not available here, no such deal, or not the caller's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_state`: the deal is not accepted, submitted or approved */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4542,6 +5867,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreatorStats"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `forbidden` (not a creator) or `account_suspended` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Session store unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    earnings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Earnings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Earnings"];
                 };
             };
             /** @description `unauthenticated` */

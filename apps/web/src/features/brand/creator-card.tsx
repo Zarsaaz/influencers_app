@@ -9,6 +9,7 @@ import { Sticker } from "@/components/ui/sticker";
 import { Avatar } from "@/features/creator/avatar";
 import { keyLabel, reasonText } from "@/features/creator/labels";
 import { ToneIcon } from "@/features/creator/realness-card";
+import { RatingInline } from "@/features/trust/rating";
 import { fmt } from "@/i18n/format";
 import { fmtNode } from "@/i18n/format-node";
 import type { CreatorCard, Options, RealnessBand } from "@/lib/api/types";
@@ -166,7 +167,10 @@ export function CreatorGridCard({ creator, options }: { creator: CreatorCard; op
             {creator.display_name}
           </Link>
         </h3>
-        <p className="truncate text-sm text-muted">@{creator.username}</p>
+        <p className="flex min-w-0 items-center gap-2 text-sm text-muted">
+          <span className="truncate">@{creator.username}</span>
+          <RatingInline rating={creator.rating} className="shrink-0 text-fg" />
+        </p>
 
         <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2">
           {niche && (
@@ -267,8 +271,11 @@ export function CreatorCompactCard({ creator, options }: { creator: CreatorCard;
         <p className="truncate text-sm text-muted">
           {[niche, city].filter(Boolean).join(" · ") || `@${creator.username}`}
         </p>
-        <p className="mt-0.5 font-mono text-xs text-muted">
-          {formatCompact(creator.followers_count)} <span className="font-sans">{t.followers.toLowerCase()}</span>
+        <p className="mt-0.5 flex items-center gap-2 text-xs text-muted">
+          <span className="font-mono">
+            {formatCompact(creator.followers_count)} <span className="font-sans">{t.followers.toLowerCase()}</span>
+          </span>
+          <RatingInline rating={creator.rating} size="xs" className="text-fg" />
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">

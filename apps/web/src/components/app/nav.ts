@@ -36,7 +36,7 @@ export const NAV: Record<"brand" | "creator" | "admin", NavItem[]> = {
   ],
   creator: [
     { href: "/creator", label: "dashboard", icon: LayoutDashboard, exact: true },
-    { href: "/creator/offers", label: "offers", icon: Inbox, also: ["/creator/deals"] },
+    { href: "/creator/offers", label: "offers", icon: Inbox, also: ["/creator/deals", "/creator/brands"] },
     { href: "/creator/campaigns", label: "campaigns", icon: Megaphone },
     { href: "/creator/profile", label: "profile", icon: UserRound },
     { href: "/creator/billing", label: "billing", icon: Wallet },

@@ -99,3 +99,20 @@ export type Message = JsonBody<paths["/api/v1/deals/{id}/messages"]["post"]["res
 export type NotificationPage = JsonBody<paths["/api/v1/notifications"]["get"]["responses"][200]>;
 export type Notification = NotificationPage["items"][number];
 export type UnreadCount = JsonBody<paths["/api/v1/notifications/unread-count"]["get"]["responses"][200]>;
+
+/** A party's stars from the reviews it received (`average` is `null` without reviews). */
+export type Rating = components["schemas"]["Rating"];
+/** What post verification recorded when the creator submitted (likes, comments, thumbnail). */
+export type PostMetrics = NonNullable<Deal["post_metrics"]>;
+/** A review on a completed deal (`reviewer_role` wrote it about the other side). */
+export type Review = Deal["reviews"][number];
+/** `POST /api/v1/deals/{id}/review` body. */
+export type ReviewInput = JsonBody<paths["/api/v1/deals/{id}/review"]["post"]["requestBody"]>;
+/** `GET /api/v1/deals/counts`: deals per list tab. */
+export type DealCounts = JsonBody<paths["/api/v1/deals/counts"]["get"]["responses"][200]>;
+/** `GET /api/v1/me/earnings` (creators): totals in paisa and the last 6 months. */
+export type Earnings = JsonBody<paths["/api/v1/me/earnings"]["get"]["responses"][200]>;
+export type MonthlyEarnings = Earnings["by_month"][number];
+/** `GET /api/v1/brands/{id}`: a brand's profile and track record (signed-in users). */
+export type PublicBrand = JsonBody<paths["/api/v1/brands/{id}"]["get"]["responses"][200]>;
+export type BrandReview = PublicBrand["recent_reviews"][number];

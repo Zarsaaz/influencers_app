@@ -1,26 +1,44 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { createElement, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { usePrefs } from "@/components/providers";
 import { Alert } from "@/components/ui/alert";
 import { buttonClasses } from "@/components/ui/button";
 import { TextAreaField, TextField } from "@/components/ui/field";
 import { fmt } from "@/i18n/format";
 import { ApiError } from "@/lib/api/client";
-import { problemMessage } from "@/lib/api/problem";
+import { fieldErrors, problemMessage } from "@/lib/api/problem";
 import type { DealAction } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
-import { DEAL_ACTIONS, type ActionBody } from "./actions";
+import { DEAL_ACTIONS, actionIcon, pickCopy, type ActionBody, type VariantDeal } from "./actions";
 import { useDealAction } from "./api";
 
-/** Button look per action tone: volt for the main move, outline otherwise, ink-on-chai for "closes for good". */
+/**
+ * Button look per action tone: volt for the main move, outline otherwise, danger-outlined for
+ * "closes for good", and a plain text button for the quiet escape hatch (dispute).
+ */
 export function actionButtonClasses(action: DealAction, size: "sm" | "md" = "md", className?: string) {
   const tone = DEAL_ACTIONS[action]?.tone ?? "neutral";
   if (tone === "primary") return buttonClasses("volt", size, className);
   if (tone === "danger") return buttonClasses("outline", size, cn("border-danger text-danger dark:border-danger", className));
+  if (tone === "quiet") return buttonClasses("ghost", size, cn("text-muted hover:text-danger", className));
   return buttonClasses("outline", size, className);
+}
+
+/**
+ * What the dialogs and buttons of one deal may say: the other party, and for delivery and payment
+ * the pay ("Rs 15,000 + product") and the payment due date. `deal` picks copy variants (barter,
+ * a resubmission after "Request changes").
+ */
+export type ActionContext = { name: string; amount?: string; due?: string; deal?: VariantDeal };
+
+/** The confirm button in the dialog: danger for "closes for good" and for the quiet dispute. */
+function confirmButtonClasses(action: DealAction) {
+  const tone = DEAL_ACTIONS[action]?.tone ?? "neutral";
+  if (tone === "quiet") return buttonClasses("outline", "md", "border-danger text-danger dark:border-danger");
+  return actionButtonClasses(action, "md");
 }
 
 /**
@@ -29,7 +47,7 @@ export function actionButtonClasses(action: DealAction, size: "sm" | "md" = "md"
  */
 export function ActionDialog({
   action,
-  name,
+  context,
   open,
   pending,
   error,
@@ -37,8 +55,7 @@ export function ActionDialog({
   onConfirm,
 }: {
   action: DealAction;
-  /** The other party, for the copy. */
-  name: string;
+  context: ActionContext;
   open: boolean;
   pending: boolean;
   error: unknown;
@@ -50,9 +67,13 @@ export function ActionDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const field = DEAL_ACTIONS[action]?.confirm?.field;
-  const copy = t.dialogs[action] ?? { title: t.actions[action] ?? action, body: "", field: "", placeholder: "", confirm: t.actions[action] ?? action };
+  const label = pickCopy(t.actions, action, context.deal) ?? action;
+  const copy = pickCopy(t.dialogs, action, context.deal) ?? { title: label, body: "", field: "", placeholder: "", confirm: label };
+  const vars = { name: context.name, amount: context.amount ?? "", due: context.due ?? "" };
   const [value, setValue] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
+  // The API error the user has typed past (it no longer describes what is in the field).
+  const [editedPast, setEditedPast] = useState<unknown>(null);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -65,13 +86,23 @@ export function ActionDialog({
     event.preventDefault();
     if (pending) return;
     const text = value.trim();
-    if (field?.required && !text) return setFieldError(t.reasonRequired);
+    if (field?.required && !text) return setFieldError((field.type === "url" && t.fieldErrors.postUrlMissing) || t.reasonRequired);
     if (field && text.length > field.max) return setFieldError(fmt(t.reasonLong, { max: field.max }));
+    const invalid = field && text ? field.validate?.(text) : null;
+    if (invalid) return setFieldError(t.fieldErrors[invalid] ?? t.reasonRequired);
     setFieldError(null);
     onConfirm(field && text ? { [field.name]: text } : {});
   }
 
-  const apiError = error && !(error instanceof ApiError && error.code === "invalid_state") ? problemMessage(error, all) : null;
+  // A field error from the API shows under the field (our wording for the link); the rest above the buttons.
+  const fieldProblem = field ? fieldErrors(error)[field.name] : undefined;
+  const serverField = error !== editedPast ? fieldProblem : undefined;
+  const shownFieldError = fieldError ?? (serverField ? (field?.type === "url" ? (t.fieldErrors.postUrl ?? serverField) : serverField) : null);
+  const actionError = error instanceof ApiError ? t.actionErrors[action]?.[error.code] : undefined;
+  const apiError =
+    error && !fieldProblem && !(error instanceof ApiError && error.code === "invalid_state")
+      ? (actionError ?? problemMessage(error, all))
+      : null;
 
   return (
     <dialog
@@ -90,23 +121,35 @@ export function ActionDialog({
     >
       <form onSubmit={submit} noValidate className="p-6 md:p-7">
         <h2 id={titleId} className="font-display text-2xl font-extrabold leading-tight tracking-[-0.03em]">
-          {copy.title}
+          {fmt(copy.title, vars)}
         </h2>
-        {copy.body && <p className="mt-2 leading-relaxed text-muted">{fmt(copy.body, { name })}</p>}
+        {copy.body && <p className="mt-2 leading-relaxed text-muted">{fmt(copy.body, vars)}</p>}
+        {copy.warning && (
+          <p className="mt-4 flex gap-3 rounded-2xl border-2 border-ink bg-chai px-4 py-3 text-sm font-medium leading-relaxed text-ink">
+            <TriangleAlert className="mt-0.5 size-[18px] shrink-0" aria-hidden />
+            {fmt(copy.warning, vars)}
+          </p>
+        )}
 
         {field && (
           <div className="mt-5">
-            {field.type === "url" ? (
+            {field.type === "url" || field.type === "line" ? (
               <TextField
                 label={copy.field}
-                type="url"
+                type={field.type === "url" ? "url" : "text"}
+                inputMode={field.type === "url" ? "url" : undefined}
+                autoComplete="off"
+                spellCheck={false}
                 value={value}
+                maxLength={field.max}
                 onChange={(e) => {
                   setValue(e.target.value);
                   setFieldError(null);
+                  setEditedPast(error);
                 }}
-                placeholder={fmt(copy.placeholder, { name })}
-                error={fieldError ?? undefined}
+                placeholder={fmt(copy.placeholder, vars)}
+                hint={copy.hint ? fmt(copy.hint, vars) : undefined}
+                error={shownFieldError ?? undefined}
                 required={field.required}
               />
             ) : (
@@ -117,9 +160,11 @@ export function ActionDialog({
                 onChange={(e) => {
                   setValue(e.target.value);
                   setFieldError(null);
+                  setEditedPast(error);
                 }}
-                placeholder={fmt(copy.placeholder, { name })}
-                error={fieldError ?? undefined}
+                placeholder={fmt(copy.placeholder, vars)}
+                hint={copy.hint ? fmt(copy.hint, vars) : undefined}
+                error={shownFieldError ?? undefined}
                 required={field.required}
                 counter={`${value.trim().length} / ${field.max}`}
               />
@@ -137,9 +182,9 @@ export function ActionDialog({
           <button type="button" onClick={onClose} disabled={pending} className={buttonClasses("ghost", "md")}>
             {t.keep}
           </button>
-          <button type="submit" disabled={pending} className={actionButtonClasses(action, "md")}>
+          <button type="submit" disabled={pending} className={confirmButtonClasses(action)}>
             {pending && <LoaderCircle className="size-[18px] animate-spin" aria-hidden />}
-            {copy.confirm}
+            {fmt(copy.confirm, vars)}
           </button>
         </div>
       </form>
@@ -151,7 +196,7 @@ export function ActionDialog({
  * Runs deal actions for one deal: a button per action, the confirm dialog where the config asks
  * for one, and the 409 `invalid_state` notice (the deal is refetched by the mutation).
  */
-export function useActionRunner(dealId: string, name: string, onDone?: (action: DealAction) => void) {
+export function useActionRunner(dealId: string, context: ActionContext, onDone?: (action: DealAction) => void) {
   const mutation = useDealAction(dealId);
   const [dialog, setDialog] = useState<DealAction | null>(null);
   const [lastAction, setLastAction] = useState<DealAction | null>(null);
@@ -182,7 +227,7 @@ export function useActionRunner(dealId: string, name: string, onDone?: (action: 
     <ActionDialog
       key={dialog}
       action={dialog}
-      name={name}
+      context={context}
       open
       pending={mutation.isPending}
       error={mutation.error}
@@ -216,6 +261,7 @@ export function ActionButton({
   size = "md",
   className,
   label,
+  deal,
 }: {
   action: DealAction;
   onClick: () => void;
@@ -224,18 +270,19 @@ export function ActionButton({
   size?: "sm" | "md";
   className?: string;
   label?: string;
+  /** Picks the copy and icon variant (barter, resubmission). */
+  deal?: VariantDeal;
 }) {
   const t = usePrefs().t.deal;
-  const config = DEAL_ACTIONS[action];
-  const Icon = config?.icon;
+  const icon = actionIcon(action, deal);
   return (
     <button type="button" onClick={onClick} disabled={disabled || pending} className={actionButtonClasses(action, size, className)}>
       {pending ? (
         <LoaderCircle className="size-4 animate-spin" aria-hidden />
       ) : (
-        Icon && <Icon className="size-4" aria-hidden />
+        icon && createElement(icon, { className: "size-4", "aria-hidden": true })
       )}
-      {label ?? t.actions[action] ?? action}
+      {label ?? pickCopy(t.actions, action, deal) ?? action}
     </button>
   );
 }
@@ -244,7 +291,7 @@ export function ActionButton({
 export function QuickReply({ dealId, brandName, className }: { dealId: string; brandName: string; className?: string }) {
   const { t: all } = usePrefs();
   const router = useRouter();
-  const runner = useActionRunner(dealId, brandName, (action) => {
+  const runner = useActionRunner(dealId, { name: brandName }, (action) => {
     if (action === "accept") router.push(`/creator/deals/${dealId}`);
   });
   const busy = runner.pendingAction !== null || runner.succeeded === "accept";

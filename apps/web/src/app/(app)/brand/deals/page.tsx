@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { DEALS_PER_PAGE, groupStatusParam, parseGroup } from "@/features/deals/groups";
 import { DealList } from "@/features/deals/deal-list";
-import { fetchDealsPage, fetchOptions } from "@/lib/api/server";
+import { fetchDealCounts, fetchDealsPage, fetchOptions } from "@/lib/api/server";
 import { one, parsePage, type SearchParams } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Deals" };
@@ -11,9 +11,19 @@ export default async function BrandDealsPage({ searchParams }: { searchParams: P
   const params = await searchParams;
   const group = parseGroup(one(params.tab));
   const page = parsePage(one(params.page));
-  const [initial, options] = await Promise.all([
+  const [initial, options, counts] = await Promise.all([
     fetchDealsPage({ status: groupStatusParam(group), page, per_page: DEALS_PER_PAGE }),
     fetchOptions(),
+    fetchDealCounts(),
   ]);
-  return <DealList side="brand" initialGroup={group} initialPage={page} initialData={initial} initialOptions={options} />;
+  return (
+    <DealList
+      side="brand"
+      initialGroup={group}
+      initialPage={page}
+      initialData={initial}
+      initialOptions={options}
+      initialCounts={counts}
+    />
+  );
 }
