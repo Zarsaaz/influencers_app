@@ -14,7 +14,7 @@ use server::seed::SeedOptions;
 
 /// `server` serves the API; `server create-admin --email <e> --password <p>` creates
 /// (or resets) an admin account and exits; `server seed-demo` adds the demo data
-/// (development only); `server platform-admin-hash --email <e> --password <p>` prints
+/// (development, or a demo deployment with `ALLOW_MOCK_PROVIDERS=true`); `server platform-admin-hash --email <e> --password <p>` prints
 /// the owner console's env lines (no config, database or Redis needed);
 /// `server migrate` applies pending database migrations and exits (production runs it
 /// once before the API starts); `server email-preview [--to <address>]` sends one of
@@ -254,10 +254,11 @@ fn platform_admin_hash(args: &PlatformAdminHashArgs) -> ExitCode {
 }
 
 async fn seed_demo(config: Config) -> anyhow::Result<()> {
-    server::seed::ensure_allowed(&config)?;
+    let options = SeedOptions::from_env();
+    server::seed::ensure_allowed(&config, &options)?;
     let db = server::connect_and_migrate(&config).await?;
     let cipher = TokenCipher::new(config.token_encryption_key.expose_secret());
-    let report = server::seed::run(&db, &cipher, &SeedOptions::from_env()).await;
+    let report = server::seed::run(&db, &cipher, &options).await;
     db.close().await;
     let mut out = std::io::stdout().lock();
     report?.write_table(&mut out, &config.app_url("/signin"))?;

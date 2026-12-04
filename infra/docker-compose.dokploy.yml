@@ -1,0 +1,274 @@
+# DealPakki on Dokploy (a "Docker Compose" service). Guide: docs/DEPLOY.md, "Deploying
+# with Dokploy".
+#
+# Dokploy settings:
+#   Compose Path  ./infra/docker-compose.dokploy.yml
+#   Environment   the variables listed in DEPLOY.md. Dokploy writes them to infra/.env
+#                 next to this file: compose reads DOMAIN, POSTGRES_PASSWORD and
+#                 REDIS_PASSWORD from it, and the API containers load the whole file.
+#   Domains       ONE domain: service `web`, container port 3000, HTTPS on, Let's Encrypt.
+#
+# How it differs from docker-compose.prod.yml (the plain-VPS stack):
+#   - No Caddy: Dokploy's Traefik is the edge and owns ports 80/443. The browser's
+#     same-origin /api/* calls reach the API through the Next.js rewrite
+#     (apps/web/next.config.ts), so only `web` needs a domain.
+#   - The API still runs with TRUST_PROXY=true: Traefik drops any client-sent
+#     X-Forwarded-For and sets the real client IP, and the Next.js rewrite passes it on
+#     unchanged, so per-IP rate limits see each visitor. The API is on no network
+#     Traefik can reach.
+#   - The API answers to the alias `dealpakki-api` (not `api`): `web` also sits on the
+#     shared dokploy-network, where another app's `api` service could answer instead.
+#   - A one-off `seed` service adds the demo accounts and data on every deploy when
+#     SEED_DEMO_DATA=true (idempotent; demo deployments only, see DEPLOY.md).
+#
+# Start order: postgres -> migrate (runs once, exits) -> seed (optional, exits) and api
+# (after redis is healthy) -> web. `backup` dumps the database every night.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-api-build: &api-build
+  context: ../apps/api
+
+# Shared by `api`, `migrate` and `seed`: the env file plus the values compose derives
+# from it.
+x-api-environment: &api-environment
+  APP_ENV: production
+  APP_BASE_URL: ${APP_BASE_URL:-https://${DOMAIN:?set DOMAIN in the Dokploy environment}}
+  API_BIND_ADDR: 0.0.0.0:8080
+  TRUST_PROXY: "true"
+  # `migrate` applies migrations before the API starts.
+  RUN_MIGRATIONS: "false"
+  DATABASE_URL: postgres://dealpakki:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the Dokploy environment}@postgres:5432/dealpakki
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in the Dokploy environment}@redis:6379
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dealpakki
+      POSTGRES_DB: dealpakki
+      # Only read when the volume is first created; see DEPLOY.md to change it later.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the Dokploy environment}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dealpakki -d dealpakki"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    shm_size: 128mb
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Same settings as docker-compose.prod.yml: AOF on, noeviction so security state
+    # (sessions, rate limits) is never dropped silently.
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --requirepass "$$REDISCLI_AUTH" --maxmemory 320mb --maxmemory-policy noeviction
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD in the Dokploy environment}
+    volumes:
+      - redisdata:/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    logging: *logging
+
+  # One-off: applies pending SQL migrations, then exits 0. `api` waits for it.
+  migrate:
+    image: dealpakki-api:dokploy
+    build: *api-build
+    command: ["migrate"]
+    restart: "no"
+    env_file: .env
+    environment: *api-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  # One-off: `server seed-demo` when SEED_DEMO_DATA=true, otherwise it only says so and
+  # exits. Idempotent, so it runs on every deploy; the credentials table is in its log.
+  # The API refuses to seed a deployed server unless ALLOW_MOCK_PROVIDERS=true,
+  # INSTAGRAM_PROVIDER=mock and ADMIN_PASSWORD is not the development default.
+  # Nothing waits for it: a failed seed never blocks the site.
+  seed:
+    image: dealpakki-api:dokploy
+    build: *api-build
+    restart: "no"
+    env_file: .env
+    environment: *api-environment
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        case "$${SEED_DEMO_DATA:-false}" in
+          true | 1 | yes) exec /usr/local/bin/server seed-demo ;;
+          *) echo "SEED_DEMO_DATA is not true: no demo data seeded." ;;
+        esac
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  api:
+    image: dealpakki-api:dokploy
+    build: *api-build
+    restart: unless-stopped
+    env_file: .env
+    environment: *api-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # internal: postgres + redis; edge: web and outbound internet (SMTP, Instagram,
+    # JazzCash). Not on dokploy-network: only `web` is reachable from outside.
+    networks:
+      internal: {}
+      edge:
+        aliases: [dealpakki-api]
+    # The image's HEALTHCHECK runs `server healthcheck` (GET /health/live).
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Graceful shutdown drains background jobs for up to 10 s.
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits:
+          # Each password check (argon2id) briefly uses about 19 MiB; the API caps how
+          # many run at once (ARGON2_MAX_CONCURRENCY).
+          memory: 768m
+    logging: *logging
+
+  web:
+    image: dealpakki-web:dokploy
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        # Baked into the build (canonical URLs, Open Graph).
+        NEXT_PUBLIC_SITE_URL: ${APP_BASE_URL:-https://${DOMAIN:?set DOMAIN in the Dokploy environment}}
+        # Contact address on the legal pages and billing (empty = support@dealpakki.pk).
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-support@dealpakki.pk}
+        # Where the /api/* rewrite points (baked into the build).
+        API_INTERNAL_URL: http://dealpakki-api:8080
+    restart: unless-stopped
+    environment:
+      # Where server components call the API.
+      API_INTERNAL_URL: http://dealpakki-api:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    # dokploy-network: Traefik reaches the site here (Dokploy also adds it when the
+    # domain is set; declaring it keeps the file complete).
+    networks: [edge, dokploy-network]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    logging: *logging
+
+  # Nightly pg_dump into the `backups` volume (gzipped SQL), keeping the newest
+  # BACKUP_KEEP files. Same as docker-compose.prod.yml.
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: dealpakki
+      PGDATABASE: dealpakki
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the Dokploy environment}
+      BACKUP_KEEP: "14"
+      # 22:00 UTC = 03:00 in Pakistan (PKT, UTC+5).
+      BACKUP_HOUR_UTC: "22"
+    volumes:
+      - backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal]
+    entrypoint: ["/bin/sh", "-euc"]
+    command:
+      - |
+        trap 'exit 0' TERM INT
+        backup() {
+          stamp=$$(date -u +%Y%m%dT%H%M%SZ)
+          part="/backups/.dealpakki-$$stamp.sql.gz.part"
+          if pg_dump --clean --if-exists --no-owner --no-privileges --compress=9 --file="$$part"; then
+            mv "$$part" "/backups/dealpakki-$$stamp.sql.gz"
+            echo "backup ok: dealpakki-$$stamp.sql.gz ($$(du -h "/backups/dealpakki-$$stamp.sql.gz" | cut -f1))"
+          else
+            rm -f "$$part"
+            echo "BACKUP FAILED at $$stamp" >&2
+          fi
+          ls -1t /backups/dealpakki-*.sql.gz 2>/dev/null | tail -n +$$((BACKUP_KEEP + 1)) | xargs -r rm -f --
+        }
+        ls /backups/dealpakki-*.sql.gz >/dev/null 2>&1 || backup
+        while :; do
+          now=$$(date -u +%s)
+          next=$$((now / 86400 * 86400 + BACKUP_HOUR_UTC * 3600))
+          [ "$$next" -gt "$$now" ] || next=$$((next + 86400))
+          sleep $$((next - now)) &
+          wait $$!
+          backup
+        done
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    logging: *logging
+
+networks:
+  # web and the API; has internet access.
+  edge:
+  # Postgres, Redis, migrate, seed and backup; no internet access.
+  internal:
+    internal: true
+  # Dokploy's shared network, where its Traefik routes the domain to `web`.
+  dokploy-network:
+    external: true
+
+volumes:
+  pgdata:
+  redisdata:
+  backups:

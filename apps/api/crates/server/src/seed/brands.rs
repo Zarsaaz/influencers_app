@@ -39,7 +39,7 @@ pub struct DemoBrand {
     pub verified: bool,
 }
 
-pub const DEMO_BRANDS: [DemoBrand; 3] = [
+pub const DEMO_BRANDS: [DemoBrand; 4] = [
     DemoBrand {
         email: "brand1@demo.pk",
         brand_name: "Noor Threads",
@@ -73,6 +73,20 @@ pub const DEMO_BRANDS: [DemoBrand; 3] = [
         industry: "tech",
         about: "Phones, accessories and smart gadgets at honest prices.",
         sparks: 0,
+        brand_pass: false,
+        verified: false,
+    },
+    // A fresh brand with no deals yet and Sparks to spend: the clean slate for trying
+    // the offer and campaign flows from the start.
+    DemoBrand {
+        email: "brand4@demo.pk",
+        brand_name: "Glow Lab",
+        website: "https://glowlab.example",
+        instagram_handle: "glowlab.demo",
+        city: "rawalpindi",
+        industry: "beauty",
+        about: "Skincare and halal beauty made for Pakistani weather.\nWe love honest, no-filter reviews.",
+        sparks: 20,
         brand_pass: false,
         verified: false,
     },

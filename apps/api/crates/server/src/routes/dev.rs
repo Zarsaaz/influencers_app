@@ -1,4 +1,8 @@
-//! Development-only endpoints (404 in staging and production):
+//! Development endpoints.
+//!
+//! The mock provider pages, served wherever the mock provider itself may run
+//! (development and test, or a demo deployment with `ALLOW_MOCK_PROVIDERS=true`;
+//! 404 otherwise):
 //!
 //! - `GET /api/v1/dev/instagram/authorize`: the mock Instagram consent page (only with
 //!   `INSTAGRAM_PROVIDER=mock`). Pick a demo persona or enter a username + follower
@@ -7,6 +11,10 @@
 //!   (only with `PAYMENT_PROVIDER=mock`). The page shows the order with **Pay** / **Fail**
 //!   buttons; its form is signed, and completing it goes through the same verified
 //!   "apply outcome" path as a real provider.
+//!
+//! Test tooling, development and test only (404 in staging and production, even with
+//! `ALLOW_MOCK_PROVIDERS=true`):
+//!
 //! - `POST /api/v1/dev/jobs/{job}/run`: runs a background job now and returns its report.
 //! - `POST /api/v1/dev/deals/{id}/force-expire`: makes an open offer due for expiry, so
 //!   e2e tests can run `expire_offers` right away (participants or admins).
@@ -54,10 +62,19 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(backdate_payment_due))
 }
 
-/// Dev tooling exists only in development and test environments (never in staging or
-/// production, even with `ALLOW_MOCK_PROVIDERS=true`).
+/// Job triggers and deal time travel exist only in development and test environments
+/// (never in staging or production, even with `ALLOW_MOCK_PROVIDERS=true`).
 fn dev_tools_enabled(state: &AppState) -> bool {
     !state.config.app_env.is_deployed()
+}
+
+/// The mock consent page and mock checkout are served wherever the mock providers may
+/// run: always in development and test, and on a staging/production demo deployment
+/// only with `ALLOW_MOCK_PROVIDERS=true` (startup refuses a mock provider there
+/// without it, so this is defense in depth). Each page also needs its provider in mock
+/// mode.
+fn mock_pages_enabled(state: &AppState) -> bool {
+    state.config.mock_providers_allowed()
 }
 
 // ---------------------------------------------------------------- mock Instagram
@@ -85,10 +102,11 @@ fn valid_state(state: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Mock Instagram consent page (development only).
+/// Mock Instagram consent page (development, or a demo deployment).
 ///
-/// 404 unless `INSTAGRAM_PROVIDER=mock` outside staging/production. With `username`
-/// (the custom form) it redirects straight to the callback.
+/// 404 unless `INSTAGRAM_PROVIDER=mock` where mock providers may run (development, or
+/// `ALLOW_MOCK_PROVIDERS=true`). With `username` (the custom form) it redirects
+/// straight to the callback.
 #[utoipa::path(
     get,
     path = "/api/v1/dev/instagram/authorize",
@@ -106,7 +124,7 @@ pub async fn mock_instagram_authorize(
     State(state): State<AppState>,
     Query(query): Query<AuthorizeQuery>,
 ) -> Result<Response, AppError> {
-    if !dev_tools_enabled(&state) || state.config.instagram.provider != ProviderMode::Mock {
+    if !mock_pages_enabled(&state) || state.config.instagram.provider != ProviderMode::Mock {
         return Err(AppError::NotFound);
     }
     let callback = &state.config.instagram.redirect_uri;
@@ -310,12 +328,12 @@ fn render_page(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Mock Instagram sign-in | DealPakki dev</title>
+<title>Mock Instagram sign-in | DealPakki test mode</title>
 <style>{CSS}</style>
 </head>
 <body>
 <main>
-  <span class="tag">Development only</span>
+  <span class="tag">Test mode</span>
   <h1>Continue with Instagram (mock)</h1>
   <p class="lead">No real Instagram here. Pick a demo account, or make your own below. Stats are generated from the username, so the same account always looks the same.</p>
   {error}
@@ -377,21 +395,22 @@ button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
 
 // ---------------------------------------------------------------- mock payments
 
-/// The mock checkout, when it may be served: `PAYMENT_PROVIDER=mock` outside
-/// staging/production.
+/// The mock checkout, when it may be served: `PAYMENT_PROVIDER=mock` where mock
+/// providers may run (development, or `ALLOW_MOCK_PROVIDERS=true`).
 fn mock_checkout(state: &AppState) -> Option<&MockPaymentProvider> {
-    if dev_tools_enabled(state) {
+    if mock_pages_enabled(state) {
         state.payments.mock_checkout()
     } else {
         None
     }
 }
 
-/// Mock checkout page (development only).
+/// Mock checkout page (development, or a demo deployment).
 ///
 /// Shows the order (product, amount, method) with **Pay** and **Fail** buttons. The
 /// buttons post a signed form to `POST /api/v1/dev/payments/{order_id}/complete`. 404
-/// unless `PAYMENT_PROVIDER=mock` outside staging/production, and for unknown orders.
+/// unless `PAYMENT_PROVIDER=mock` where mock providers may run (development, or
+/// `ALLOW_MOCK_PROVIDERS=true`), and for unknown orders.
 #[utoipa::path(
     get,
     path = "/api/v1/dev/payments/{order_id}",
@@ -525,12 +544,12 @@ fn render_payment_page(order: &OrderWithBuyer, signature: &str, back: &str) -> S
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Mock checkout | DealPakki dev</title>
+<title>Mock checkout | DealPakki test mode</title>
 <style>{PAY_CSS}</style>
 </head>
 <body>
 <main>
-  <span class="tag">Development only</span>
+  <span class="tag">Test mode</span>
   <h1>Mock checkout</h1>
   <p class="lead">No real money moves here. Pay credits the order right away; Fail marks it failed.</p>
   <dl>

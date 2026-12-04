@@ -296,19 +296,22 @@ async fn mock_page_shows_the_order(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn mock_checkout_is_404_when_deployed_or_live(db: PgPool) {
-    // A demo deployment may run the mock provider, but its pages stay hidden.
+async fn mock_checkout_follows_the_mock_provider(db: PgPool) {
+    // A demo deployment (ALLOW_MOCK_PROVIDERS=true) runs the mock provider, and its
+    // checkout works there as in development. (Without the flag, startup refuses
+    // PAYMENT_PROVIDER=mock in production, so there is no page to hide.)
     let config = deployed_config("production", &[("ALLOW_MOCK_PROVIDERS", "true")]);
     let app = spawn_app_with_config(db.clone(), config).await;
     let brand = app.verified_brand("deployed").await;
     let (order_id, _) = app.start_checkout(&brand.token, "spark_5").await;
-    app.get(&format!("/api/v1/dev/payments/{order_id}"))
-        .await
-        .assert_problem(StatusCode::NOT_FOUND, "not_found");
-    app.mock_complete(order_id, "paid", &[])
-        .await
-        .assert_problem(StatusCode::NOT_FOUND, "not_found");
-    assert_eq!(app.order_status(order_id).await, "pending");
+    let page = app.get(&format!("/api/v1/dev/payments/{order_id}")).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert_see_other(
+        &app.mock_complete(order_id, "paid", &[]).await,
+        &billing_location("brand", order_id),
+    );
+    assert_eq!(app.order_status(order_id).await, "paid");
+    assert_eq!(app.assert_ledger_invariant(brand.user_id).await, 5);
 
     // Live payments: no mock pages at all.
     let app = spawn_app_with_config(db, live_payments_config()).await;

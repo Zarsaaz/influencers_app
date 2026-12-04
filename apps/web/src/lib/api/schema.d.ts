@@ -1174,9 +1174,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Mock Instagram consent page (development only).
-         * @description 404 unless `INSTAGRAM_PROVIDER=mock` outside staging/production. With `username`
-         *     (the custom form) it redirects straight to the callback.
+         * Mock Instagram consent page (development, or a demo deployment).
+         * @description 404 unless `INSTAGRAM_PROVIDER=mock` where mock providers may run (development, or
+         *     `ALLOW_MOCK_PROVIDERS=true`). With `username` (the custom form) it redirects
+         *     straight to the callback.
          */
         get: operations["mock_instagram_authorize"];
         put?: never;
@@ -1217,10 +1218,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Mock checkout page (development only).
+         * Mock checkout page (development, or a demo deployment).
          * @description Shows the order (product, amount, method) with **Pay** and **Fail** buttons. The
          *     buttons post a signed form to `POST /api/v1/dev/payments/{order_id}/complete`. 404
-         *     unless `PAYMENT_PROVIDER=mock` outside staging/production, and for unknown orders.
+         *     unless `PAYMENT_PROVIDER=mock` where mock providers may run (development, or
+         *     `ALLOW_MOCK_PROVIDERS=true`), and for unknown orders.
          */
         get: operations["mock_payment_page"];
         put?: never;

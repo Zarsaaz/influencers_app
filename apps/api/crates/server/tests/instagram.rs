@@ -645,7 +645,7 @@ async fn mock_consent_page_validates_its_input(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn mock_consent_page_is_404_outside_mock_development(db: PgPool) {
+async fn mock_consent_page_follows_the_mock_provider(db: PgPool) {
     // Live provider.
     let live = test_config_with(
         &common::redis_url(),
@@ -669,12 +669,19 @@ async fn mock_consent_page_is_404_outside_mock_development(db: PgPool) {
         start.location
     );
 
-    // Staging, even with mock providers allowed.
+    // A demo deployment (ALLOW_MOCK_PROVIDERS=true) serves the consent page, since the
+    // mock provider sends creators there. (Without the flag, startup refuses
+    // INSTAGRAM_PROVIDER=mock in staging/production.)
     let staging = deployed_config("staging", &[("ALLOW_MOCK_PROVIDERS", "true")]);
     let app = spawn_app_with_config(db, staging).await;
-    app.get("/api/v1/dev/instagram/authorize?state=abc")
-        .await
-        .assert_problem(StatusCode::NOT_FOUND, "not_found");
+    let page = app.get("/api/v1/dev/instagram/authorize?state=abc").await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(
+        page.header("content-type")
+            .is_some_and(|value| value.starts_with("text/html")),
+        "{:?}",
+        page.header("content-type")
+    );
 }
 
 // ---------------------------------------------------------------- refresh

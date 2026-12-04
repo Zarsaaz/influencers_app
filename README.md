@@ -49,12 +49,12 @@ It prints the logins when it finishes. The defaults:
 
 | Who | Where | Login |
 |---|---|---|
-| Brands (3) | `/signin` | `brand1@demo.pk` … `brand3@demo.pk` / `DealPakki-demo-1` |
+| Brands (4) | `/signin` | `brand1@demo.pk` … `brand4@demo.pk` / `DealPakki-demo-1` |
 | Admin | `/signin` → `/admin` | `admin@demo.pk` / `DealPakki-admin-1` (`ADMIN_EMAIL` / `ADMIN_PASSWORD`) |
 | Creators (12) | `/signin` → the Instagram button | on the mock Instagram page, enter a seeded username such as `ayesha.threads` |
 | Platform owner | `/owner/signin` | `owner@demo.pk` / `DealPakki-owner-1` (the dev hashes in `.env.example`) |
 
-These logins exist only on development databases. The seed refuses to run outside `APP_ENV=development`, and production refuses to start with the development owner hashes.
+These logins exist only on development databases and demo servers. The seed refuses to run outside `APP_ENV=development` unless the server is a demo deployment (`ALLOW_MOCK_PROVIDERS=true` with its own `ADMIN_PASSWORD`; see [`docs/DEPLOY.md`](docs/DEPLOY.md) §19 for Dokploy), and production refuses to start with the development owner hashes.
 
 ## Owner console
 

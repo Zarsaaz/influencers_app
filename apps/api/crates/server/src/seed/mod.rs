@@ -1,4 +1,6 @@
-//! `server seed-demo` (SPEC §13): demo data for local development.
+//! `server seed-demo` (SPEC §13): demo data for local development, and for a
+//! staging/production demo deployment that opted into the mock providers
+//! (`ALLOW_MOCK_PROVIDERS=true`, see [`ensure_allowed`]).
 //!
 //! Idempotent: every step looks its rows up by a natural key (Instagram username,
 //! email) and only creates what is missing, so a second run changes nothing and still
@@ -6,7 +8,7 @@
 //!
 //! 1. [`creators`]: 12 onboarded creators with mock-Instagram data, 30 days of
 //!    snapshots, rates, two with an active Creator Pass, two that look suspicious.
-//! 2. [`brands`]: `brand1@demo.pk` … `brand3@demo.pk` with verified emails, profiles and
+//! 2. [`brands`]: `brand1@demo.pk` … `brand4@demo.pk` with verified emails, profiles and
 //!    Sparks (ledger + wallet); brand1 holds an active Brand Pass.
 //! 3. [`deals`]: demo offers and deals between them (offered, accepted with chat,
 //!    declined, withdrawn, expired, cancelled), with ledger rows and notifications.
@@ -56,10 +58,18 @@ pub const DEFAULT_ADMIN_PASSWORD: &str = "DealPakki-admin-1";
 
 #[derive(Debug, thiserror::Error)]
 pub enum SeedError {
-    #[error("seed-demo only runs with APP_ENV=development (this is {0})")]
+    #[error(
+        "seed-demo only runs with APP_ENV=development, or on a staging/production demo \
+         deployment with ALLOW_MOCK_PROVIDERS=true (this is {0})"
+    )]
     NotDevelopment(AppEnv),
     #[error("seed-demo needs INSTAGRAM_PROVIDER=mock (demo creators carry mock Instagram tokens)")]
     LiveInstagram,
+    #[error(
+        "seed-demo on a deployed server needs its own ADMIN_PASSWORD (the development \
+         default is public)"
+    )]
+    DefaultAdminPassword,
     #[error("{email} already belongs to a {role} account; demo brands need their own email")]
     EmailInUse { email: &'static str, role: String },
     #[error("admin: {0}")]
@@ -70,13 +80,20 @@ pub enum SeedError {
     Internal(#[from] anyhow::Error),
 }
 
-/// Refuses anything but development with the mock Instagram provider.
-pub fn ensure_allowed(config: &Config) -> Result<(), SeedError> {
-    if !config.app_env.is_development() {
+/// Allows development, and a staging/production demo deployment that opted into the
+/// mock providers (`ALLOW_MOCK_PROVIDERS=true`: anyone can already sign in as any
+/// creator there). Both need the mock Instagram provider; a deployed server also needs
+/// an `ADMIN_PASSWORD` of its own, since the development default is public.
+pub fn ensure_allowed(config: &Config, options: &SeedOptions) -> Result<(), SeedError> {
+    let demo_deployment = config.app_env.is_deployed() && config.allow_mock_providers;
+    if !config.app_env.is_development() && !demo_deployment {
         return Err(SeedError::NotDevelopment(config.app_env));
     }
     if config.instagram.provider != ProviderMode::Mock {
         return Err(SeedError::LiveInstagram);
+    }
+    if demo_deployment && options.admin_password == DEFAULT_ADMIN_PASSWORD {
+        return Err(SeedError::DefaultAdminPassword);
     }
     Ok(())
 }
@@ -173,7 +190,7 @@ impl SeedReport {
     pub fn write_table(&self, out: &mut impl Write, signin_url: &str) -> io::Result<()> {
         let status = |created: bool| if created { "created" } else { "existed" };
         writeln!(out)?;
-        writeln!(out, "DealPakki demo data (development only)")?;
+        writeln!(out, "DealPakki demo data")?;
         writeln!(out, "Sign in at {signin_url}")?;
         writeln!(out)?;
         writeln!(out, "Brands (password for all: {DEMO_BRAND_PASSWORD})")?;

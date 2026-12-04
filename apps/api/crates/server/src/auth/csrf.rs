@@ -3,7 +3,9 @@
 //! when a browser omits it, the origin of `Referer`). Otherwise 403 `bad_origin`.
 //!
 //! Exempt: provider callbacks (`/api/v1/payments/…`, posted by the payment gateway)
-//! and the development-only mock pages (`/api/v1/dev/…`).
+//! and the mock pages (`/api/v1/dev/…`: development, or a demo deployment with
+//! `ALLOW_MOCK_PROVIDERS=true`; the mock checkout form is signed, and the other dev
+//! routes answer 404 outside development).
 
 use std::sync::Arc;
 

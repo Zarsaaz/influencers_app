@@ -32,6 +32,7 @@ This guide takes you from an empty VPS to `https://your-domain` running DealPakk
 16. [Security checklist](#16-security-checklist)
 17. [Troubleshooting](#17-troubleshooting)
 18. [Environment variable reference](#18-environment-variable-reference)
+19. [Deploying with Dokploy (demo server)](#19-deploying-with-dokploy-demo-server)
 
 ## 1. How it fits together
 
@@ -328,7 +329,7 @@ Easypaisa and card payments answer "provider unavailable" until a provider is ad
 
 ### About mock providers
 
-Development uses mock Instagram and mock payments. Production refuses to start with them unless `ALLOW_MOCK_PROVIDERS=true`, and even then the mock sign-in and checkout pages stay switched off outside development. That flag would let anyone sign in as any creator and get Sparks without paying: keep it `false` on any server with real users.
+Development uses mock Instagram and mock payments. Production refuses to start with them unless `ALLOW_MOCK_PROVIDERS=true`. With that flag the server becomes a demo server: the mock sign-in and checkout pages are served as in development, and `seed-demo` may fill it with demo accounts (section 19). Job triggers and the other test-only routes stay switched off outside development. That flag lets anyone sign in as any creator and get Sparks without paying: keep it `false` on any server with real users.
 
 ## 12. Health checks and logs
 
@@ -528,7 +529,7 @@ Set in `.env.production` (see `.env.production.example` for the exact format):
 | `JAZZCASH_MERCHANT_ID`, `JAZZCASH_PASSWORD`, `JAZZCASH_INTEGRITY_SALT` | with `live` | Live credentials from the JazzCash merchant portal (never sandbox ones on a public server). |
 | `JAZZCASH_ENDPOINT` | with `live` | The live form URL (host `payments.jazzcash.com.pk`). Empty = sandbox, which production refuses. |
 | `ALLOW_JAZZCASH_SANDBOX` | no | Default `false`. `true` only for a sandbox test before launch (section 11). |
-| `ALLOW_MOCK_PROVIDERS` | no | Default `false`. Keep it. |
+| `ALLOW_MOCK_PROVIDERS` | no | Default `false`. Keep it (`true` only on a demo server, section 19). |
 | `PLATFORM_ADMIN_EMAIL_HASH`, `PLATFORM_ADMIN_PASSWORD_HASH` | no | Owner console login (both or neither), from `platform-admin-hash`. |
 | `RUST_LOG` | no | API log level, default `info,tower_http=info,sqlx=warn`. |
 | `DATABASE_MAX_CONNECTIONS` | no | API connection pool size, default 10. |
@@ -546,3 +547,53 @@ Set by `infra/docker-compose.prod.yml` (do not put them in the file):
 | `RUN_MIGRATIONS` | `false` | The `migrate` service runs migrations before the API starts. |
 | `API_INTERNAL_URL` (web) | `http://api:8080` | Where the website's server calls the API. |
 | `NEXT_PUBLIC_SITE_URL` (web build) | `https://DOMAIN` | Canonical links and social previews; baked in at build time, so rebuild (`dp build web`) after changing the domain. |
+
+## 19. Deploying with Dokploy (demo server)
+
+[Dokploy](https://dokploy.com) runs the stack from `infra/docker-compose.dokploy.yml`. Use it for a **demo or test server**: mock Instagram sign-in, mock payments, demo data and no email. Dokploy's own Traefik is the edge (it owns ports 80/443 and gets the certificate), so this file has no Caddy. The browser's `/api/*` calls reach the API through the Next.js rewrite, so the site needs only **one** domain.
+
+**Dokploy settings** (a "Docker Compose" service, provider GitHub, your branch):
+
+| Setting | Value |
+|---|---|
+| Compose Path | `./infra/docker-compose.dokploy.yml` |
+| Environment | the block below. Dokploy writes it to `infra/.env`; compose and every API container read it. |
+| Domains | one domain: service `web`, container port `3000`, path `/`, HTTPS on, certificate Let's Encrypt. Point the domain's DNS A record at the server first. |
+| Auto Deploy | on: every push to the branch rebuilds and redeploys. |
+
+**Environment** (generate your own secrets: `openssl rand -hex 32` for the two passwords, `openssl rand -base64 32` for the key; owner hashes as in section 8.2):
+
+```bash
+DOMAIN=demo.example.com
+POSTGRES_PASSWORD=<openssl rand -hex 32>
+REDIS_PASSWORD=<openssl rand -hex 32>
+RUST_LOG=info,tower_http=info,sqlx=warn
+DATABASE_MAX_CONNECTIONS=10
+ARGON2_MAX_CONCURRENCY=3
+TOKEN_ENCRYPTION_KEY=<openssl rand -base64 32>
+# No email on a demo server: nothing listens here, sends fail quietly (one log line each).
+SMTP_HOST=localhost
+SMTP_PORT=1025
+SMTP_TLS=none
+EMAIL_FROM="DealPakki <no-reply@example.com>"
+# Demo mode: anyone can sign in as any creator and "pay" without paying.
+INSTAGRAM_PROVIDER=mock
+PAYMENT_PROVIDER=mock
+ALLOW_MOCK_PROVIDERS=true
+# Demo data on every deploy (idempotent). ADMIN_PASSWORD must not be the dev default.
+SEED_DEMO_DATA=true
+ADMIN_EMAIL=admin@demo.pk
+ADMIN_PASSWORD=<a long password>
+# Optional owner console (/owner/signin), from platform-admin-hash; keep the quotes.
+PLATFORM_ADMIN_EMAIL_HASH=<64 hex>
+PLATFORM_ADMIN_PASSWORD_HASH='<$argon2id$...>'
+```
+
+**What runs.** `migrate` applies migrations, then `seed` runs `server seed-demo` when `SEED_DEMO_DATA=true` (its log, in Dokploy's Logs tab, prints the demo logins), and `api` and `web` start. `seed` refuses a deployed server unless `ALLOW_MOCK_PROVIDERS=true`, `INSTAGRAM_PROVIDER=mock` and an `ADMIN_PASSWORD` of its own are set; a failed seed never blocks the site. Demo logins: brands `brand1@demo.pk` … `brand4@demo.pk` / `DealPakki-demo-1`; creators through "Continue with Instagram" with a seeded username such as `ayesha.threads`; the admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+
+**Without email** brands that sign up themselves cannot verify their address, so they cannot send offers, buy or post campaigns. Use the seeded brands (already verified), or verify a new brand by hand from the server: `docker exec -it <postgres container> psql -U dealpakki -c "UPDATE users SET email_verified_at = now() WHERE email = 'new@brand.pk'"`.
+
+**Client IPs.** The API keeps `TRUST_PROXY=true`: Traefik replaces any client-sent `X-Forwarded-For` with the real client IP, and the Next.js rewrite passes it through, so rate limits count each visitor separately. If the domain sits behind Cloudflare's proxy (orange cloud), every visitor shows up as a Cloudflare IP: use "DNS only" for this record.
+
+**Going real later.** Switch to live providers and real SMTP (section 10 and 11), set `ALLOW_MOCK_PROVIDERS=false` and `SEED_DEMO_DATA=false`, and start from a fresh database (or delete the demo accounts): the demo passwords are public.
+

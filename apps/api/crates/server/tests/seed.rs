@@ -95,18 +95,18 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
     assert_eq!(
         after_first,
         Counts {
-            users: 16,
+            users: 17,
             onboarded_creators: 12,
-            brands: 3,
+            brands: 4,
             admins: 1,
             // 30 days of history + today, per creator.
             snapshots: 12 * 31,
             media: 12 * 25,
-            // brand1: admin_adjust + pass_grant; brand2: admin_adjust; then one
-            // offer_hold per demo deal (13), a refund for the declined, withdrawn and
-            // expired ones (3), a demo-seed Spark for brand3's first offer (1), and
+            // brand1: admin_adjust + pass_grant; brand2 and brand4: admin_adjust; then
+            // one offer_hold per demo deal (13), a refund for the declined, withdrawn
+            // and expired ones (3), a demo-seed Spark for brand3's first offer (1), and
             // the hold of the offer brand1 made from a campaign application (1).
-            ledger: 3 + 13 + 3 + 1 + 1,
+            ledger: 4 + 13 + 3 + 1 + 1,
             // brand1's Brand Pass + two Creator Passes.
             passes: 3,
             // seed.demo + admin.create, then report.create x3 and report.resolve x2.
@@ -169,9 +169,9 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
     );
     assert_eq!(ledger_mismatches(&db).await, 0);
 
-    // Sparks: 20 / 5 / 0 seeded, minus the offers that stayed spent (brand1: two open
-    // offers + the accepted deal; brand2: the cancelled deal), with brand1's Brand Pass
-    // active.
+    // Sparks: 20 / 5 / 0 / 20 seeded, minus the offers that stayed spent (brand1: two
+    // open offers + the accepted deal; brand2: the cancelled deal), with brand1's Brand
+    // Pass active. brand4 has no deals yet.
     let sparks: Vec<(String, i32, bool)> = sqlx::query_as(
         r"
         SELECT u.email::text, w.sparks,
@@ -190,11 +190,12 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
             ("brand1@demo.pk".to_owned(), 13, true),
             ("brand2@demo.pk".to_owned(), 2, false),
             ("brand3@demo.pk".to_owned(), 0, false),
+            ("brand4@demo.pk".to_owned(), 20, false),
         ]
     );
     assert_eq!(
         first.brands.iter().map(|b| b.sparks).collect::<Vec<_>>(),
-        [13, 2, 0]
+        [13, 2, 0, 20]
     );
     // brand1's campaigns: one closed; one application turned into a real offer.
     assert_eq!(first.campaigns.len(), 4);
@@ -300,7 +301,7 @@ async fn seeding_twice_creates_the_demo_data_once(db: PgPool) {
             "SELECT count(*) FROM spark_ledger WHERE note = 'demo seed' AND reason IN ('admin_adjust', 'pass_grant')"
         )
         .await,
-        4
+        5
     );
     assert_eq!(
         count(
@@ -592,7 +593,7 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
     assert_eq!(stats["deals"]["disputed"], 0);
     assert_eq!(
         stats["brands"],
-        serde_json::json!({"verified": 1, "unverified": 2})
+        serde_json::json!({"verified": 1, "unverified": 3})
     );
 
     // Signing in on the mock page as a demo creator continues the seeded account.
@@ -745,23 +746,54 @@ async fn seeded_data_works_end_to_end(db: PgPool) {
 }
 
 #[test]
-fn seeding_is_development_only() {
+fn seeding_needs_development_or_a_demo_deployment() {
+    let defaults = SeedOptions::default();
+    let own_admin = SeedOptions {
+        admin_email: "admin@demo.example".to_owned(),
+        admin_password: "Demo-Server-Admin-42".to_owned(),
+    };
     let mut dev = test_config_with(&redis_url(), &[("APP_ENV", "development")]);
-    assert!(seed::ensure_allowed(&dev).is_ok());
+    assert!(seed::ensure_allowed(&dev, &defaults).is_ok());
     assert!(matches!(
-        seed::ensure_allowed(&test_config(&redis_url())),
+        seed::ensure_allowed(&test_config(&redis_url()), &defaults),
         Err(SeedError::NotDevelopment(_))
     ));
-    assert!(matches!(
-        seed::ensure_allowed(&deployed_config(
-            "production",
-            &[("ALLOW_MOCK_PROVIDERS", "true")]
-        )),
-        Err(SeedError::NotDevelopment(_))
-    ));
+
+    // A deployed server only when it opted into the mock providers (a demo deployment),
+    // and never with the public development admin password.
+    for env in ["staging", "production"] {
+        let demo = deployed_config(env, &[("ALLOW_MOCK_PROVIDERS", "true")]);
+        assert!(seed::ensure_allowed(&demo, &own_admin).is_ok(), "{env}");
+        assert!(
+            matches!(
+                seed::ensure_allowed(&demo, &defaults),
+                Err(SeedError::DefaultAdminPassword)
+            ),
+            "{env}"
+        );
+        let mut real = deployed_config(env, &[("ALLOW_MOCK_PROVIDERS", "true")]);
+        real.allow_mock_providers = false;
+        assert!(
+            matches!(
+                seed::ensure_allowed(&real, &own_admin),
+                Err(SeedError::NotDevelopment(_))
+            ),
+            "{env}"
+        );
+        let mut live = demo;
+        live.instagram.provider = server::config::ProviderMode::Live;
+        assert!(
+            matches!(
+                seed::ensure_allowed(&live, &own_admin),
+                Err(SeedError::LiveInstagram)
+            ),
+            "{env}"
+        );
+    }
+
     dev.instagram.provider = server::config::ProviderMode::Live;
     assert!(matches!(
-        seed::ensure_allowed(&dev),
+        seed::ensure_allowed(&dev, &defaults),
         Err(SeedError::LiveInstagram)
     ));
 }

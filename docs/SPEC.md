@@ -300,7 +300,7 @@ Prices are in paisa. **The owner still has to confirm them.**
 - **Token storage:** AES-256-GCM with `TOKEN_ENCRYPTION_KEY`, a random 96-bit nonce per value, stored as `nonce || ciphertext`. The user id is bound as associated data, so a ciphertext copied to another row does not decrypt.
 - **Sync resilience:** if fetching media fails, login still succeeds; the profile and snapshot update and the problem is stored in `sync_error`. When snapshots have gaps, a follower jump is spread over the missing days before the growth factor scores it.
 - **Config:** `INSTAGRAM_REDIRECT_URI` defaults to `{APP_BASE_URL}/api/v1/auth/instagram/callback`. Live mode requires the app id and secret, and an https redirect URI in deployed environments.
-- **Mock safety:** a mock provider (Instagram or payments) in staging/production stops startup unless `ALLOW_MOCK_PROVIDERS=true`; even then, dev pages stay 404 in deployed environments, and the callback refuses mock codes without the flag.
+- **Mock safety:** a mock provider (Instagram or payments) in staging/production stops startup unless `ALLOW_MOCK_PROVIDERS=true`, and the callback refuses mock codes without the flag. With the flag (a demo deployment), the mock consent page and mock checkout are served as in development; the other dev routes (job triggers, deal time travel) stay 404 in deployed environments.
 - **Profile updates (`PATCH /me/creator-profile`):** send `null` to clear `bio`; `niche` and `city` cannot be cleared; once onboarded, the profile must stay complete (else 422).
 
 ## 9. API
@@ -486,14 +486,14 @@ Every email event also creates an in-app notification.
 ## 13. Dev tooling
 
 - `cargo run -p server -- create-admin --email --password`
-- `cargo run -p server -- seed-demo` (development only). It creates:
+- `cargo run -p server -- seed-demo` (development, or a demo deployment). It creates:
   - 12 demo creators (mock Instagram) across niches and cities
-  - 3 demo brands (`brand1@demo.pk` … password `DealPakki-demo-1`) with Sparks
+  - 4 demo brands (`brand1@demo.pk` … `brand4@demo.pk`, password `DealPakki-demo-1`) with Sparks
   - deals in every status, messages, reviews and one open report
   - an admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD`
 
-  Print the credentials at the end. Re-running it is a no-op when the demo data exists. It refuses to run unless `APP_ENV=development` and `INSTAGRAM_PROVIDER=mock`.
-  - **As built (C3):** brand1 "Noor Threads" (20 Sparks incl. 10 from an active Brand Pass, admin-verified), brand2 "Masala Box" (5 Sparks), brand3 "Byte Bazaar" (0 Sparks); 12 creators with 31 days of snapshots, two with an active Creator Pass and two with weak Real-ness; admin `ADMIN_EMAIL`/`ADMIN_PASSWORD` (dev defaults `admin@demo.pk` / `DealPakki-admin-1`), read by the CLI straight from the environment. Seeded creators continue on the mock Instagram page by entering the same username. Later phases append deals, messages, reviews and reports inside the same transaction.
+  Print the credentials at the end. Re-running it is a no-op when the demo data exists. It needs `INSTAGRAM_PROVIDER=mock`, and either `APP_ENV=development` or a staging/production demo deployment (`ALLOW_MOCK_PROVIDERS=true`) whose `ADMIN_PASSWORD` is not the development default. `infra/docker-compose.dokploy.yml` runs it on every deploy when `SEED_DEMO_DATA=true` (DEPLOY.md §19).
+  - **As built (C3):** brand1 "Noor Threads" (20 Sparks incl. 10 from an active Brand Pass, admin-verified), brand2 "Masala Box" (5 Sparks), brand3 "Byte Bazaar" (0 Sparks), brand4 "Glow Lab" (20 Sparks, no deals yet: a clean slate for trying the flows); 12 creators with 31 days of snapshots, two with an active Creator Pass and two with weak Real-ness; admin `ADMIN_EMAIL`/`ADMIN_PASSWORD` (dev defaults `admin@demo.pk` / `DealPakki-admin-1`), read by the CLI straight from the environment. Seeded creators continue on the mock Instagram page by entering the same username. Later phases append deals, messages, reviews and reports inside the same transaction.
 - The `/local-up` skill runs `seed-demo` once on a fresh database and prints the demo logins.
 
 ## 14. Production deploy (C9)
