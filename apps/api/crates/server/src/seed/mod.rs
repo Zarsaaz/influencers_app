@@ -190,7 +190,7 @@ impl SeedReport {
     pub fn write_table(&self, out: &mut impl Write, signin_url: &str) -> io::Result<()> {
         let status = |created: bool| if created { "created" } else { "existed" };
         writeln!(out)?;
-        writeln!(out, "DealPakki demo data")?;
+        writeln!(out, "CollabSeal demo data")?;
         writeln!(out, "Sign in at {signin_url}")?;
         writeln!(out)?;
         writeln!(out, "Brands (password for all: {DEMO_BRAND_PASSWORD})")?;

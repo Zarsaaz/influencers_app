@@ -1,4 +1,4 @@
-# DealPakki edge proxy (Caddy 2): automatic HTTPS for {$DOMAIN}.
+# CollabSeal edge proxy (Caddy 2): automatic HTTPS for {$DOMAIN}.
 #
 #   https://{$DOMAIN}/api/*  -> api:8080  (Rust API)
 #   https://{$DOMAIN}/*      -> web:3000  (Next.js)

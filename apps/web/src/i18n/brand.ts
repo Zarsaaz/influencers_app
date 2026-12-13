@@ -24,7 +24,7 @@ export const brandEn = {
     dealsEmptyTitle: "No active deals.",
     dealsEmptyBody: "When a creator accepts your offer, the deal shows up here with chat, deadlines and payment.",
     recommendedTitle: "Recommended creators",
-    recommendedSub: "Highest Real-ness on DealPakki right now.",
+    recommendedSub: "Highest Real-ness on CollabSeal right now.",
     recommendedAll: "See all",
     recommendedEmptyTitle: "No creators to show yet.",
     recommendedEmptyBody: "Creators show up here once they finish their profile. Check back soon.",
@@ -180,7 +180,7 @@ export const brandEn = {
     askRate: "Rates on request",
     verifyNote: "Verify your email to send offers.",
     notFoundTitle: "No creator here.",
-    notFoundBody: "This username isn't on DealPakki, or the profile is hidden right now.",
+    notFoundBody: "This username isn't on CollabSeal, or the profile is hidden right now.",
   },
 };
 
@@ -206,7 +206,7 @@ export const brandUr: BrandCopy = {
     dealsEmptyTitle: "Koi chalti deal nahi.",
     dealsEmptyBody: "Jab creator aap ka offer accept karega, deal yahan chat, deadlines aur payment ke saath nazar aayegi.",
     recommendedTitle: "Aap ke liye creators",
-    recommendedSub: "Is waqt DealPakki par sab se zyada Real-ness.",
+    recommendedSub: "Is waqt CollabSeal par sab se zyada Real-ness.",
     recommendedAll: "Sab dekho",
     recommendedEmptyTitle: "Abhi dikhane ko koi creator nahi.",
     recommendedEmptyBody: "Creators profile mukammal karte hi yahan nazar aate hain. Thori der baad dekhna.",
@@ -362,6 +362,6 @@ export const brandUr: BrandCopy = {
     askRate: "Rates pooch lo",
     verifyNote: "Offers bhejne ke liye email verify karo.",
     notFoundTitle: "Yahan koi creator nahi.",
-    notFoundBody: "Yeh username DealPakki par nahi hai, ya profile abhi chhupi hui hai.",
+    notFoundBody: "Yeh username CollabSeal par nahi hai, ya profile abhi chhupi hui hai.",
   },
 };

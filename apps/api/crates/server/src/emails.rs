@@ -34,7 +34,7 @@ pub fn product_name(config: &Config) -> String {
         .email_from
         .name
         .clone()
-        .unwrap_or_else(|| "DealPakki".to_owned())
+        .unwrap_or_else(|| "CollabSeal".to_owned())
 }
 
 /// Delivers `email` in the background; failures are logged, never surfaced.
@@ -981,7 +981,7 @@ mod tests {
         EmailContext {
             to,
             name,
-            product: "DealPakki",
+            product: "CollabSeal",
             site: "http://localhost:3000",
         }
     }
@@ -992,7 +992,7 @@ mod tests {
         let link = "http://localhost:3000/verify-email?token=abc";
         let email = verify_email(&ctx(&to, Some("Chai Co.")), link);
         assert_eq!(email.to.as_str(), "team@chai.pk");
-        assert_eq!(email.subject, "Confirm your email for DealPakki");
+        assert_eq!(email.subject, "Confirm your email for CollabSeal");
         assert!(email.text_body.contains("Hi Chai Co.!"));
         assert!(email.text_body.contains("Assalam-o-Alaikum Chai Co.!"));
         assert_eq!(email.text_body.matches(link).count(), 2);
@@ -1040,7 +1040,7 @@ mod tests {
     fn reset_email_mentions_one_hour() {
         let to = Email::parse("team@chai.pk").unwrap();
         let email = password_reset(&ctx(&to, None), "http://x.pk/reset-password?token=t");
-        assert_eq!(email.subject, "Reset your DealPakki password");
+        assert_eq!(email.subject, "Reset your CollabSeal password");
         assert!(email.text_body.starts_with("Hi!\n"));
         assert!(email.text_body.contains("1 hour"));
         assert!(email.text_body.contains("1 ghante"));
@@ -1237,7 +1237,7 @@ mod tests {
                 html.contains(r#"src="http://localhost:3000/apple-icon.png""#),
                 "{subject}"
             );
-            assert!(html.contains(">deal</span>") && html.contains(">pakki</span>"));
+            assert!(html.contains(">collab</span>") && html.contains(">seal</span>"));
             // A hidden preheader and both languages.
             assert!(html.contains(r#"<div style="display:none;"#), "{subject}");
             assert!(html.contains("Hi!") && html.contains("Assalam-o-Alaikum!"));

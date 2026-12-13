@@ -78,7 +78,7 @@ export default function DesignPage() {
         </p>
       </section>
 
-      <Block title="Logo" sub="A price tag (the deal) carrying a check (pakki). Tilted like a sticker, hard shadow in pink on dark and ink on light.">
+      <Block title="Logo" sub="A seal balancing a ball: lilac body, volt ball, ink outline. Hard shadow in pink on dark and ink on light.">
         <div className="grid gap-4 md:grid-cols-2">
           {(["dark", "light"] as const).map((theme) => (
             <div key={theme} data-theme={theme} className="box flex min-w-0 flex-col gap-8 bg-bg p-6 text-fg sm:p-8">
@@ -99,7 +99,7 @@ export default function DesignPage() {
           ))}
         </div>
         <p className="mt-4 text-sm text-muted">
-          Minimum size 16px. Keep clear space of half the mark&apos;s width around it. Never recolour the tag, never add
+          Minimum size 16px. Keep clear space of half the mark&apos;s width around it. Never recolour the seal, never add
           gradients or effects.
         </p>
       </Block>
@@ -145,7 +145,7 @@ export default function DesignPage() {
       <Block title="Type">
         <div className="box space-y-8 p-8">
           <Specimen meta="Display · Bricolage Grotesque 800 · −4% tracking · max 6rem">
-            <p className="font-display text-7xl font-extrabold leading-[0.9] tracking-[-0.04em] md:text-8xl">Deal pakki.</p>
+            <p className="font-display text-7xl font-extrabold leading-[0.9] tracking-[-0.04em] md:text-8xl">Seal the deal.</p>
           </Specimen>
           <Specimen meta="Accent · Instrument Serif italic · one or two words, never body copy">
             <p className="font-serif text-6xl italic text-accent-text">asli creators</p>

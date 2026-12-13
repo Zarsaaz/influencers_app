@@ -44,7 +44,7 @@ export function MotionPlayground() {
       </Demo>
       <Demo label="Confetti (reserved for a deal being sent)">
         <button type="button" className={buttonClasses("volt", "lg")} onClick={() => setBurst((b) => b + 1)}>
-          Deal pakki <Check className="size-5" strokeWidth={3} />
+          Seal the deal <Check className="size-5" strokeWidth={3} />
         </button>
       </Demo>
     </div>

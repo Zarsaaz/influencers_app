@@ -337,7 +337,7 @@ fn description(raw: &str) -> String {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' })
         .collect();
-    let mut out = String::from("DealPakki");
+    let mut out = String::from("CollabSeal");
     for word in cleaned.split_whitespace() {
         if out.len() + 1 + word.len() > MAX_DESCRIPTION_CHARS {
             break;
@@ -604,7 +604,7 @@ mod tests {
         );
         assert_eq!(
             description("Brand Pass (30 days)"),
-            "DealPakki Brand Pass 30 days"
+            "CollabSeal Brand Pass 30 days"
         );
         assert!(description(&"word ".repeat(100)).len() <= MAX_DESCRIPTION_CHARS);
     }
@@ -639,20 +639,20 @@ mod tests {
         assert_eq!(field(&fields, "pp_BillReference"), "019AD000000070008000");
         assert_eq!(field(&fields, "pp_TxnDateTime"), "20261202150000");
         assert_eq!(field(&fields, "pp_TxnExpiryDateTime"), "20261202160000");
-        assert_eq!(field(&fields, "pp_Description"), "DealPakki 5 Sparks");
+        assert_eq!(field(&fields, "pp_Description"), "CollabSeal 5 Sparks");
         assert_eq!(
             field(&fields, "ppmpf_1"),
             "019ad000-0000-7000-8000-000000000001"
         );
         assert_eq!(
             hash_message(SALT, &fields),
-            "8x0z9uw2s1&49900&019AD000000070008000&DealPakki 5 Sparks&EN&MC12345&pa55word\
+            "8x0z9uw2s1&49900&019AD000000070008000&CollabSeal 5 Sparks&EN&MC12345&pa55word\
              &http://localhost:3000/api/v1/payments/jazzcash/return&PKR&20261202150000\
              &20261202160000&019AD000000070008000&MWALLET&1.1&019ad000-0000-7000-8000-000000000001"
         );
         assert_eq!(
             field(&fields, HASH_FIELD),
-            "FF9629D74B1DD6491CCF57447DA8071A65DC73B26A154D6D3CC55C4393881D7F"
+            "D2F858843DA0FA936FCA82FC5E7A162E80338CA2DC5F8D98E80D37014CC1FBDB"
         );
         assert!(verify_secure_hash(
             SALT,

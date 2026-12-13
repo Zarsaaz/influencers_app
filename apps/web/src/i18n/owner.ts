@@ -63,7 +63,7 @@ export const ownerEn = {
     },
     overview: {
       title: "Overview",
-      sub: "Users, money and health across DealPakki.",
+      sub: "Users, money and health across CollabSeal.",
       users: "Users",
       newToday: "{n} new today",
       dau: "Daily active",
@@ -431,7 +431,7 @@ export const ownerEn = {
       hidePreview: "Hide preview",
       previewTitle: "What they get",
       previewHello: "Hi {name}!",
-      previewIntro: "Here is a message for you from the DealPakki team.",
+      previewIntro: "Here is a message for you from the CollabSeal team.",
       previewNote: {
         info: "",
         warning: "This is a warning about your account. Please read it carefully.",
@@ -555,7 +555,7 @@ export const ownerUr: OwnerCopy = {
     },
     overview: {
       title: "Overview",
-      sub: "DealPakki ke users, paisa aur health ek nazar mein.",
+      sub: "CollabSeal ke users, paisa aur health ek nazar mein.",
       users: "Users",
       newToday: "Aaj {n} naye",
       dau: "Daily active",
@@ -923,7 +923,7 @@ export const ownerUr: OwnerCopy = {
       hidePreview: "Preview chhupao",
       previewTitle: "Inhein kya milega",
       previewHello: "Hi {name}!",
-      previewIntro: "Here is a message for you from the DealPakki team.",
+      previewIntro: "Here is a message for you from the CollabSeal team.",
       previewNote: {
         info: "",
         warning: "This is a warning about your account. Please read it carefully.",

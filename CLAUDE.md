@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Monorepo for **DealPakki**, a Pakistani micro-creator ↔ brand deals platform. The product plan is in `docs/PLAN.md` (Roman Urdu). The owner prefers replies in Roman Urdu.
+Monorepo for **CollabSeal**, a Pakistani micro-creator ↔ brand deals platform. The product plan is in `docs/PLAN.md` (Roman Urdu). The owner prefers replies in Roman Urdu.
 
 ## Structure
 

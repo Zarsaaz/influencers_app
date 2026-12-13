@@ -35,7 +35,7 @@ export async function signUpBrand(page: Page, tag: string): Promise<NewBrand> {
     password: uniquePassword(),
   };
   await page.goto("/signup?role=brand");
-  await expect(page.getByRole("heading", { name: "Join DealPakki." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Join CollabSeal." })).toBeVisible();
   await expect(page.getByRole("radio", { name: /^Brand/ })).toBeChecked();
   await page.getByLabel("Brand name").fill(brand.brandName);
   await page.getByLabel("Work email").fill(brand.email);

@@ -15,7 +15,7 @@ function isThirdPartyImage(url: URL): boolean {
 
 /**
  * Serves third-party images from memory. A creator profile loads a dozen photos from picsum.photos,
- * which can take long enough to hold up the page's `load` event; the suite tests DealPakki, not
+ * which can take long enough to hold up the page's `load` event; the suite tests CollabSeal, not
  * someone else's CDN, and should not need the internet.
  */
 export async function stubThirdPartyImages(context: BrowserContext): Promise<void> {

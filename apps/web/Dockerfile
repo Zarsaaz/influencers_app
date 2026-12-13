@@ -1,15 +1,15 @@
 # syntax=docker/dockerfile:1
 #
-# DealPakki website (Next.js, `output: "standalone"`) production image.
+# CollabSeal website (Next.js, `output: "standalone"`) production image.
 #
 # The build context is the repository root (it needs the pnpm workspace files):
 #   docker build -f apps/web/Dockerfile \
-#     --build-arg NEXT_PUBLIC_SITE_URL=https://dealpakki.pk -t dealpakki-web .
+#     --build-arg NEXT_PUBLIC_SITE_URL=https://collabseal.com -t collabseal-web .
 #
 # Build args (baked in at build time):
 #   NEXT_PUBLIC_SITE_URL  public https URL of the site (canonical links, Open Graph). Required.
 #   NEXT_PUBLIC_SUPPORT_EMAIL  contact address on the legal and billing pages
-#                         (default support@dealpakki.pk).
+#                         (default support@collabseal.com).
 #   API_INTERNAL_URL      where the Next.js /api/* rewrite points (default http://api:8080).
 #                         In production Caddy sends /api/* to the API directly, so this
 #                         is only a fallback.
@@ -37,7 +37,7 @@ RUN --mount=type=cache,id=dealpakki-pnpm-store,target=/pnpm/store \
 # ---- builder: next build -> .next/standalone ----
 FROM deps AS builder
 ARG NEXT_PUBLIC_SITE_URL
-ARG NEXT_PUBLIC_SUPPORT_EMAIL=support@dealpakki.pk
+ARG NEXT_PUBLIC_SUPPORT_EMAIL=support@collabseal.com
 ARG API_INTERNAL_URL=http://api:8080
 ENV NODE_ENV=production \
     NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} \
@@ -65,8 +65,8 @@ COPY --from=builder --chown=node:node /repo/apps/web/.next/standalone ./
 COPY --from=builder --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
 COPY --from=builder --chown=node:node /repo/apps/web/public ./apps/web/public
 
-LABEL org.opencontainers.image.title="dealpakki-web" \
-      org.opencontainers.image.description="DealPakki website (Next.js standalone)"
+LABEL org.opencontainers.image.title="collabseal-web" \
+      org.opencontainers.image.description="CollabSeal website (Next.js standalone)"
 
 # The official image's unprivileged `node` user (uid 1000).
 USER node

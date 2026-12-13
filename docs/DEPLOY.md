@@ -1,6 +1,6 @@
-# Deploying DealPakki to a server
+# Deploying CollabSeal to a server
 
-This guide takes you from an empty VPS to `https://your-domain` running DealPakki, and covers the day-to-day jobs after that: backups, upgrades, logs and rollbacks. Copy each command as it is. Lines starting with `#` are explanations, not commands.
+This guide takes you from an empty VPS to `https://your-domain` running CollabSeal, and covers the day-to-day jobs after that: backups, upgrades, logs and rollbacks. Copy each command as it is. Lines starting with `#` are explanations, not commands.
 
 ## Khulasa (Roman Urdu)
 
@@ -74,7 +74,7 @@ Pick a region close to Pakistan (for example the Middle East, India or Singapore
 
 **Accounts and details** (you can start with only the first three and add the rest later):
 
-- A domain name, for example `dealpakki.pk`, and access to its DNS settings.
+- A domain name, for example `collabseal.com`, and access to its DNS settings.
 - An SMTP email provider account (section 10).
 - An email address for Let's Encrypt certificate notices.
 - A Meta developer app for Instagram login (section 11).
@@ -93,7 +93,7 @@ At your domain registrar or DNS host, create:
 Check it from your laptop (it can take a few minutes to an hour to spread):
 
 ```bash
-dig +short dealpakki.pk     # must print your server's IP
+dig +short collabseal.com     # must print your server's IP
 ```
 
 Caddy can only get the HTTPS certificate once this points at the server and ports 80 and 443 are open.
@@ -178,10 +178,10 @@ docker compose version     # needs v2.24 or newer
 ## 6. Get the code
 
 ```bash
-sudo mkdir -p /opt/dealpakki
-sudo chown $USER:$USER /opt/dealpakki
-git clone https://github.com/Zarsaaz/influencers_app.git /opt/dealpakki
-cd /opt/dealpakki
+sudo mkdir -p /opt/collabseal
+sudo chown $USER:$USER /opt/collabseal
+git clone https://github.com/Zarsaaz/influencers_app.git /opt/collabseal
+cd /opt/collabseal
 ```
 
 (For a private repository, add a read-only deploy key to GitHub first, or use `gh auth login`.)
@@ -189,7 +189,7 @@ cd /opt/dealpakki
 **The `dp` shortcut.** Every compose command needs the env file and the compose file. Save typing with an alias:
 
 ```bash
-echo "alias dp='docker compose --env-file /opt/dealpakki/.env.production -f /opt/dealpakki/infra/docker-compose.prod.yml'" >> ~/.bashrc
+echo "alias dp='docker compose --env-file /opt/collabseal/.env.production -f /opt/collabseal/infra/docker-compose.prod.yml'" >> ~/.bashrc
 source ~/.bashrc
 ```
 
@@ -198,7 +198,7 @@ From now on `dp <command>` means `docker compose --env-file .env.production -f i
 ## 7. Create `.env.production`
 
 ```bash
-cd /opt/dealpakki
+cd /opt/collabseal
 cp .env.production.example .env.production
 chmod 600 .env.production
 nano .env.production       # or vim
@@ -208,7 +208,7 @@ The file explains every variable; the full list is also in [section 18](#18-envi
 
 | Variable | How to fill it |
 |---|---|
-| `DOMAIN` | your domain without `https://`, e.g. `dealpakki.pk` |
+| `DOMAIN` | your domain without `https://`, e.g. `collabseal.com` |
 | `ACME_EMAIL` | your email (Let's Encrypt notices) |
 | `POSTGRES_PASSWORD` | `openssl rand -hex 32` |
 | `REDIS_PASSWORD` | `openssl rand -hex 32` (a different value) |
@@ -222,7 +222,7 @@ Rules that save you a failed start:
 
 - Keep `TOKEN_ENCRYPTION_KEY` forever: it encrypts the stored Instagram tokens. Changing it means every creator has to sign in again.
 - Database and Redis passwords: letters and digits only (`-hex` gives exactly that), because they go inside connection URLs.
-- Values with spaces or `<>` go in double quotes: `EMAIL_FROM="DealPakki <no-reply@dealpakki.pk>"`.
+- Values with spaces or `<>` go in double quotes: `EMAIL_FROM="CollabSeal <no-reply@collabseal.com>"`.
 - Values containing `$` go in single quotes: `PLATFORM_ADMIN_PASSWORD_HASH='$argon2id$...'`.
 - Keep a copy of the filled-in file in your password manager. If the server is lost, you need it (plus a backup) to rebuild.
 
@@ -245,7 +245,7 @@ The first build downloads base images and compiles everything (10 to 25 minutes)
 The owner console at `https://your-domain/owner` shows users, money, traffic, activity and logs. It has no database account: its login is a pair of hashes in `.env.production`. Generate them for your own email and a long password (at least 14 characters):
 
 ```bash
- docker run --rm dealpakki-api:latest platform-admin-hash --email you@gmail.com --password 'a-long-owner-password'
+ docker run --rm collabseal-api:latest platform-admin-hash --email you@gmail.com --password 'a-long-owner-password'
 ```
 
 (The space at the start keeps the command, with your password, out of the shell history.)
@@ -281,7 +281,7 @@ The demo data command (`seed-demo`) is for development only and refuses to run i
 
 ## 10. Email (SMTP, SPF, DKIM)
 
-DealPakki sends verify-email, password-reset and deal notification emails through any SMTP provider. Common choices:
+CollabSeal sends verify-email, password-reset and deal notification emails through any SMTP provider. Common choices:
 
 | Provider | `SMTP_HOST` | Port / `SMTP_TLS` |
 |---|---|---|
@@ -298,7 +298,7 @@ Steps:
    - **DKIM** (`TXT` or `CNAME` records with names like `xxx._domainkey`): signs your emails.
    - **DMARC** (`TXT` on `_dmarc`): start with `v=DMARC1; p=none; rua=mailto:you@your-domain`.
 3. Wait until the dashboard shows the domain as verified.
-4. Create SMTP credentials and put them in `SMTP_USERNAME` / `SMTP_PASSWORD`. Set `EMAIL_FROM` to an address on the verified domain, e.g. `"DealPakki <no-reply@dealpakki.pk>"`.
+4. Create SMTP credentials and put them in `SMTP_USERNAME` / `SMTP_PASSWORD`. Set `EMAIL_FROM` to an address on the verified domain, e.g. `"CollabSeal <no-reply@collabseal.com>"`.
 5. Apply the change: `dp up -d`, then test with a brand signup or "forgot password".
 
 Production refuses `SMTP_TLS=none` (plain text) unless the SMTP server is on the same machine (`localhost`), so passwords and reset links never cross the internet unencrypted. If emails do not arrive, check `dp logs api | grep -i smtp` and the provider's activity log, and look in the spam folder.
@@ -373,7 +373,7 @@ dp exec redis redis-cli info stats | grep -E '^(evicted_keys|rejected_connection
 
 ### Automatic backups
 
-The `backup` service dumps the database every night at 03:00 PKT (22:00 UTC) into the `backups` volume and keeps the newest 14 dumps (`dealpakki-<time>.sql.gz`). It also takes one right after the first start.
+The `backup` service dumps the database every night at 03:00 PKT (22:00 UTC) into the `backups` volume and keeps the newest 14 dumps (`collabseal-<time>.sql.gz`). It also takes one right after the first start.
 
 ```bash
 dp exec backup ls -lh /backups           # list backups
@@ -394,9 +394,9 @@ Backups on the same server do not help if the server itself is lost. At least on
 
 ```bash
 # On the server: copy a dump out of the volume into your home folder
-dp cp backup:/backups/dealpakki-20261201T220000Z.sql.gz ~/
+dp cp backup:/backups/collabseal-20261201T220000Z.sql.gz ~/
 # On your laptop:
-scp owner@your-server-ip:~/dealpakki-20261201T220000Z.sql.gz .
+scp owner@your-server-ip:~/collabseal-20261201T220000Z.sql.gz .
 ```
 
 (Tools such as `rclone` can automate an upload to Google Drive, Backblaze B2 or S3 with a daily cron job.)
@@ -410,13 +410,13 @@ Restoring replaces the whole database with the dump. Anything written after the 
 dp stop caddy web api
 
 # 2. Load the dump (it drops and recreates every table first)
-dp exec backup sh -c 'gunzip -c /backups/dealpakki-20261201T220000Z.sql.gz | psql -v ON_ERROR_STOP=1 --quiet --output=/dev/null'
+dp exec backup sh -c 'gunzip -c /backups/collabseal-20261201T220000Z.sql.gz | psql -v ON_ERROR_STOP=1 --quiet --output=/dev/null'
 
 # 3. Start again (migrate runs first and applies anything newer than the dump)
 dp up -d
 ```
 
-To restore a dump from your laptop, copy it into the volume first: `dp cp ./dealpakki-<time>.sql.gz backup:/backups/`.
+To restore a dump from your laptop, copy it into the volume first: `dp cp ./collabseal-<time>.sql.gz backup:/backups/`.
 
 ## 14. Upgrades and migrations
 
@@ -425,15 +425,15 @@ Database migrations are part of the API image. The `migrate` service runs them (
 Upgrade routine:
 
 ```bash
-cd /opt/dealpakki
+cd /opt/collabseal
 
 # 1. Back up (section 13) and remember the current version
 dp exec backup sh -c 'pg_dump --clean --if-exists --no-owner --no-privileges --compress=9 --file=/backups/manual-$(date -u +%Y%m%dT%H%M%SZ).sql.gz'
 git rev-parse --short HEAD          # note this commit id
 
 # 2. Keep the current images for a quick rollback
-docker image tag dealpakki-api:latest dealpakki-api:previous
-docker image tag dealpakki-web:latest dealpakki-web:previous
+docker image tag collabseal-api:latest collabseal-api:previous
+docker image tag collabseal-web:latest collabseal-web:previous
 
 # 3. Get the new code and build
 git pull
@@ -458,8 +458,8 @@ If the new version misbehaves:
 **If the upgrade did not add a migration** (nothing new in `dp logs migrate`), go back to the previous images:
 
 ```bash
-docker image tag dealpakki-api:previous dealpakki-api:latest
-docker image tag dealpakki-web:previous dealpakki-web:latest
+docker image tag collabseal-api:previous collabseal-api:latest
+docker image tag collabseal-web:previous collabseal-web:latest
 git checkout <old commit id>         # keep the compose files in step with the images
 dp up -d
 ```
@@ -575,7 +575,7 @@ TOKEN_ENCRYPTION_KEY=<openssl rand -base64 32>
 SMTP_HOST=localhost
 SMTP_PORT=1025
 SMTP_TLS=none
-EMAIL_FROM="DealPakki <no-reply@example.com>"
+EMAIL_FROM="CollabSeal <no-reply@example.com>"
 # Demo mode: anyone can sign in as any creator and "pay" without paying.
 INSTAGRAM_PROVIDER=mock
 PAYMENT_PROVIDER=mock

@@ -92,14 +92,14 @@ jobs:
           - image: web
             context: .
             file: apps/web/Dockerfile
-            build-args: NEXT_PUBLIC_SITE_URL=https://dealpakki.example
+            build-args: NEXT_PUBLIC_SITE_URL=https://collabseal.example
     steps:
       - uses: actions/checkout@v7
       - name: Validate the production compose file
         if: matrix.image == 'api'
         env:
-          DOMAIN: dealpakki.example
-          ACME_EMAIL: ops@dealpakki.example
+          DOMAIN: collabseal.example
+          ACME_EMAIL: ops@collabseal.example
           POSTGRES_PASSWORD: ci
           REDIS_PASSWORD: ci
           ENV_FILE: ../.env.production.example
@@ -111,7 +111,7 @@ jobs:
           file: ${{ matrix.file }}
           build-args: ${{ matrix.build-args }}
           push: false
-          tags: dealpakki-${{ matrix.image }}:ci
+          tags: collabseal-${{ matrix.image }}:ci
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 

@@ -63,7 +63,7 @@ pub fn test_config_with(redis_url: &str, overrides: &[(&'static str, &str)]) -> 
         ("SMTP_PORT", "1025".to_owned()),
         (
             "EMAIL_FROM",
-            "DealPakki <no-reply@dealpakki.local>".to_owned(),
+            "CollabSeal <no-reply@collabseal.local>".to_owned(),
         ),
         (
             "TOKEN_ENCRYPTION_KEY",

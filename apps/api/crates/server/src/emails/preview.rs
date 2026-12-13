@@ -14,7 +14,7 @@ use time::Date;
 use super::{EmailContext, ExpiringPass, OfferFacts, SEND_TIMEOUT};
 
 /// Where previews go unless `--to` says otherwise.
-pub const DEFAULT_TO: &str = "preview@dealpakki.local";
+pub const DEFAULT_TO: &str = "preview@collabseal.local";
 
 pub const USAGE: &str = "usage: server email-preview [--to <address>]";
 
@@ -413,7 +413,7 @@ mod tests {
 
     fn all() -> Vec<Sample> {
         let to = Email::parse(DEFAULT_TO).unwrap();
-        samples(&to, "DealPakki", SITE, date!(2026 - 12 - 03))
+        samples(&to, "CollabSeal", SITE, date!(2026 - 12 - 03))
     }
 
     #[test]
@@ -509,7 +509,7 @@ mod tests {
         let to = Email::parse(DEFAULT_TO).unwrap();
         write_table(&mut table, &samples[..2], &results, &to, "localhost:1025").unwrap();
         let table = String::from_utf8(table).unwrap();
-        assert!(table.contains("0 of 2 sent to preview@dealpakki.local"));
+        assert!(table.contains("0 of 2 sent to preview@collabseal.local"));
         assert!(table.contains("verify_email"));
         assert!(table.contains("FAILED"));
     }

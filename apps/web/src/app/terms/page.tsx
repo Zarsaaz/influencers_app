@@ -7,7 +7,7 @@ import { roleHome } from "@/lib/auth/routes";
 
 export const metadata: Metadata = {
   title: "Terms of service",
-  description: "The rules for using DealPakki: accounts, deals, Sparks and passes, conduct and liability.",
+  description: "The rules for using CollabSeal: accounts, deals, Sparks and passes, conduct and liability.",
   alternates: { canonical: "/terms" },
 };
 

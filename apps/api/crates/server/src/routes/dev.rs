@@ -328,7 +328,7 @@ fn render_page(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Mock Instagram sign-in | DealPakki test mode</title>
+<title>Mock Instagram sign-in | CollabSeal test mode</title>
 <style>{CSS}</style>
 </head>
 <body>
@@ -544,7 +544,7 @@ fn render_payment_page(order: &OrderWithBuyer, signature: &str, back: &str) -> S
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Mock checkout | DealPakki test mode</title>
+<title>Mock checkout | CollabSeal test mode</title>
 <style>{PAY_CSS}</style>
 </head>
 <body>

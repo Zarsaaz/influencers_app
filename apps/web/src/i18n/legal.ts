@@ -60,14 +60,14 @@ const en: LegalCopy = {
       title: "Your data,",
       accent: "plainly.",
       intro:
-        "This page explains what DealPakki collects, why, who else sees it, how long we keep it and what you can do about it. We wrote it in plain words on purpose.",
+        "This page explains what CollabSeal collects, why, who else sees it, how long we keep it and what you can do about it. We wrote it in plain words on purpose.",
       sections: [
         {
           id: "who-we-are",
           title: "Who we are",
           blocks: [
             {
-              p: "DealPakki is an online marketplace in Pakistan that connects micro-creators (Instagram creators with roughly 2,000 to 50,000 followers) with brands for paid and barter collaborations. \"We\" and \"us\" mean DealPakki. You can reach us at {email}.",
+              p: "CollabSeal is an online marketplace in Pakistan that connects micro-creators (Instagram creators with roughly 2,000 to 50,000 followers) with brands for paid and barter collaborations. \"We\" and \"us\" mean CollabSeal. You can reach us at {email}.",
             },
           ],
         },
@@ -80,7 +80,7 @@ const en: LegalCopy = {
               list: [
                 "Account details. Brands: work email, brand name and password (we store only a one-way scrambled version, never the password itself), plus the website, Instagram handle, city, industry and about text you choose to add. Creators: an email address, if you add one for notifications.",
                 "Instagram data, for creators. When you tap \"Continue with Instagram\", Instagram asks for your permission first. With it we use the Instagram API with Instagram Login (the instagram_business_basic permission) to read your username, name, profile picture, bio, account type, follower, following and post counts, and your recent posts with their like and comment counts. We keep the access Instagram gives us, encrypted. We never see your Instagram password, never post for you and never read your messages.",
-                "What you create on DealPakki: your profile and rates, offers, deals, chat messages, post links you submit, reviews, reports and campaign applications.",
+                "What you create on CollabSeal: your profile and rates, offers, deals, chat messages, post links you submit, reviews, reports and campaign applications.",
                 "Payment records. When you buy Sparks or a pass we record the order: product, amount, payment method, status and the payment provider's reference. You pay on JazzCash's own pages, so we never see or store your card number, wallet PIN or bank details.",
                 "Technical data. A sign-in cookie, your theme and language choice, short-lived server logs (time, page, errors) and privacy-friendly visit counts. We use no advertising trackers. Visitor counts use a code that changes every day, and we don't keep raw IP addresses for analytics; IP addresses are used briefly to stop abuse such as repeated sign-in attempts.",
               ],
@@ -97,7 +97,7 @@ const en: LegalCopy = {
                 "To estimate a creator's Real-ness score from public engagement numbers. It is an estimate, never a verdict, and we always show what it is based on.",
                 "To check that a post a creator submits for a deal really is on their Instagram account.",
                 "To take payments for Sparks and passes, and keep the financial records the law requires.",
-                "To keep DealPakki safe: prevent fraud and abuse, look into reports, and enforce our terms.",
+                "To keep CollabSeal safe: prevent fraud and abuse, look into reports, and enforce our terms.",
               ],
             },
             {
@@ -111,10 +111,10 @@ const en: LegalCopy = {
           blocks: [
             {
               list: [
-                "Brands on DealPakki see a creator's public profile: username, stats, Real-ness score, recent posts and, once signed in, rates. A creator's media-kit page (dealpakki.pk/c/username) can be shared publicly.",
+                "Brands on CollabSeal see a creator's public profile: username, stats, Real-ness score, recent posts and, once signed in, rates. A creator's media-kit page (collabseal.com/c/username) can be shared publicly.",
                 "Creators see a brand's public profile: name, city, industry, links, its pays-on-time record and reviews.",
                 "The other side of a deal sees that deal's details, messages and reviews.",
-                "A small DealPakki team can see account data to support you and to handle reports and disputes.",
+                "A small CollabSeal team can see account data to support you and to handle reports and disputes.",
               ],
             },
           ],
@@ -123,7 +123,7 @@ const en: LegalCopy = {
           id: "sharing",
           title: "Who we share it with",
           blocks: [
-            { p: "Only with services that help us run DealPakki, and only what each one needs:" },
+            { p: "Only with services that help us run CollabSeal, and only what each one needs:" },
             {
               list: [
                 "Our payment provider (JazzCash) to process payments for Sparks and passes.",
@@ -158,7 +158,7 @@ const en: LegalCopy = {
                 "See and fix your data: most of it is on your profile and settings pages, where you can edit it any time.",
                 "Get a copy: write to {email} and we'll send what we hold about you.",
                 "Delete your account and its data: Settings, then Delete account. The data deletion page explains what happens.",
-                "Withdraw Instagram access: delete your DealPakki account, or remove DealPakki in the Instagram app under Settings, Apps and websites.",
+                "Withdraw Instagram access: delete your CollabSeal account, or remove CollabSeal in the Instagram app under Settings, Apps and websites.",
               ],
             },
           ],
@@ -175,7 +175,7 @@ const en: LegalCopy = {
         {
           id: "age",
           title: "Age",
-          blocks: [{ p: "DealPakki is for people who are at least 18 years old." }],
+          blocks: [{ p: "CollabSeal is for people who are at least 18 years old." }],
         },
         {
           id: "changes",
@@ -193,11 +193,11 @@ const en: LegalCopy = {
       title: "The rules,",
       accent: "simply.",
       intro:
-        "These terms are the agreement between you and DealPakki when you use the website. By creating an account you accept them, so please read them. They are short on purpose.",
+        "These terms are the agreement between you and CollabSeal when you use the website. By creating an account you accept them, so please read them. They are short on purpose.",
       sections: [
         {
           id: "who-can-use",
-          title: "Who can use DealPakki",
+          title: "Who can use CollabSeal",
           blocks: [
             {
               list: [
@@ -214,13 +214,13 @@ const en: LegalCopy = {
           title: "How deals work",
           blocks: [
             {
-              p: "DealPakki is a meeting place. Brands send offers, creators accept or decline, and the deal is between the brand and the creator. DealPakki is not a party to it.",
+              p: "CollabSeal is a meeting place. Brands send offers, creators accept or decline, and the deal is between the brand and the creator. CollabSeal is not a party to it.",
             },
             {
               list: [
-                "Brands pay creators directly. DealPakki does not hold, collect or transfer deal money, and there is no escrow.",
+                "Brands pay creators directly. CollabSeal does not hold, collect or transfer deal money, and there is no escrow.",
                 "We record each step, send reminders, and show each brand's pays-on-time record and reviews from both sides.",
-                "If something goes wrong, either side can raise a dispute and our team may review it and close it as completed or cancelled. That decision is about the deal's status on DealPakki; it does not decide a legal claim between you.",
+                "If something goes wrong, either side can raise a dispute and our team may review it and close it as completed or cancelled. That decision is about the deal's status on CollabSeal; it does not decide a legal claim between you.",
                 "Paid posts must follow the law and Instagram's rules, including clearly labelling them as paid partnerships.",
               ],
             },
@@ -233,7 +233,7 @@ const en: LegalCopy = {
             {
               list: [
                 "Sparks are prepaid credits that brands use to send offers: 1 Spark per offer. They are not money, have no cash value, and can't be transferred, sold or withdrawn.",
-                "Sparks are non-refundable, with the automatic refunds built into DealPakki: your Spark comes back when a creator declines your offer, when you withdraw it before they answer, or when it expires unanswered after 72 hours.",
+                "Sparks are non-refundable, with the automatic refunds built into CollabSeal: your Spark comes back when a creator declines your offer, when you withdraw it before they answer, or when it expires unanswered after 72 hours.",
                 "Brand Pass and Creator Pass unlock extra features for 30 days. They are non-refundable; buying one while it is active adds 30 days.",
                 "Prices are in Pakistani rupees and shown before you pay. Payments are processed by JazzCash under its own terms.",
                 "If you were charged but your Sparks or pass did not arrive, write to {email} with your payment reference and we'll put it right.",
@@ -252,11 +252,11 @@ const en: LegalCopy = {
                 "Fraud, scams, fake identities or pretending to be someone else.",
                 "Harassment, hate, threats, or sexual or violent content.",
                 "Promoting illegal products or services.",
-                "Spam, copying data off the site with bots, or trying to break or get around DealPakki's security.",
+                "Spam, copying data off the site with bots, or trying to break or get around CollabSeal's security.",
               ],
             },
             {
-              p: "You are responsible for what you post. You let us show your profile and content inside DealPakki (and on your public media-kit page) for as long as your account is open.",
+              p: "You are responsible for what you post. You let us show your profile and content inside CollabSeal (and on your public media-kit page) for as long as your account is open.",
             },
           ],
         },
@@ -283,10 +283,10 @@ const en: LegalCopy = {
           title: "Our responsibility",
           blocks: [
             {
-              p: "We work hard to keep DealPakki running and honest, but we provide it as it is. We can't guarantee that you will get deals, that every user tells the truth, or that the site is never down.",
+              p: "We work hard to keep CollabSeal running and honest, but we provide it as it is. We can't guarantee that you will get deals, that every user tells the truth, or that the site is never down.",
             },
             {
-              p: "As far as the law allows, DealPakki is not responsible for what other users do or fail to do, including payments between brands and creators, or for indirect losses such as lost profit. Our total responsibility to you for any claim is limited to what you paid DealPakki in the 12 months before it. Nothing here removes rights that Pakistani law gives you and that can't be removed.",
+              p: "As far as the law allows, CollabSeal is not responsible for what other users do or fail to do, including payments between brands and creators, or for indirect losses such as lost profit. Our total responsibility to you for any claim is limited to what you paid CollabSeal in the 12 months before it. Nothing here removes rights that Pakistani law gives you and that can't be removed.",
             },
           ],
         },
@@ -295,7 +295,7 @@ const en: LegalCopy = {
           title: "Changes",
           blocks: [
             {
-              p: "We may update these terms as DealPakki grows. We'll update the date at the top and tell you about important changes before they apply. Using DealPakki after that means you accept the new terms.",
+              p: "We may update these terms as CollabSeal grows. We'll update the date at the top and tell you about important changes before they apply. Using CollabSeal after that means you accept the new terms.",
             },
           ],
         },
@@ -315,7 +315,7 @@ const en: LegalCopy = {
       title: "Delete your",
       accent: "data.",
       intro:
-        "You can delete your DealPakki account, and the data that comes with it, at any time. Here is how, and exactly what happens.",
+        "You can delete your CollabSeal account, and the data that comes with it, at any time. Here is how, and exactly what happens.",
       sections: [
         {
           id: "yourself",
@@ -323,7 +323,7 @@ const en: LegalCopy = {
           blocks: [
             {
               steps: [
-                "Sign in to DealPakki.",
+                "Sign in to CollabSeal.",
                 "Open Settings and scroll to Delete account.",
                 "Brands enter their password. Everyone types DELETE to confirm.",
                 "You are signed out everywhere, and the deletion is done at once.",
@@ -374,10 +374,10 @@ const en: LegalCopy = {
         },
         {
           id: "instagram",
-          title: "Removing DealPakki from Instagram",
+          title: "Removing CollabSeal from Instagram",
           blocks: [
             {
-              p: "In the Instagram app, go to Settings, then Apps and websites, and remove DealPakki. That stops our access to your Instagram account straight away. To also delete the data we already stored, delete your DealPakki account as described above, or email us.",
+              p: "In the Instagram app, go to Settings, then Apps and websites, and remove CollabSeal. That stops our access to your Instagram account straight away. To also delete the data we already stored, delete your CollabSeal account as described above, or email us.",
             },
           ],
         },
@@ -401,14 +401,14 @@ const ur: LegalCopy = {
       title: "Aap ka data,",
       accent: "saaf saaf.",
       intro:
-        "Yeh page batata hai ke DealPakki kya data leta hai, kyun, aur kaun dekhta hai, kitni der rakhta hai aur aap kya kar sakte hain. Hum ne yeh jaan boojh kar aasaan alfaaz mein likha hai.",
+        "Yeh page batata hai ke CollabSeal kya data leta hai, kyun, aur kaun dekhta hai, kitni der rakhta hai aur aap kya kar sakte hain. Hum ne yeh jaan boojh kar aasaan alfaaz mein likha hai.",
       sections: [
         {
           id: "who-we-are",
           title: "Hum kaun hain",
           blocks: [
             {
-              p: "DealPakki Pakistan ka ek online marketplace hai jo micro-creators (taqreeban 2,000 se 50,000 followers wale Instagram creators) ko brands ke saath paid aur barter collabs ke liye milata hai. \"Hum\" ka matlab DealPakki hai. Hum se {email} par raabta karo.",
+              p: "CollabSeal Pakistan ka ek online marketplace hai jo micro-creators (taqreeban 2,000 se 50,000 followers wale Instagram creators) ko brands ke saath paid aur barter collabs ke liye milata hai. \"Hum\" ka matlab CollabSeal hai. Hum se {email} par raabta karo.",
             },
           ],
         },
@@ -421,7 +421,7 @@ const ur: LegalCopy = {
               list: [
                 "Account ki details. Brands: work email, brand ka naam aur password (hum sirf us ka ek-tarfa scrambled version rakhte hain, asli password kabhi nahi), aur website, Instagram handle, shehar, industry aur about agar aap add karo. Creators: email, agar notifications ke liye add karo.",
                 "Instagram data, creators ka. Jab aap \"Continue with Instagram\" dabate ho, Instagram pehle aap se ijazat maangta hai. Us ijazat se hum Instagram API with Instagram Login (instagram_business_basic permission) ke zariye aap ka username, naam, profile picture, bio, account type, followers, following aur posts ki ginti, aur recent posts un ke likes aur comments ke saath parhte hain. Instagram jo access deta hai woh hum encrypt kar ke rakhte hain. Hum aap ka Instagram password kabhi nahi dekhte, aap ki taraf se post nahi karte aur aap ke messages nahi parhte.",
-                "Jo aap DealPakki par banate ho: profile aur rates, offers, deals, chat messages, deal ke liye post links, reviews, reports aur campaign applications.",
+                "Jo aap CollabSeal par banate ho: profile aur rates, offers, deals, chat messages, deal ke liye post links, reviews, reports aur campaign applications.",
                 "Payment ka record. Jab aap Sparks ya pass khareedte ho to hum order note karte hain: product, raqam, payment method, status aur payment provider ka reference. Payment JazzCash ke apne pages par hoti hai, is liye hum aap ka card number, wallet PIN ya bank details na dekhte hain na rakhte hain.",
                 "Technical data. Sign-in cookie, theme aur zubaan ki pasand, thori der ke server logs (waqt, page, errors) aur privacy ka khayal rakhne wali visits ki ginti. Koi advertising tracker nahi. Visitors ki ginti ek aise code se hoti hai jo roz badalta hai, aur analytics ke liye hum asli IP address nahi rakhte; IP address sirf thori der ke liye abuse rokne mein use hota hai, jaise baar baar sign-in ki koshish.",
               ],
@@ -438,7 +438,7 @@ const ur: LegalCopy = {
                 "Public engagement ke numbers se creator ka Real-ness score andaza lagane ke liye. Yeh andaza hai, faisla nahi, aur hum hamesha dikhate hain kis buniyad par hai.",
                 "Yeh check karne ke liye ke creator ne deal ke liye jo post di woh waqai us ke Instagram account par hai.",
                 "Sparks aur passes ki payment lene aur qanoon ke mutabiq hisaab ka record rakhne ke liye.",
-                "DealPakki ko mehfooz rakhne ke liye: fraud aur abuse rokna, reports dekhna aur apni terms par amal karwana.",
+                "CollabSeal ko mehfooz rakhne ke liye: fraud aur abuse rokna, reports dekhna aur apni terms par amal karwana.",
               ],
             },
             {
@@ -452,10 +452,10 @@ const ur: LegalCopy = {
           blocks: [
             {
               list: [
-                "DealPakki par brands creator ki public profile dekhte hain: username, stats, Real-ness score, recent posts aur, sign in hone ke baad, rates. Creator ka media-kit page (dealpakki.pk/c/username) public share ho sakta hai.",
+                "CollabSeal par brands creator ki public profile dekhte hain: username, stats, Real-ness score, recent posts aur, sign in hone ke baad, rates. Creator ka media-kit page (collabseal.com/c/username) public share ho sakta hai.",
                 "Creators brand ki public profile dekhte hain: naam, shehar, industry, links, waqt par payment ka record aur reviews.",
                 "Deal ki doosri party us deal ki details, messages aur reviews dekhti hai.",
-                "DealPakki ki ek chhoti team aap ki madad, reports aur disputes ke liye account data dekh sakti hai.",
+                "CollabSeal ki ek chhoti team aap ki madad, reports aur disputes ke liye account data dekh sakti hai.",
               ],
             },
           ],
@@ -464,7 +464,7 @@ const ur: LegalCopy = {
           id: "sharing",
           title: "Hum kis ke saath share karte hain",
           blocks: [
-            { p: "Sirf un services ke saath jo DealPakki chalane mein madad karti hain, aur har ek ko sirf utna jitna us ko chahiye:" },
+            { p: "Sirf un services ke saath jo CollabSeal chalane mein madad karti hain, aur har ek ko sirf utna jitna us ko chahiye:" },
             {
               list: [
                 "Hamara payment provider (JazzCash), Sparks aur passes ki payment ke liye.",
@@ -499,7 +499,7 @@ const ur: LegalCopy = {
                 "Apna data dekho aur theek karo: zyada tar aap ki profile aur settings pages par hai, jahan aap kabhi bhi edit kar sakte ho.",
                 "Copy lo: {email} par likho, hum aap ke baare mein jo data hai woh bhej denge.",
                 "Account aur us ka data delete karo: Settings, phir Delete account. Data deletion page batata hai kya hota hai.",
-                "Instagram ka access wapas lo: apna DealPakki account delete karo, ya Instagram app mein Settings, Apps and websites mein ja kar DealPakki hata do.",
+                "Instagram ka access wapas lo: apna CollabSeal account delete karo, ya Instagram app mein Settings, Apps and websites mein ja kar CollabSeal hata do.",
               ],
             },
           ],
@@ -516,7 +516,7 @@ const ur: LegalCopy = {
         {
           id: "age",
           title: "Umar",
-          blocks: [{ p: "DealPakki sirf 18 saal ya us se zyada umar ke logon ke liye hai." }],
+          blocks: [{ p: "CollabSeal sirf 18 saal ya us se zyada umar ke logon ke liye hai." }],
         },
         {
           id: "changes",
@@ -534,11 +534,11 @@ const ur: LegalCopy = {
       title: "Rules,",
       accent: "seedhe saade.",
       intro:
-        "Yeh terms aap aur DealPakki ke darmiyan agreement hain jab aap website use karte ho. Account bana kar aap inhein maan lete ho, is liye zaroor parho. Yeh jaan boojh kar chhoti rakhi gayi hain.",
+        "Yeh terms aap aur CollabSeal ke darmiyan agreement hain jab aap website use karte ho. Account bana kar aap inhein maan lete ho, is liye zaroor parho. Yeh jaan boojh kar chhoti rakhi gayi hain.",
       sections: [
         {
           id: "who-can-use",
-          title: "DealPakki kaun use kar sakta hai",
+          title: "CollabSeal kaun use kar sakta hai",
           blocks: [
             {
               list: [
@@ -555,13 +555,13 @@ const ur: LegalCopy = {
           title: "Deals kaise chalti hain",
           blocks: [
             {
-              p: "DealPakki milne ki jagah hai. Brands offers bhejte hain, creators accept ya decline karte hain, aur deal brand aur creator ke darmiyan hoti hai. DealPakki us deal ka hissa nahi.",
+              p: "CollabSeal milne ki jagah hai. Brands offers bhejte hain, creators accept ya decline karte hain, aur deal brand aur creator ke darmiyan hoti hai. CollabSeal us deal ka hissa nahi.",
             },
             {
               list: [
-                "Brands creators ko seedha pay karte hain. DealPakki deal ka paisa na rakhta hai, na wasool karta hai, na aage bhejta hai, aur koi escrow nahi.",
+                "Brands creators ko seedha pay karte hain. CollabSeal deal ka paisa na rakhta hai, na wasool karta hai, na aage bhejta hai, aur koi escrow nahi.",
                 "Hum har qadam record karte hain, reminders bhejte hain, aur har brand ka waqt par payment ka record aur dono taraf ke reviews dikhate hain.",
-                "Agar kuch ghalat ho jaye to koi bhi party dispute khol sakti hai aur hamari team us ko dekh kar completed ya cancelled band kar sakti hai. Yeh faisla sirf DealPakki par deal ke status ka hai; yeh aap ke darmiyan kisi qanooni daawe ka faisla nahi.",
+                "Agar kuch ghalat ho jaye to koi bhi party dispute khol sakti hai aur hamari team us ko dekh kar completed ya cancelled band kar sakti hai. Yeh faisla sirf CollabSeal par deal ke status ka hai; yeh aap ke darmiyan kisi qanooni daawe ka faisla nahi.",
                 "Paid posts qanoon aur Instagram ke rules ke mutabiq honi chahiye, jis mein unhein saaf tor par paid partnership likhna bhi shamil hai.",
               ],
             },
@@ -574,7 +574,7 @@ const ur: LegalCopy = {
             {
               list: [
                 "Sparks prepaid credits hain jin se brands offers bhejte hain: har offer 1 Spark. Yeh paisa nahi, in ki koi cash value nahi, aur yeh transfer, farokht ya withdraw nahi ho sakte.",
-                "Sparks refund nahi hote, siwaye un automatic refunds ke jo DealPakki mein bane hue hain: creator offer decline kare, aap jawab se pehle offer withdraw karo, ya 72 ghante tak jawab na aaye aur offer expire ho jaye, to Spark wapas aa jata hai.",
+                "Sparks refund nahi hote, siwaye un automatic refunds ke jo CollabSeal mein bane hue hain: creator offer decline kare, aap jawab se pehle offer withdraw karo, ya 72 ghante tak jawab na aaye aur offer expire ho jaye, to Spark wapas aa jata hai.",
                 "Brand Pass aur Creator Pass 30 din ke liye extra features kholte hain. Yeh refund nahi hote; active pass ke dauran naya pass lene se 30 din aur jud jate hain.",
                 "Qeematein Pakistani rupees mein hain aur payment se pehle dikhai jati hain. Payment JazzCash apni terms ke mutabiq process karta hai.",
                 "Agar paise kat gaye magar Sparks ya pass nahi mila, to payment reference ke saath {email} par likho, hum theek kar denge.",
@@ -593,11 +593,11 @@ const ur: LegalCopy = {
                 "Fraud, scams, jaali shanakht, ya kisi aur ka roop dharna.",
                 "Harassment, nafrat, dhamkiyan, ya jinsi ya tashaddud wala content.",
                 "Ghair qanooni products ya services ki promotion.",
-                "Spam, bots se site ka data copy karna, ya DealPakki ki security todne ya us se bachne ki koshish.",
+                "Spam, bots se site ka data copy karna, ya CollabSeal ki security todne ya us se bachne ki koshish.",
               ],
             },
             {
-              p: "Jo aap post karte ho us ki zimmedari aap ki hai. Jab tak aap ka account khula hai, aap hamein ijazat dete ho ke aap ki profile aur content DealPakki ke andar (aur aap ke public media-kit page par) dikhayen.",
+              p: "Jo aap post karte ho us ki zimmedari aap ki hai. Jab tak aap ka account khula hai, aap hamein ijazat dete ho ke aap ki profile aur content CollabSeal ke andar (aur aap ke public media-kit page par) dikhayen.",
             },
           ],
         },
@@ -624,10 +624,10 @@ const ur: LegalCopy = {
           title: "Hamari zimmedari",
           blocks: [
             {
-              p: "Hum DealPakki ko chalta aur imaandar rakhne ki poori koshish karte hain, magar yeh jaisa hai waisa diya jata hai. Hum guarantee nahi dete ke aap ko deals milengi, har user sach bolega, ya site kabhi band nahi hogi.",
+              p: "Hum CollabSeal ko chalta aur imaandar rakhne ki poori koshish karte hain, magar yeh jaisa hai waisa diya jata hai. Hum guarantee nahi dete ke aap ko deals milengi, har user sach bolega, ya site kabhi band nahi hogi.",
             },
             {
-              p: "Jahan tak qanoon ijazat deta hai, DealPakki doosre users ke kaam ya kotahi ka zimmedar nahi, jis mein brands aur creators ke darmiyan payments bhi shamil hain, aur na hi bil-wasta nuqsaan jaise munafa ka nuqsaan. Kisi bhi daawe par aap ke liye hamari kul zimmedari us raqam tak mehdood hai jo aap ne us se pehle ke 12 mahine mein DealPakki ko di. Yahan likhi koi baat un haqooq ko khatam nahi karti jo Pakistani qanoon aap ko deta hai aur jo khatam nahi kiye ja sakte.",
+              p: "Jahan tak qanoon ijazat deta hai, CollabSeal doosre users ke kaam ya kotahi ka zimmedar nahi, jis mein brands aur creators ke darmiyan payments bhi shamil hain, aur na hi bil-wasta nuqsaan jaise munafa ka nuqsaan. Kisi bhi daawe par aap ke liye hamari kul zimmedari us raqam tak mehdood hai jo aap ne us se pehle ke 12 mahine mein CollabSeal ko di. Yahan likhi koi baat un haqooq ko khatam nahi karti jo Pakistani qanoon aap ko deta hai aur jo khatam nahi kiye ja sakte.",
             },
           ],
         },
@@ -636,7 +636,7 @@ const ur: LegalCopy = {
           title: "Tabdeeliyan",
           blocks: [
             {
-              p: "DealPakki ke barhne ke saath hum yeh terms update kar sakte hain. Hum upar wali tareekh badlenge aur aham tabdeeliyan lagu hone se pehle batayenge. Us ke baad DealPakki use karne ka matlab hai ke aap nayi terms maante ho.",
+              p: "CollabSeal ke barhne ke saath hum yeh terms update kar sakte hain. Hum upar wali tareekh badlenge aur aham tabdeeliyan lagu hone se pehle batayenge. Us ke baad CollabSeal use karne ka matlab hai ke aap nayi terms maante ho.",
             },
           ],
         },
@@ -656,7 +656,7 @@ const ur: LegalCopy = {
       title: "Apna data",
       accent: "delete karo.",
       intro:
-        "Aap apna DealPakki account, aur us ke saath ka data, kabhi bhi delete kar sakte ho. Yeh raha tareeqa, aur bilkul kya hota hai.",
+        "Aap apna CollabSeal account, aur us ke saath ka data, kabhi bhi delete kar sakte ho. Yeh raha tareeqa, aur bilkul kya hota hai.",
       sections: [
         {
           id: "yourself",
@@ -664,7 +664,7 @@ const ur: LegalCopy = {
           blocks: [
             {
               steps: [
-                "DealPakki mein sign in karo.",
+                "CollabSeal mein sign in karo.",
                 "Settings kholo aur neeche Delete account tak jao.",
                 "Brands apna password likhein. Sab log confirm karne ke liye DELETE likhein.",
                 "Aap har jagah se sign out ho jaoge, aur deletion usi waqt ho jati hai.",
@@ -715,10 +715,10 @@ const ur: LegalCopy = {
         },
         {
           id: "instagram",
-          title: "Instagram se DealPakki hatana",
+          title: "Instagram se CollabSeal hatana",
           blocks: [
             {
-              p: "Instagram app mein Settings, phir Apps and websites mein ja kar DealPakki hata do. Is se hamara aap ke Instagram account tak access foran band ho jata hai. Jo data hum pehle rakh chuke hain use bhi delete karne ke liye upar diye gaye tareeqe se apna DealPakki account delete karo, ya hamein email karo.",
+              p: "Instagram app mein Settings, phir Apps and websites mein ja kar CollabSeal hata do. Is se hamara aap ke Instagram account tak access foran band ho jata hai. Jo data hum pehle rakh chuke hain use bhi delete karne ke liye upar diye gaye tareeqe se apna CollabSeal account delete karo, ya hamein email karo.",
             },
           ],
         },

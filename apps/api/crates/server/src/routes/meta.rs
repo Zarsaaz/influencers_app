@@ -9,7 +9,7 @@ use utoipa_axum::routes;
 use crate::extract::Json;
 use crate::state::AppState;
 
-pub const SERVICE_NAME: &str = "dealpakki-api";
+pub const SERVICE_NAME: &str = "collabseal-api";
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(meta))
@@ -17,7 +17,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MetaResponse {
-    #[schema(example = "dealpakki-api")]
+    #[schema(example = "collabseal-api")]
     pub name: &'static str,
     #[schema(example = "0.1.0")]
     pub version: &'static str,

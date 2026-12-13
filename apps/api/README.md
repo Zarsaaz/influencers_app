@@ -37,7 +37,7 @@ Review every transactional email (one of each, with sample data) in Mailpit. Dev
 only; it sends through the configured SMTP server:
 
 ```bash
-cargo run -p server -- email-preview                      # to preview@dealpakki.local
+cargo run -p server -- email-preview                      # to preview@collabseal.local
 cargo run -p server -- email-preview --to you@example.com
 ```
 

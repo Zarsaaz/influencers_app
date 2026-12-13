@@ -1,4 +1,4 @@
-# DealPakki: micro-creators × brands
+# CollabSeal: micro-creators × brands
 
 A marketplace for Pakistan's micro-creators (2k–50k followers) and the small brands that need them. Creators get verified stats and clear, paid offers. Brands get creators they can trust, and their deal requests always get an answer.
 
@@ -148,7 +148,7 @@ docker compose --env-file .env.production -f infra/docker-compose.prod.yml up -d
 | API checks | `cd apps/api && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` |
 | Refresh sqlx offline data | `cd apps/api && cargo sqlx prepare --workspace` (needs a running DB) |
 | UI design check | `cd apps/web && ../../.claude/skills/impeccable/scripts/impeccable detect --changed` |
-| Build the production images | `docker build -t dealpakki-api apps/api` · `docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_SITE_URL=https://example.com -t dealpakki-web .` |
+| Build the production images | `docker build -t collabseal-api apps/api` · `docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_SITE_URL=https://example.com -t collabseal-web .` |
 
 ## Secrets
 

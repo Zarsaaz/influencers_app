@@ -242,7 +242,7 @@ mod tests {
             security: SmtpSecurity::None,
             username: None,
             password: None,
-            from: "DealPakki <no-reply@example.com>".parse().unwrap(),
+            from: "CollabSeal <no-reply@example.com>".parse().unwrap(),
             timeout: Duration::from_secs(5),
         })
         .unwrap();

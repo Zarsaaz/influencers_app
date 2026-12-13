@@ -1,4 +1,4 @@
-//! Core business types and rules for the DealPakki platform.
+//! Core business types and rules for the CollabSeal platform.
 //!
 //! This crate is deliberately free of I/O, HTTP and database concerns so the rules
 //! can be unit-tested in isolation and reused by every delivery mechanism.

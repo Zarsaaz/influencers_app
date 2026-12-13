@@ -850,7 +850,7 @@ function ApplicationGoneAlert({ campaignId, notFound }: { campaignId: string; no
   );
 }
 
-/** No `?creator=`, or a username that isn't (or is no longer) on DealPakki. */
+/** No `?creator=`, or a username that isn't (or is no longer) on CollabSeal. */
 export function OfferPickCreator() {
   const t = usePrefs().t.offer;
   return (

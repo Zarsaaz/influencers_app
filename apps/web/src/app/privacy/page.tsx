@@ -7,7 +7,7 @@ import { roleHome } from "@/lib/auth/routes";
 
 export const metadata: Metadata = {
   title: "Privacy policy",
-  description: "How DealPakki collects, uses, shares and protects personal data, and the choices you have.",
+  description: "How CollabSeal collects, uses, shares and protects personal data, and the choices you have.",
   alternates: { canonical: "/privacy" },
 };
 

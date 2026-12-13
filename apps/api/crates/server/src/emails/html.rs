@@ -31,7 +31,7 @@ pub(super) const SURFACE: &str = "#fffcf5";
 const SAND: &str = "#ece4d3";
 /// Secondary text: 6.6:1 on cream, 7.3:1 on the card, 6:1 on sand. Never on lilac.
 const MUTED: &str = "#57516a";
-/// `accent-text` on light: links and the wordmark's "pakki" (6:1 on the card).
+/// `accent-text` on light: links and the wordmark's "seal" (6:1 on the card).
 const VIOLET: &str = "#5a3df0";
 const VOLT: &str = "#d4ff3a";
 const PINK: &str = "#ff5cc8";
@@ -163,7 +163,7 @@ pub fn page(frame: &Frame<'_>) -> String {
     });
     let fill = frame.tone.fill();
     let header = format!(
-        r#"<tr><td class="dp-px" bgcolor="{INK}" style="background-color:{INK};padding:16px 40px;"><table {TABLE} width="100%"><tr><td width="48" valign="middle" style="width:48px;"><img src="{logo}" width="48" height="48" alt="" style="display:block;width:48px;height:48px;border:0;outline:none;text-decoration:none;"></td><td valign="middle" style="padding-left:10px;"><a href="{site}" style="text-decoration:none;color:{CREAM};"><span class="dp-display" style="font-family:{DISPLAY_FONT};font-size:26px;line-height:30px;font-weight:800;letter-spacing:-1px;color:{CREAM};">deal</span><span class="dp-serif" style="font-family:{SERIF_FONT};font-size:28px;line-height:30px;font-style:italic;font-weight:400;color:{VOLT};">pakki</span></a></td>{chip_cell}</tr></table></td></tr>"#
+        r#"<tr><td class="dp-px" bgcolor="{INK}" style="background-color:{INK};padding:16px 40px;"><table {TABLE} width="100%"><tr><td width="48" valign="middle" style="width:48px;"><img src="{logo}" width="48" height="48" alt="" style="display:block;width:48px;height:48px;border:0;outline:none;text-decoration:none;"></td><td valign="middle" style="padding-left:10px;"><a href="{site}" style="text-decoration:none;color:{CREAM};"><span class="dp-display" style="font-family:{DISPLAY_FONT};font-size:26px;line-height:30px;font-weight:800;letter-spacing:-1px;color:{CREAM};">collab</span><span class="dp-serif" style="font-family:{SERIF_FONT};font-size:28px;line-height:30px;font-style:italic;font-weight:400;color:{VOLT};">seal</span></a></td>{chip_cell}</tr></table></td></tr>"#
     );
     let hero = format!(
         r#"<tr><td class="dp-px" bgcolor="{fill}" style="background-color:{fill};border-bottom:2px solid {INK};padding:30px 40px 28px;"><h1 class="dp-display dp-h1" style="margin:0;font-family:{DISPLAY_FONT};font-size:36px;line-height:40px;font-weight:800;letter-spacing:-1px;color:{INK};mso-line-height-rule:exactly;">{heading}</h1></td></tr>"#,
@@ -180,7 +180,7 @@ pub fn page(frame: &Frame<'_>) -> String {
         r#" width="100%""#,
     );
     let footer = format!(
-        r#"<tr><td style="padding:28px 6px 0;"><p style="margin:0 0 8px;line-height:24px;"><span class="dp-display" style="font-family:{DISPLAY_FONT};font-size:20px;line-height:24px;font-weight:800;letter-spacing:-0.5px;color:{INK};">deal</span><span class="dp-serif" style="font-family:{SERIF_FONT};font-size:22px;line-height:24px;font-style:italic;font-weight:400;color:{VIOLET};">pakki</span></p><p style="margin:0 0 12px;font-family:{BODY_FONT};font-size:14px;line-height:20px;color:{MUTED};">Small following. Big deals. <a href="{site}" style="color:{VIOLET};text-decoration:underline;">{site_label}</a></p><p style="margin:0;font-family:{BODY_FONT};font-size:13px;line-height:20px;color:{MUTED};">{reason}</p></td></tr>"#,
+        r#"<tr><td style="padding:28px 6px 0;"><p style="margin:0 0 8px;line-height:24px;"><span class="dp-display" style="font-family:{DISPLAY_FONT};font-size:20px;line-height:24px;font-weight:800;letter-spacing:-0.5px;color:{INK};">collab</span><span class="dp-serif" style="font-family:{SERIF_FONT};font-size:22px;line-height:24px;font-style:italic;font-weight:400;color:{VIOLET};">seal</span></p><p style="margin:0 0 12px;font-family:{BODY_FONT};font-size:14px;line-height:20px;color:{MUTED};">Small following. Big deals. <a href="{site}" style="color:{VIOLET};text-decoration:underline;">{site_label}</a></p><p style="margin:0;font-family:{BODY_FONT};font-size:13px;line-height:20px;color:{MUTED};">{reason}</p></td></tr>"#,
         reason = h(frame.footer),
     );
     format!(

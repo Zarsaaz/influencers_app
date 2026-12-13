@@ -124,7 +124,7 @@ export const creatorEn = {
       rateZero: "Enter an amount above zero, or leave it blank.",
       rateMax: "Rates go up to Rs 100,000 per deliverable.",
       rateNeeded: "Paid deals only needs at least one rate.",
-      emailTaken: "Another DealPakki account already uses this email.",
+      emailTaken: "Another CollabSeal account already uses this email.",
     },
   },
   onboarding: {
@@ -188,7 +188,7 @@ export const creatorEn = {
   },
   mediaKit: {
     metaTitle: "{name} (@{username})",
-    metaDescription: "{name} on DealPakki: {followers} followers, {er} engagement. Real stats from Instagram.",
+    metaDescription: "{name} on CollabSeal: {followers} followers, {er} engagement. Real stats from Instagram.",
     followers: "Followers",
     engagement: "Engagement rate",
     posts: "Posts",
@@ -221,7 +221,7 @@ export const creatorEn = {
     } as Record<string, string>,
     openPost: "Open post on Instagram",
     notFoundTitle: "No creator here.",
-    notFoundBody: "This username isn't on DealPakki, or the profile is hidden.",
+    notFoundBody: "This username isn't on CollabSeal, or the profile is hidden.",
     notFoundHome: "Go to homepage",
   },
 };
@@ -346,7 +346,7 @@ export const creatorUr: CreatorCopy = {
       rateZero: "Zero se zyada amount likho, ya khaali chhor do.",
       rateMax: "Har deliverable ka rate zyada se zyada Rs 100,000 ho sakta hai.",
       rateNeeded: "Sirf paid deals ke liye kam az kam ek rate likho.",
-      emailTaken: "Yeh email DealPakki ke kisi aur account par pehle se hai.",
+      emailTaken: "Yeh email CollabSeal ke kisi aur account par pehle se hai.",
     },
   },
   onboarding: {
@@ -410,7 +410,7 @@ export const creatorUr: CreatorCopy = {
   },
   mediaKit: {
     metaTitle: "{name} (@{username})",
-    metaDescription: "DealPakki par {name}: {followers} followers, {er} engagement. Asli stats, seedha Instagram se.",
+    metaDescription: "CollabSeal par {name}: {followers} followers, {er} engagement. Asli stats, seedha Instagram se.",
     followers: "Followers",
     engagement: "Engagement rate",
     posts: "Posts",
@@ -443,7 +443,7 @@ export const creatorUr: CreatorCopy = {
     },
     openPost: "Post Instagram par kholo",
     notFoundTitle: "Yahan koi creator nahi.",
-    notFoundBody: "Yeh username DealPakki par nahi hai, ya profile chhupi hui hai.",
+    notFoundBody: "Yeh username CollabSeal par nahi hai, ya profile chhupi hui hai.",
     notFoundHome: "Homepage par jao",
   },
 };

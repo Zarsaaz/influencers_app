@@ -3,7 +3,7 @@ name: design-system
 description: Visual rules for every page of the web app (apps/web): solid colour tokens, fonts, boxes, stickers, buttons, motion, copy and accessibility. Use before creating or changing any UI, page, component, animation or copy in apps/web, together with the impeccable skill, so the whole product stays one system.
 ---
 
-# DealPakki design system
+# CollabSeal design system
 
 Direction: **solid, loud, desi Gen Z, neo-brutal.**
 - Flat solid fills only: no gradients, glows, blur, grain or glass.

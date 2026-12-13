@@ -3504,7 +3504,7 @@ export interface components {
         MetaResponse: {
             /** @example development */
             env: string;
-            /** @example dealpakki-api */
+            /** @example collabseal-api */
             name: string;
             /** @example 0.1.0 */
             version: string;
@@ -4747,7 +4747,7 @@ export interface components {
             created_at: string;
             /**
              * Format: email
-             * @example moderator@dealpakki.pk
+             * @example moderator@collabseal.com
              */
             email: string;
             /** Format: uuid */
@@ -4863,7 +4863,7 @@ export interface components {
         PlatformCreateAdminRequest: {
             /**
              * Format: email
-             * @example moderator@dealpakki.pk
+             * @example moderator@collabseal.com
              */
             email: string;
             /**

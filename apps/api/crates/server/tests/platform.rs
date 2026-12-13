@@ -267,7 +267,7 @@ async fn deployed_consoles_set_secure_cookies(db: PgPool) {
         "staging",
         &[
             ("ALLOW_MOCK_PROVIDERS", "true"),
-            ("APP_BASE_URL", "https://dealpakki.example"),
+            ("APP_BASE_URL", "https://collabseal.example"),
             ("PLATFORM_ADMIN_EMAIL_HASH", &hashes.email_hash),
             ("PLATFORM_ADMIN_PASSWORD_HASH", &hashes.password_hash),
         ],
@@ -276,7 +276,7 @@ async fn deployed_consoles_set_secure_cookies(db: PgPool) {
     let res = app
         .call(
             ApiRequest::post("/api/v1/platform/signin")
-                .origin(Some("https://dealpakki.example"))
+                .origin(Some("https://collabseal.example"))
                 .json(&json!({"email": "owner@example.pk", "password": "Chai-Paratha-Owner-2026"})),
         )
         .await;

@@ -23,8 +23,8 @@ export const appEn = {
   /** Problem+json `code` → message. Unknown codes fall back to the server's `detail`, then `generic`. */
   errors: {
     generic: "Something went wrong. Please try again.",
-    network_error: "Can't reach DealPakki. Check your connection and try again.",
-    service_unavailable: "DealPakki is busy right now. Try again in a minute.",
+    network_error: "Can't reach CollabSeal. Check your connection and try again.",
+    service_unavailable: "CollabSeal is busy right now. Try again in a minute.",
     internal_error: "Something broke on our side. Please try again.",
     request_timeout: "That took too long. Please try again.",
     rate_limited: "Too many tries. Wait a few minutes, then try again.",
@@ -63,7 +63,7 @@ export const appEn = {
     brandName: "Enter your brand name (2 to 80 characters).",
   },
   auth: {
-    home: "DealPakki home",
+    home: "CollabSeal home",
     signin: {
       title: "Welcome back.",
       sub: "Brands and admins sign in with email.",
@@ -73,11 +73,11 @@ export const appEn = {
       creatorTitle: "Creator?",
       creatorBody: "Creators sign in with Instagram. No password needed.",
       creatorCta: "Continue with Instagram",
-      noAccount: "New to DealPakki?",
+      noAccount: "New to CollabSeal?",
       signupLink: "Create an account",
       igPersonalTitle: "Switch to a free Creator account first",
       igPersonalBody:
-        "Your Instagram is a personal account. Instagram only shares stats with apps like DealPakki for professional accounts, so brands can trust your numbers. Switching is free, keeps your followers and posts, and you can switch back any time.",
+        "Your Instagram is a personal account. Instagram only shares stats with apps like CollabSeal for professional accounts, so brands can trust your numbers. Switching is free, keeps your followers and posts, and you can switch back any time.",
       igPersonalStepsTitle: "Switch in the Instagram app",
       igPersonalSteps: [
         "Open your profile, tap the menu at the top right, then Settings and privacy.",
@@ -99,7 +99,7 @@ export const appEn = {
       queryErrorGeneric: "Sign-in didn't work. Please try again.",
     },
     signup: {
-      title: "Join DealPakki.",
+      title: "Join CollabSeal.",
       sub: "Tell us who you are. You can't switch roles later.",
       roleLabel: "I'm signing up as",
       brand: "Brand",
@@ -220,7 +220,7 @@ export const appEn = {
   pages: {
     settings: {
       title: "Settings",
-      sub: "Your account, password and how DealPakki looks.",
+      sub: "Your account, password and how CollabSeal looks.",
       accountTitle: "Account",
       email: "Email",
       role: "Account type",
@@ -282,7 +282,7 @@ export const appEn = {
   },
   appError: {
     title: "We couldn't load this page.",
-    body: "DealPakki might be restarting. Give it a moment and try again.",
+    body: "CollabSeal might be restarting. Give it a moment and try again.",
     retry: "Try again",
     home: "Go to homepage",
   },
@@ -313,8 +313,8 @@ export const appUr: AppCopy = {
   },
   errors: {
     generic: "Kuch ghalat ho gaya. Dobara try karo.",
-    network_error: "DealPakki tak pohanch nahi ho rahi. Internet check karo aur dobara try karo.",
-    service_unavailable: "DealPakki abhi busy hai. Ek minute baad try karo.",
+    network_error: "CollabSeal tak pohanch nahi ho rahi. Internet check karo aur dobara try karo.",
+    service_unavailable: "CollabSeal abhi busy hai. Ek minute baad try karo.",
     internal_error: "Hamari taraf kuch kharab ho gaya. Dobara try karo.",
     request_timeout: "Bohat der lag gayi. Dobara try karo.",
     rate_limited: "Bohat zyada tries ho gayi hain. Thori der ruk kar dobara karo.",
@@ -353,7 +353,7 @@ export const appUr: AppCopy = {
     brandName: "Brand ka naam likho (2 se 80 characters).",
   },
   auth: {
-    home: "DealPakki home",
+    home: "CollabSeal home",
     signin: {
       title: "Wapas aa gaye.",
       sub: "Brands aur admins email se sign in karte hain.",
@@ -363,11 +363,11 @@ export const appUr: AppCopy = {
       creatorTitle: "Creator ho?",
       creatorBody: "Creators Instagram se sign in karte hain. Password ki zaroorat nahi.",
       creatorCta: "Instagram se aage barho",
-      noAccount: "DealPakki par naye ho?",
+      noAccount: "CollabSeal par naye ho?",
       signupLink: "Account banao",
       igPersonalTitle: "Pehle free Creator account par switch karo",
       igPersonalBody:
-        "Aap ka Instagram personal account hai. Instagram sirf professional accounts ke stats DealPakki jaisi apps ko deta hai, taake brands aap ke numbers par bharosa kar sakein. Switch karna free hai, followers aur posts wahi rehte hain, aur jab chaho wapas switch kar sakte ho.",
+        "Aap ka Instagram personal account hai. Instagram sirf professional accounts ke stats CollabSeal jaisi apps ko deta hai, taake brands aap ke numbers par bharosa kar sakein. Switch karna free hai, followers aur posts wahi rehte hain, aur jab chaho wapas switch kar sakte ho.",
       igPersonalStepsTitle: "Instagram app mein switch karo",
       igPersonalSteps: [
         "Apni profile kholo, upar right par menu dabao, phir Settings and privacy.",
@@ -389,7 +389,7 @@ export const appUr: AppCopy = {
       queryErrorGeneric: "Sign in nahi ho saka. Dobara try karo.",
     },
     signup: {
-      title: "DealPakki join karo.",
+      title: "CollabSeal join karo.",
       sub: "Batao aap kaun ho. Baad mein role badla nahi ja sakta.",
       roleLabel: "Main sign up kar raha hoon as",
       brand: "Brand",
@@ -511,7 +511,7 @@ export const appUr: AppCopy = {
   pages: {
     settings: {
       title: "Settings",
-      sub: "Aap ka account, password aur DealPakki ka look.",
+      sub: "Aap ka account, password aur CollabSeal ka look.",
       accountTitle: "Account",
       email: "Email",
       role: "Account ki qisam",
@@ -573,7 +573,7 @@ export const appUr: AppCopy = {
   },
   appError: {
     title: "Yeh page load nahi ho saka.",
-    body: "Shayad DealPakki restart ho raha hai. Thora ruk kar dobara try karo.",
+    body: "Shayad CollabSeal restart ho raha hai. Thora ruk kar dobara try karo.",
     retry: "Dobara try karo",
     home: "Homepage par jao",
   },

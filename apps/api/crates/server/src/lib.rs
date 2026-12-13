@@ -1,4 +1,4 @@
-//! HTTP API for the DealPakki platform.
+//! HTTP API for the CollabSeal platform.
 
 pub mod accounts;
 pub mod admin;
@@ -121,7 +121,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         addr = %listener.local_addr()?,
         env = %config.app_env,
         version = env!("CARGO_PKG_VERSION"),
-        "dealpakki-api listening"
+        "collabseal-api listening"
     );
 
     axum::serve(

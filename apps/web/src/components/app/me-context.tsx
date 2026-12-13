@@ -113,6 +113,6 @@ export function displayName(me: Me): string {
     me.creator_profile?.display_name ??
     (me.instagram?.username ? `@${me.instagram.username}` : null) ??
     me.user.email ??
-    "DealPakki"
+    "CollabSeal"
   );
 }

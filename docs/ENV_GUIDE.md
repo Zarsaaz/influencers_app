@@ -9,8 +9,8 @@ Yeh guide batati hai ke production server ki `.env.production` file mein har val
 | Cheez | Kis liye | Kitna waqt |
 |---|---|---|
 | VPS server (2 vCPU, 4 GB RAM, 40 GB, Ubuntu 24.04) | App chalane ke liye | 30 minute |
-| Domain (maslan `dealpakki.pk` ya `.com`) | Website ka pata + HTTPS | 1 ghanta, DNS 24 ghante tak |
-| Email bhejne wali service (Brevo free plan kaafi hai) | Verify/reset emails | 1 din (domain verify) |
+| Domain (maslan `collabseal.com` ya `.com`) | Website ka pata + HTTPS | 1 ghanta, DNS 24 ghante tak |
+| Email bhejne wali service (Brevo ya Resend, dono ka free plan kaafi hai) | Verify/reset emails | 1 din (domain verify) |
 | Meta Developer account + app | Creators ka Instagram login | Setup 1 ghanta, App Review 1–4 hafte |
 | JazzCash merchant account | Sparks ki payments | 1–4 hafte (business documents) |
 | Apni Gmail + password manager | Owner console login | 10 minute |
@@ -56,7 +56,7 @@ Kisi bhi SMTP service se kaam chalega (Brevo, Mailgun, Postmark, Amazon SES). Ne
 
 1. **Account:** https://www.brevo.com par signup karein.
 2. **Domain verify karein:** Brevo mein *Senders, Domains & Dedicated IPs → Domains → Add a domain* → apna domain likhein. Brevo kuch **DNS records** dega (TXT: Brevo code, DKIM, aur DMARC). Yeh records apne domain ki DNS settings mein bilkul waise hi add karein, phir Brevo mein *Authenticate* dabayein. Isi se emails spam mein nahi jayengi.
-3. **Sender banayein:** *Senders → Add a sender* → naam `DealPakki`, email `no-reply@yourdomain.pk`.
+3. **Sender banayein:** *Senders → Add a sender* → naam `CollabSeal`, email `no-reply@yourdomain.pk`.
 4. **SMTP key:** *SMTP & API → SMTP* tab → *Generate a new SMTP key*. Key sirf ek dafa dikhti hai, foran copy karein.
 5. `.env.production` mein:
    ```
@@ -65,9 +65,40 @@ Kisi bhi SMTP service se kaam chalega (Brevo, Mailgun, Postmark, Amazon SES). Ne
    SMTP_TLS=starttls
    SMTP_USERNAME=<SMTP tab par "Login" wala email/ID>
    SMTP_PASSWORD=<step 4 wali SMTP key>
-   EMAIL_FROM="DealPakki <no-reply@yourdomain.pk>"
+   EMAIL_FROM="CollabSeal <no-reply@yourdomain.pk>"
    ```
    `EMAIL_FROM` ko double quotes mein hi rakhein.
+
+## 4b. Email (SMTP), Resend ke saath (Brevo ki jagah)
+
+Resend ka free plan: **100 emails rozana** (UTC raat 12 baje reset), **3,000 mahana**, 3 domains tak. CollabSeal ki verify/reset/deal emails ke liye shuru mein kaafi hai. Brevo aur Resend mein se **ek** chunein, dono nahi.
+
+1. **Account:** https://resend.com par signup karein (credit card nahi chahiye).
+2. **Domain add karein:** *Domains → Add Domain* → `collabseal.com` likhein, region koi bhi (maslan Tokyo ya Ireland, jo Pakistan ke qareeb ho).
+3. **DNS records:** Resend 3 records dikhayega. Yeh apne domain ki DNS settings (Namecheap, GoDaddy, Cloudflare...) mein bilkul waise hi copy-paste karein:
+   | Type | Name (host) | Value |
+   |---|---|---|
+   | `TXT` (DKIM) | `resend._domainkey` | Resend wali lambi `p=MIGf...` value |
+   | `MX` (bounce) | `send` | `feedback-smtp.<region>.amazonses.com`, priority `10` |
+   | `TXT` (SPF) | `send` | `v=spf1 include:amazonses.com ~all` |
+
+   Name mein sirf `send` ya `resend._domainkey` likhein, poora `send.collabseal.com` nahi (zyada tar DNS panel domain khud jor dete hain). Yeh records `send.` subdomain par hain, is liye aap ki apni inbox wali MX (Gmail/Zoho) se takraate nahi. Cloudflare par CNAME ho to orange cloud (proxy) **off** rakhein.
+4. **Optional magar behtar (DMARC):** ek aur `TXT` record, name `_dmarc`, value `v=DMARC1; p=none;`. Gmail/Yahoo is se emails par zyada bharosa karte hain.
+5. Resend mein *Verify DNS Records* dabayein. Aam taur par chand minute, kabhi 24 ghante tak lagte hain. Status **Verified** hona chahiye.
+6. **API key:** *API Keys → Create API Key* → naam `collabseal-prod`, permission **Sending access**, domain `collabseal.com`. Key `re_...` sirf ek dafa dikhti hai, foran copy karein. Yahi SMTP password hai.
+7. `.env.production` mein:
+   ```
+   SMTP_HOST=smtp.resend.com
+   SMTP_PORT=465
+   SMTP_TLS=tls
+   SMTP_USERNAME=resend
+   SMTP_PASSWORD=<step 6 wali re_... key>
+   EMAIL_FROM="CollabSeal <no-reply@collabseal.com>"
+   ```
+   Port 465 blocked ho to `SMTP_PORT=587` aur `SMTP_TLS=starttls` bhi chalta hai. `SMTP_USERNAME` hamesha lafz `resend` hi hai.
+8. **Test:** deploy ke baad apne Gmail se signup karein; "Confirm your email" aani chahiye. Resend ke *Emails* page par har email ka status dikhta hai (Delivered / Bounced).
+
+Note: Resend sirf **bhejta** hai. `support@collabseal.com` jaisa inbox jahan log jawab dein, woh alag cheez hai (Zoho Mail free, Google Workspace, ya Cloudflare Email Routing se apne Gmail par forward).
 
 ## 5. Instagram login (Meta Developer app)
 
@@ -78,7 +109,7 @@ Kisi bhi SMTP service se kaam chalega (Brevo, Mailgun, Postmark, Amazon SES). Ne
 ### 5.1 App banayein (10 minute)
 1. https://developers.facebook.com par Facebook account se login karein, developer account register karein (phone/email verify).
 2. https://developers.facebook.com/apps/creation/ kholein (ya **My Apps → Create App**).
-3. **App details:** naam `DealPakki`, contact email (aap ka support email). **Next**.
+3. **App details:** naam `CollabSeal`, contact email (aap ka support email). **Next**.
 4. **Use case:** **Other** chunein. **Next**.
 5. **App type:** **Business** chunein (Instagram product sirf Business type app mein lagta hai).
 6. **Business portfolio:** agar aap ka business portfolio (business.facebook.com) hai to use chunein; warna "I don't want to connect a business portfolio yet". Business Verification baad mein **App settings → Basic** se ho sakti hai, lekin app publish (Live) karne se pehle zaroori hai.
@@ -91,7 +122,7 @@ Kisi bhi SMTP service se kaam chalega (Brevo, Mailgun, Postmark, Amazon SES). Ne
    - **Instagram app secret** → `INSTAGRAM_APP_SECRET=` (**secret**: sirf server ki `.env.production` mein)
 3. Isi **Business login settings** mein:
    - **OAuth redirect URIs:** bilkul yeh likhein: `https://yourdomain.pk/api/v1/auth/instagram/callback` (exact match chahiye; aakhir mein `/` mat lagayein, aur agar Meta khud laga de to hata dein). **Save**.
-   - **Deauthorize callback URL** aur **Data deletion request URL:** khali chhor dein (yeh signed POST callbacks hain jo DealPakki abhi nahi leta).
+   - **Deauthorize callback URL** aur **Data deletion request URL:** khali chhor dein (yeh signed POST callbacks hain jo CollabSeal abhi nahi leta).
 4. `.env.production` mein `INSTAGRAM_PROVIDER=live`, `INSTAGRAM_REDIRECT_URI=` (khali), `INSTAGRAM_GRAPH_VERSION=v23.0`. Phir `docker compose ... up -d` se API restart karein.
 
 ### 5.3 Testers (App Review se pehle) (15 minute)
@@ -103,7 +134,7 @@ Kisi bhi SMTP service se kaam chalega (Brevo, Mailgun, Postmark, Amazon SES). Ne
 ### 5.4 App Review (1–4 hafte)
 Aam creators (jo app mein tester nahi) ke login ke liye `instagram_business_basic` ka **Advanced Access** chahiye, jo App Review se milta hai.
 1. **App settings → Basic** mukammal karein:
-   - **App icon** 1024×1024 (DealPakki logo)
+   - **App icon** 1024×1024 (CollabSeal logo)
    - **Privacy Policy URL:** `https://yourdomain.pk/privacy`
    - **Terms of Service URL:** `https://yourdomain.pk/terms`
    - **User data deletion:** "Data deletion instructions URL" chunein aur `https://yourdomain.pk/data-deletion` dein
@@ -111,14 +142,14 @@ Aam creators (jo app mein tester nahi) ke login ke liye `instagram_business_basi
 2. **Business Verification:** business portfolio connect kar ke (**App settings → Basic** ya business.facebook.com → *Security Center*) documents se verify karein. Pakistan mein aam tor par NTN / business registration aur business ka address/phone kaam aata hai.
 3. Review shuru: **Instagram → API setup with Instagram login → Complete app review → Continue to app review → App Review → Requests → Edit**.
 4. `instagram_business_basic` ke liye **Advanced Access** request karein aur yeh dein:
-   - **Use ki wazahat** (English), maslan: *"Creators sign in with their Instagram professional account so brands can see their verified follower count, engagement and recent posts on DealPakki. We only read the creator's own profile and media; we never post or message."*
-   - **Screencast** (1–2 minute): DealPakki ka creator signup → "Continue with Instagram" button saaf dikhe → Instagram par allow → DealPakki par stats aur recent posts dikhein. Login button screencast aur app dono mein nazar aana chahiye.
+   - **Use ki wazahat** (English), maslan: *"Creators sign in with their Instagram professional account so brands can see their verified follower count, engagement and recent posts on CollabSeal. We only read the creator's own profile and media; we never post or message."*
+   - **Screencast** (1–2 minute): CollabSeal ka creator signup → "Continue with Instagram" button saaf dikhe → Instagram par allow → CollabSeal par stats aur recent posts dikhein. Login button screencast aur app dono mein nazar aana chahiye.
    - **Reviewer ke liye step-by-step instructions** aur test login: reviewer ko kaun sa URL kholna hai aur kis Instagram test account se login karna hai.
 5. Approve hone ke baad app ko **Live** mode mein karein (dashboard ke upar App Mode toggle). Ab koi bhi professional Instagram account login kar sakega.
 
 ### Meta se pehle aur review ke dauraan
 - Production mein `INSTAGRAM_PROVIDER=live` hi rakhein; review tak sirf testers login karenge. `mock` production mein kabhi nahi (koi bhi kisi bhi creator ke naam se login kar sakta hai).
-- Instagram tokens 60 din chalte hain; DealPakki khud unhein refresh karta hai (background job), aap ko kuch nahi karna.
+- Instagram tokens 60 din chalte hain; CollabSeal khud unhein refresh karta hai (background job), aap ko kuch nahi karna.
 
 ## 6. Payments (JazzCash)
 
@@ -153,7 +184,7 @@ Privacy, terms aur data deletion pages par yahi email dikhta hai, aur Meta App R
 `PLATFORM_ADMIN_EMAIL_HASH` aur `PLATFORM_ADMIN_PASSWORD_HASH` server par images build hone ke baad banayein:
 
 ```bash
-docker run --rm dealpakki-api:latest platform-admin-hash --email you@gmail.com --password 'kam-az-kam-14-characters-wala-password'
+docker run --rm collabseal-api:latest platform-admin-hash --email you@gmail.com --password 'kam-az-kam-14-characters-wala-password'
 ```
 
 1. Password kam az kam 14 characters ka ho, password manager se banayein aur wahin save karein.
@@ -177,7 +208,7 @@ docker compose --env-file .env.production -f infra/docker-compose.prod.yml run -
 
 Jab ho jaye, Claude ko sirf yeh batayein (koi secret nahi):
 - [ ] Domain ka naam, aur DNS VPS par point ho gaya
-- [ ] Brevo mein domain "Authenticated" ho gaya
+- [ ] Brevo mein domain "Authenticated" ho gaya (ya Resend mein "Verified")
 - [ ] Meta app ban gayi, redirect URI add ho gaya, testers add ho gaye (App Review ki halat)
 - [ ] JazzCash: sandbox mila / live mila / abhi nahi (to `PAYMENT_PROVIDER=off`)
 - [ ] `.env.production` server par bhar di (`chmod 600`)

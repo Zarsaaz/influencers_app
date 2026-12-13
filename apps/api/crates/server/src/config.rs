@@ -107,7 +107,7 @@ impl DatabaseConfig {
     /// Connection options with server-side safety limits applied.
     pub fn connect_options(&self) -> Result<PgConnectOptions, sqlx::Error> {
         Ok(PgConnectOptions::from_str(self.url.expose_secret())?
-            .application_name("dealpakki-api")
+            .application_name("collabseal-api")
             // A runaway query must never hold a connection longer than a request lives.
             .options([
                 ("statement_timeout", "10s"),
@@ -524,7 +524,7 @@ impl Reader<'_> {
             {
                 self.error(
                     "APP_BASE_URL",
-                    format!("must use https in {app_env} (e.g. https://dealpakki.pk)"),
+                    format!("must use https in {app_env} (e.g. https://collabseal.com)"),
                 );
                 None
             }
@@ -932,7 +932,7 @@ mod tests {
             ("SMTP_PORT", "1025".to_owned()),
             (
                 "EMAIL_FROM",
-                "DealPakki <no-reply@dealpakki.local>".to_owned(),
+                "CollabSeal <no-reply@collabseal.local>".to_owned(),
             ),
             ("INSTAGRAM_PROVIDER", "mock".to_owned()),
             ("PAYMENT_PROVIDER", "mock".to_owned()),
@@ -973,10 +973,10 @@ mod tests {
             load(&vars).unwrap().app_url("/verify-email?token=abc"),
             "http://localhost:3000/verify-email?token=abc"
         );
-        vars.insert("APP_BASE_URL", "https://dealpakki.test/".into());
+        vars.insert("APP_BASE_URL", "https://collabseal.test/".into());
         assert_eq!(
             load(&vars).unwrap().app_url("reset-password?token=abc"),
-            "https://dealpakki.test/reset-password?token=abc"
+            "https://collabseal.test/reset-password?token=abc"
         );
     }
 
@@ -1029,12 +1029,15 @@ mod tests {
         let mut vars = base();
         vars.extend([
             ("APP_ENV", "production".to_owned()),
-            ("APP_BASE_URL", "https://dealpakki.pk".to_owned()),
+            ("APP_BASE_URL", "https://collabseal.com".to_owned()),
             ("SMTP_HOST", "smtp-relay.brevo.com".to_owned()),
             ("SMTP_PORT", "587".to_owned()),
             ("SMTP_USERNAME", "mailer".to_owned()),
             ("SMTP_PASSWORD", "hunter2-smtp".to_owned()),
-            ("EMAIL_FROM", "DealPakki <no-reply@dealpakki.pk>".to_owned()),
+            (
+                "EMAIL_FROM",
+                "CollabSeal <no-reply@collabseal.com>".to_owned(),
+            ),
             (
                 "TOKEN_ENCRYPTION_KEY",
                 "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80=".to_owned(),
@@ -1061,7 +1064,7 @@ mod tests {
         for env in ["production", "staging"] {
             let mut vars = production();
             vars.insert("APP_ENV", env.into());
-            vars.insert("APP_BASE_URL", "http://dealpakki.pk".into());
+            vars.insert("APP_BASE_URL", "http://collabseal.com".into());
             let err = load(&vars).unwrap_err().to_string();
             assert!(
                 err.contains(&format!("APP_BASE_URL must use https in {env}")),
@@ -1080,7 +1083,7 @@ mod tests {
         }
 
         let mut vars = base();
-        vars.insert("APP_BASE_URL", "http://dealpakki.test:3000".into());
+        vars.insert("APP_BASE_URL", "http://collabseal.test:3000".into());
         assert!(load(&vars).is_ok(), "development may use plain http");
     }
 
@@ -1095,7 +1098,7 @@ mod tests {
                 "http://127.0.0.1:8080",
                 "http://[::1]:3000",
                 "http://app.localhost:3000",
-                "https://dealpakki.test",
+                "https://collabseal.test",
             ] {
                 let mut vars = base();
                 vars.insert("APP_ENV", env.into());
@@ -1103,11 +1106,11 @@ mod tests {
                 assert!(load(&vars).is_ok(), "{env} {local}");
             }
             for remote in [
-                "https://dealpakki.pk",
+                "https://collabseal.com",
                 "http://192.168.1.20:3000",
                 "http://10.0.0.5",
                 "https://localhost.evil.pk",
-                "https://test.dealpakki.pk",
+                "https://test.collabseal.com",
             ] {
                 let mut vars = base();
                 vars.insert("APP_ENV", env.into());
@@ -1123,7 +1126,7 @@ mod tests {
         // An unset APP_ENV means development: refused on a real domain too.
         let mut vars = base();
         vars.remove("APP_ENV");
-        vars.insert("APP_BASE_URL", "https://dealpakki.pk".into());
+        vars.insert("APP_BASE_URL", "https://collabseal.com".into());
         assert!(load(&vars).is_err());
         // Deployed environments are unaffected.
         assert!(load(&production()).is_ok());
@@ -1183,7 +1186,7 @@ mod tests {
             assert!(is_loopback_host(host), "{host}");
         }
         for host in [
-            "dealpakki.pk",
+            "collabseal.com",
             "mailpit",
             "10.0.0.5",
             "localhost.evil.pk",
@@ -1192,7 +1195,7 @@ mod tests {
             assert!(!is_loopback_host(host), "{host}");
             assert!(!is_local_dev_host(host), "{host}");
         }
-        for host in ["app.localhost", "dealpakki.test", "API.TEST", "[::1]"] {
+        for host in ["app.localhost", "collabseal.test", "API.TEST", "[::1]"] {
             assert!(is_local_dev_host(host), "{host}");
         }
     }
@@ -1245,22 +1248,22 @@ mod tests {
         );
         assert_eq!(config.instagram.graph_version, "v23.0");
 
-        vars.insert("APP_BASE_URL", "https://dealpakki.test/".into());
+        vars.insert("APP_BASE_URL", "https://collabseal.test/".into());
         let config = load(&vars).unwrap();
         assert_eq!(
             config.instagram.redirect_uri.as_str(),
-            "https://dealpakki.test/api/v1/auth/instagram/callback"
+            "https://collabseal.test/api/v1/auth/instagram/callback"
         );
 
         vars.insert(
             "INSTAGRAM_REDIRECT_URI",
-            "https://api.dealpakki.pk/ig/cb".into(),
+            "https://api.collabseal.com/ig/cb".into(),
         );
         vars.insert("INSTAGRAM_GRAPH_VERSION", "v24.0".into());
         let config = load(&vars).unwrap();
         assert_eq!(
             config.instagram.redirect_uri.as_str(),
-            "https://api.dealpakki.pk/ig/cb"
+            "https://api.collabseal.com/ig/cb"
         );
         assert_eq!(config.instagram.graph_version, "v24.0");
 

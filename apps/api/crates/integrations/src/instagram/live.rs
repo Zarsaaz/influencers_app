@@ -111,7 +111,7 @@ impl LiveInstagramProvider {
             .timeout(config.timeout)
             .connect_timeout(config.timeout.min(Duration::from_secs(5)))
             .redirect(reqwest::redirect::Policy::none())
-            .user_agent(concat!("DealPakki/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("CollabSeal/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|e| ProviderError::Unavailable(format!("HTTP client: {}", e.without_url())))?;
         Ok(Self { http, config })
@@ -503,7 +503,7 @@ mod tests {
         let mut config = LiveInstagramConfig::new(
             "1234567890".into(),
             SecretString::from("app-secret"),
-            Url::parse("https://dealpakki.pk/api/v1/auth/instagram/callback").unwrap(),
+            Url::parse("https://collabseal.com/api/v1/auth/instagram/callback").unwrap(),
             "v23.0".into(),
         )
         .unwrap()
@@ -521,7 +521,7 @@ mod tests {
         let config = LiveInstagramConfig::new(
             "1234567890".into(),
             secret("app-secret"),
-            Url::parse("https://dealpakki.pk/api/v1/auth/instagram/callback").unwrap(),
+            Url::parse("https://collabseal.com/api/v1/auth/instagram/callback").unwrap(),
             "v23.0".into(),
         )
         .unwrap();
@@ -529,7 +529,7 @@ mod tests {
         let url = provider.authorize_url("abc");
         assert_eq!(
             url.as_str(),
-            "https://www.instagram.com/oauth/authorize?client_id=1234567890&redirect_uri=https%3A%2F%2Fdealpakki.pk%2Fapi%2Fv1%2Fauth%2Finstagram%2Fcallback&response_type=code&scope=instagram_business_basic&state=abc"
+            "https://www.instagram.com/oauth/authorize?client_id=1234567890&redirect_uri=https%3A%2F%2Fcollabseal.com%2Fapi%2Fv1%2Fauth%2Finstagram%2Fcallback&response_type=code&scope=instagram_business_basic&state=abc"
         );
         assert!(!format!("{provider:?}").contains("app-secret"));
     }
@@ -541,7 +541,7 @@ mod tests {
             .and(path("/oauth/access_token"))
             .and(body_string(
                 "client_id=1234567890&client_secret=app-secret&grant_type=authorization_code\
-                 &redirect_uri=https%3A%2F%2Fdealpakki.pk%2Fapi%2Fv1%2Fauth%2Finstagram%2Fcallback\
+                 &redirect_uri=https%3A%2F%2Fcollabseal.com%2Fapi%2Fv1%2Fauth%2Finstagram%2Fcallback\
                  &code=the-code",
             ))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -827,7 +827,7 @@ mod tests {
         let mut config = LiveInstagramConfig::new(
             "1".into(),
             secret("s"),
-            Url::parse("https://dealpakki.pk/cb").unwrap(),
+            Url::parse("https://collabseal.com/cb").unwrap(),
             "v23.0".into(),
         )
         .unwrap()

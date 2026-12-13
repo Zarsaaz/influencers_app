@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 #
-# DealPakki API (Rust / Axum) production image.
+# CollabSeal API (Rust / Axum) production image.
 #
 # The build context is apps/api:
-#   docker build -t dealpakki-api apps/api
+#   docker build -t collabseal-api apps/api
 #
 # Commands (the image's entrypoint is the `server` binary):
 #   (none)            serve the API on API_BIND_ADDR (default 0.0.0.0:8080)
@@ -45,13 +45,13 @@ FROM debian:${DEBIAN_RELEASE}-slim AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system --gid 10001 dealpakki \
-    && useradd --system --uid 10001 --gid dealpakki --no-create-home \
-        --home-dir /nonexistent --shell /usr/sbin/nologin dealpakki
+    && groupadd --system --gid 10001 collabseal \
+    && useradd --system --uid 10001 --gid collabseal --no-create-home \
+        --home-dir /nonexistent --shell /usr/sbin/nologin collabseal
 COPY --from=builder /usr/local/bin/server /usr/local/bin/server
 
-LABEL org.opencontainers.image.title="dealpakki-api" \
-      org.opencontainers.image.description="DealPakki API (Rust / Axum)"
+LABEL org.opencontainers.image.title="collabseal-api" \
+      org.opencontainers.image.description="CollabSeal API (Rust / Axum)"
 
 # Safe defaults: production rules on (Secure cookies, no dev keys, no mock providers
 # without ALLOW_MOCK_PROVIDERS=true) and no migrations on boot. The env file sets

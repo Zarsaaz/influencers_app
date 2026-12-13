@@ -7,7 +7,7 @@ import { roleHome } from "@/lib/auth/routes";
 
 export const metadata: Metadata = {
   title: "Data deletion",
-  description: "How to delete your DealPakki account and its data, including Instagram data, yourself or by email.",
+  description: "How to delete your CollabSeal account and its data, including Instagram data, yourself or by email.",
   alternates: { canonical: "/data-deletion" },
 };
 

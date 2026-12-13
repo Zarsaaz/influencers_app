@@ -123,6 +123,7 @@ mod tests {
             "1234567890",
             "Bismillah786",
             "DealPakki123",
+            "CollabSeal123",
         ] {
             assert_eq!(
                 Password::parse(common),

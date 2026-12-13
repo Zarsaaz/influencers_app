@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = `${c.display_name} (@${c.username})`;
   const stats = [`${formatCompact(c.followers_count)} followers`];
   if (c.engagement_rate !== null) stats.push(`${formatPercent(c.engagement_rate)} engagement`);
-  const description = `${c.display_name} on DealPakki: ${stats.join(", ")}. Real stats from Instagram.`;
+  const description = `${c.display_name} on CollabSeal: ${stats.join(", ")}. Real stats from Instagram.`;
   return {
     title,
     description,

@@ -1,6 +1,6 @@
-# DealPakki: Micro-Influencer Brand Deals Platform (Plan)
+# CollabSeal: Micro-Influencer Brand Deals Platform (Plan)
 
-> Naam: **DealPakki**. Badalna ho to `apps/web/src/lib/site.ts` mein ek jagah badlein.
+> Naam: **CollabSeal**. Badalna ho to `apps/web/src/lib/site.ts` mein ek jagah badlein.
 
 ## Masla
 

@@ -1,4 +1,4 @@
-# DealPakki production stack for one VPS. Full guide: docs/DEPLOY.md
+# CollabSeal production stack for one VPS. Full guide: docs/DEPLOY.md
 #
 #   cp .env.production.example .env.production    # then fill it in
 #   docker compose --env-file .env.production -f infra/docker-compose.prod.yml up -d --build
@@ -13,7 +13,7 @@
 #
 # Start order: postgres -> migrate (`server migrate`, runs once and exits) -> api
 # (after redis is healthy) -> web -> caddy. `backup` dumps the database every night.
-name: dealpakki-prod
+name: collabseal-prod
 
 x-logging: &logging
   driver: json-file
@@ -95,7 +95,7 @@ services:
 
   # One-off: applies pending SQL migrations, then exits 0. `api` waits for it.
   migrate:
-    image: dealpakki-api:latest
+    image: collabseal-api:latest
     build: *api-build
     command: ["migrate"]
     restart: "no"
@@ -111,7 +111,7 @@ services:
     logging: *logging
 
   api:
-    image: dealpakki-api:latest
+    image: collabseal-api:latest
     build: *api-build
     restart: unless-stopped
     env_file: ${ENV_FILE:-../.env.production}
@@ -142,15 +142,15 @@ services:
     logging: *logging
 
   web:
-    image: dealpakki-web:latest
+    image: collabseal-web:latest
     build:
       context: ..
       dockerfile: apps/web/Dockerfile
       args:
         # Baked into the build (canonical URLs, Open Graph).
         NEXT_PUBLIC_SITE_URL: ${APP_BASE_URL:-https://${DOMAIN:?set DOMAIN in .env.production}}
-        # Contact address on the legal pages and billing (empty = support@dealpakki.pk).
-        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-support@dealpakki.pk}
+        # Contact address on the legal pages and billing (empty = support@collabseal.com).
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-support@collabseal.com}
         API_INTERNAL_URL: http://api:8080
     restart: unless-stopped
     environment:
@@ -225,19 +225,19 @@ services:
         trap 'exit 0' TERM INT
         backup() {
           stamp=$$(date -u +%Y%m%dT%H%M%SZ)
-          part="/backups/.dealpakki-$$stamp.sql.gz.part"
+          part="/backups/.collabseal-$$stamp.sql.gz.part"
           # --clean --if-exists: the dump drops and recreates objects, so it restores
           # over an existing database. --compress: gzip the plain SQL output.
           if pg_dump --clean --if-exists --no-owner --no-privileges --compress=9 --file="$$part"; then
-            mv "$$part" "/backups/dealpakki-$$stamp.sql.gz"
-            echo "backup ok: dealpakki-$$stamp.sql.gz ($$(du -h "/backups/dealpakki-$$stamp.sql.gz" | cut -f1))"
+            mv "$$part" "/backups/collabseal-$$stamp.sql.gz"
+            echo "backup ok: collabseal-$$stamp.sql.gz ($$(du -h "/backups/collabseal-$$stamp.sql.gz" | cut -f1))"
           else
             rm -f "$$part"
             echo "BACKUP FAILED at $$stamp" >&2
           fi
-          ls -1t /backups/dealpakki-*.sql.gz 2>/dev/null | tail -n +$$((BACKUP_KEEP + 1)) | xargs -r rm -f --
+          ls -1t /backups/collabseal-*.sql.gz 2>/dev/null | tail -n +$$((BACKUP_KEEP + 1)) | xargs -r rm -f --
         }
-        ls /backups/dealpakki-*.sql.gz >/dev/null 2>&1 || backup
+        ls /backups/collabseal-*.sql.gz >/dev/null 2>&1 || backup
         while :; do
           now=$$(date -u +%s)
           next=$$((now / 86400 * 86400 + BACKUP_HOUR_UTC * 3600))

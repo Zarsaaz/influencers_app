@@ -576,7 +576,7 @@ pub fn person_event(person: Uuid, row: &EventRow, refs: &UserRefs) -> PlatformPe
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PlatformAdmin {
     pub id: Uuid,
-    #[schema(format = "email", example = "moderator@dealpakki.pk")]
+    #[schema(format = "email", example = "moderator@collabseal.com")]
     pub email: String,
     #[schema(value_type = crate::repo::profiles::UserStatus)]
     pub status: String,

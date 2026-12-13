@@ -18,7 +18,7 @@ pub const DOCS_UI_PATH: &str = "/api/docs";
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "DealPakki API",
+        title = "CollabSeal API",
         description = "Backend for the Pakistani micro-influencer <-> brand deals platform. \
             Errors use RFC 9457 `application/problem+json`."
     ),
@@ -105,7 +105,7 @@ const DOCS_HTML: &str = r#"<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DealPakki API reference</title>
+  <title>CollabSeal API reference</title>
 </head>
 <body>
   <script id="api-reference" data-url="/api/docs/openapi.json"></script>

@@ -1,4 +1,4 @@
-# DealPakki on Dokploy (a "Docker Compose" service). Guide: docs/DEPLOY.md, "Deploying
+# CollabSeal on Dokploy (a "Docker Compose" service). Guide: docs/DEPLOY.md, "Deploying
 # with Dokploy".
 #
 # Dokploy settings:
@@ -16,7 +16,7 @@
 #     X-Forwarded-For and sets the real client IP, and the Next.js rewrite passes it on
 #     unchanged, so per-IP rate limits see each visitor. The API is on no network
 #     Traefik can reach.
-#   - The API answers to the alias `dealpakki-api` (not `api`): `web` also sits on the
+#   - The API answers to the alias `collabseal-api` (not `api`): `web` also sits on the
 #     shared dokploy-network, where another app's `api` service could answer instead.
 #   - A one-off `seed` service adds the demo accounts and data on every deploy when
 #     SEED_DEMO_DATA=true (idempotent; demo deployments only, see DEPLOY.md).
@@ -99,7 +99,7 @@ services:
 
   # One-off: applies pending SQL migrations, then exits 0. `api` waits for it.
   migrate:
-    image: dealpakki-api:dokploy
+    image: collabseal-api:dokploy
     build: *api-build
     command: ["migrate"]
     restart: "no"
@@ -120,7 +120,7 @@ services:
   # INSTAGRAM_PROVIDER=mock and ADMIN_PASSWORD is not the development default.
   # Nothing waits for it: a failed seed never blocks the site.
   seed:
-    image: dealpakki-api:dokploy
+    image: collabseal-api:dokploy
     build: *api-build
     restart: "no"
     env_file: .env
@@ -142,7 +142,7 @@ services:
     logging: *logging
 
   api:
-    image: dealpakki-api:dokploy
+    image: collabseal-api:dokploy
     build: *api-build
     restart: unless-stopped
     env_file: .env
@@ -159,7 +159,7 @@ services:
     networks:
       internal: {}
       edge:
-        aliases: [dealpakki-api]
+        aliases: [collabseal-api]
     # The image's HEALTHCHECK runs `server healthcheck` (GET /health/live).
     read_only: true
     tmpfs: [/tmp]
@@ -176,21 +176,21 @@ services:
     logging: *logging
 
   web:
-    image: dealpakki-web:dokploy
+    image: collabseal-web:dokploy
     build:
       context: ..
       dockerfile: apps/web/Dockerfile
       args:
         # Baked into the build (canonical URLs, Open Graph).
         NEXT_PUBLIC_SITE_URL: ${APP_BASE_URL:-https://${DOMAIN:?set DOMAIN in the Dokploy environment}}
-        # Contact address on the legal pages and billing (empty = support@dealpakki.pk).
-        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-support@dealpakki.pk}
+        # Contact address on the legal pages and billing (empty = support@collabseal.com).
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-support@collabseal.com}
         # Where the /api/* rewrite points (baked into the build).
-        API_INTERNAL_URL: http://dealpakki-api:8080
+        API_INTERNAL_URL: http://collabseal-api:8080
     restart: unless-stopped
     environment:
       # Where server components call the API.
-      API_INTERNAL_URL: http://dealpakki-api:8080
+      API_INTERNAL_URL: http://collabseal-api:8080
     depends_on:
       api:
         condition: service_healthy
@@ -232,17 +232,17 @@ services:
         trap 'exit 0' TERM INT
         backup() {
           stamp=$$(date -u +%Y%m%dT%H%M%SZ)
-          part="/backups/.dealpakki-$$stamp.sql.gz.part"
+          part="/backups/.collabseal-$$stamp.sql.gz.part"
           if pg_dump --clean --if-exists --no-owner --no-privileges --compress=9 --file="$$part"; then
-            mv "$$part" "/backups/dealpakki-$$stamp.sql.gz"
-            echo "backup ok: dealpakki-$$stamp.sql.gz ($$(du -h "/backups/dealpakki-$$stamp.sql.gz" | cut -f1))"
+            mv "$$part" "/backups/collabseal-$$stamp.sql.gz"
+            echo "backup ok: collabseal-$$stamp.sql.gz ($$(du -h "/backups/collabseal-$$stamp.sql.gz" | cut -f1))"
           else
             rm -f "$$part"
             echo "BACKUP FAILED at $$stamp" >&2
           fi
-          ls -1t /backups/dealpakki-*.sql.gz 2>/dev/null | tail -n +$$((BACKUP_KEEP + 1)) | xargs -r rm -f --
+          ls -1t /backups/collabseal-*.sql.gz 2>/dev/null | tail -n +$$((BACKUP_KEEP + 1)) | xargs -r rm -f --
         }
-        ls /backups/dealpakki-*.sql.gz >/dev/null 2>&1 || backup
+        ls /backups/collabseal-*.sql.gz >/dev/null 2>&1 || backup
         while :; do
           now=$$(date -u +%s)
           next=$$((now / 86400 * 86400 + BACKUP_HOUR_UTC * 3600))

@@ -93,7 +93,7 @@ pub struct PlatformCreateAdminRequest {
         required = true,
         format = "email",
         max_length = 254,
-        example = "moderator@dealpakki.pk"
+        example = "moderator@collabseal.com"
     )]
     pub email: String,
     /// 10-128 characters, not a common password.

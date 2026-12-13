@@ -157,7 +157,7 @@ impl Forbidden {
             Self::AccountSuspended => {
                 "This account is suspended. Contact support if you think this is a mistake."
             }
-            Self::BadOrigin => "This request did not come from the DealPakki website.",
+            Self::BadOrigin => "This request did not come from the CollabSeal website.",
             Self::PassRequired => "This needs an active pass. Get one on the billing page.",
             Self::OnboardingRequired => {
                 "Finish setting up your profile (niche, city and rates) first."

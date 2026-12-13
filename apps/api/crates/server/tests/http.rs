@@ -53,7 +53,7 @@ async fn meta_reports_service_info(db: PgPool) {
     assert_eq!(res.status, StatusCode::OK);
     assert_eq!(
         res.json(),
-        json!({"name": "dealpakki-api", "version": env!("CARGO_PKG_VERSION"), "env": "test"})
+        json!({"name": "collabseal-api", "version": env!("CARGO_PKG_VERSION"), "env": "test"})
     );
 }
 

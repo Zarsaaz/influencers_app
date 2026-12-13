@@ -1,4 +1,4 @@
-# DealPakki v1 SPEC
+# CollabSeal v1 SPEC
 
 This is the single contract for v1. The backend (`apps/api`) and the web app (`apps/web`) both follow it. When the code and this file disagree, fix one of them in the same commit.
 

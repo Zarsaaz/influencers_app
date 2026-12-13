@@ -15,7 +15,7 @@ test("privacy, terms and data deletion pages render in both languages", async ({
   for (const legal of PAGES) {
     const response = await page.goto(legal.path);
     expect(response?.status(), legal.path).toBe(200);
-    await expect(page).toHaveTitle(`${legal.title} · DealPakki`);
+    await expect(page).toHaveTitle(`${legal.title} · CollabSeal`);
     await expect(page.getByRole("heading", { level: 1, name: legal.heading })).toBeVisible();
     await expect(page.getByText("Last updated:")).toBeVisible();
     await expect(page.getByRole("link", { name: /^support@/ }).first()).toBeVisible();
